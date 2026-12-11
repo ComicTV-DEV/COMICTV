@@ -10,6 +10,7 @@ pub mod doi_soat;
 pub mod du_an;
 pub mod duong_dan;
 pub mod loi;
+pub mod nhap_truyen;
 pub mod nhat_ky;
 pub mod tien_ich;
 pub mod trang_thai;
