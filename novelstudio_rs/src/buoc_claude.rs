@@ -268,6 +268,9 @@ pub fn buoc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
 
 // ------------------------------------------------------------------ Bước 4: Kịch bản
 
+/// Một shot dài tối đa 12 giây, đọc khoảng 14 ký tự/giây.
+const LOI_TOI_DA_KY_TU: usize = 12 * 14;
+
 const HE_THONG_KICH_BAN: &str = "Bạn là biên kịch phim hoạt hình chuyển thể tiểu thuyết tiếng Việt cho YouTube và TikTok. \
 Chuyển thể trung thành: giữ thứ tự sự kiện, không thêm tình tiết không có trong truyện. \
 Mỗi shot là một khung hình kèm một câu đọc thành tiếng: lời dẫn (loai = dan, nguoi_noi để rỗng) hoặc thoại (loai = thoai, nguoi_noi là tên nhân vật). \
@@ -280,6 +283,11 @@ fn yeu_cau_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let bible = doc_json(&da.p(CAC_BUOC[1].moc)?).map_err(|_| {
         Loi::DuAn("cần chạy bước 2 \"Visual Bible\" trước khi viết kịch bản".into())
     })?;
+    if bible["nguon_tao"] != "claude" {
+        return Err(Loi::DuAn(
+            "Visual Bible hiện là bản giả lập (không có ngoại hình, bối cảnh): chạy lại bước 2 \"Visual Bible\" bằng Claude trước khi viết kịch bản".into(),
+        ));
+    }
     let preset = cfg.preset(None)?;
     let giay = |i: usize, md: u64| preset["do_dai_tap_giay"][i].as_u64().unwrap_or(md);
     let shot = |i: usize, md: u64| preset["shot_moi_phut"][i].as_u64().unwrap_or(md);
@@ -363,8 +371,13 @@ impl GiaiDoanKichBan {
             {
                 loi.push(format!("shot {}: chương lạ {}", i + 1, s["chuong"]));
             }
-            if s["loi"].as_str().is_none_or(|l| l.trim().is_empty()) {
-                loi.push(format!("shot {}: thiếu lời", i + 1));
+            match s["loi"].as_str().map(|l| l.trim().chars().count()) {
+                None | Some(0) => loi.push(format!("shot {}: thiếu lời", i + 1)),
+                Some(n) if n > LOI_TOI_DA_KY_TU => loi.push(format!(
+                    "shot {}: lời dài {n} ký tự, quá {LOI_TOI_DA_KY_TU} (đọc không kịp trong 12 giây)",
+                    i + 1
+                )),
+                _ => {}
             }
             if !s["chuyen_dong"]
                 .as_str()
@@ -617,6 +630,10 @@ mod tests {
                 "loi": "Xin chào.", "mo_ta_hinh": "a", "chuyen_dong": "zoom_in", "thoi_luong_giay": 3.0}]})
         };
         assert!(gd.kiem_kich_ban(&shot("Tô Bình")).is_ok());
+        let mut dai = shot("Tô Bình");
+        dai["shots"][0]["loi"] = json!("a".repeat(LOI_TOI_DA_KY_TU + 1));
+        let loi = gd.kiem_kich_ban(&dai).unwrap_err();
+        assert!(loi.iter().any(|l| l.contains("quá 168")), "{loi:?}");
         let loi = gd.kiem_kich_ban(&shot(" ")).unwrap_err();
         assert!(loi.iter().any(|l| l.contains("thiếu người nói")), "{loi:?}");
     }

@@ -183,6 +183,12 @@ fn buoc_2_va_4_goi_claude_qua_cong() {
         .to_string();
     assert!(loi.contains("ngân sách"), "{loi}");
     assert!(may.yeu_cau.lock().unwrap().is_empty());
+    // Bible đang là bản giả lập: kịch bản Claude không được gửi khi thiếu Visual Bible thật.
+    let loi = quy_trinh::chay_buoc(&cfg, &a, "kich_ban")
+        .unwrap_err()
+        .to_string();
+    assert!(loi.contains("bản giả lập"), "{loi}");
+    assert!(may.yeu_cau.lock().unwrap().is_empty());
 
     // 3. Đủ điều kiện: bước 2 gửi 3 request (3 chương), ghi Bible do Claude viết, ghi chi phí thật.
     du_an::dat_ngan_sach(&a, 2.0, "Chu Du An").unwrap();
