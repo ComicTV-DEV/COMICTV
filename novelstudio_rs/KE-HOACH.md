@@ -95,6 +95,24 @@ NovelStudio.exe cong mo-api --nha-cung-cap anthropic --ngan-sach-usd 5 --tran-mo
 
 Khóa: tạo ở https://console.anthropic.com/settings/keys, lưu dòng `ANTHROPIC_API_KEY=...` vào `C:\NovelStudio_local\bi_mat.env`. Truyện mẫu 3 chương ước tối đa khoảng $0,02 (bước 2) và $0,2 (bước 4); thực tế thường thấp hơn vì đó là cận trên. Đổi model trong `01_cau_hinh/cau_hinh.json`: `wf1.model`, `wf3.model`.
 
+## Giai đoạn 3 (đã làm 11/12/2026): giọng đọc thật bằng Google Cloud TTS
+
+Bước 6 (Lồng tiếng) đọc từng câu bằng Google Cloud Text-to-Speech khi cổng `google_tts` mở; cổng đóng thì vẫn giọng giả lập, 0 đồng. Chọn Google thay vì Edge TTS vì là dịch vụ chính thức (Edge TTS là cách gọi không chính thức, có thể hỏng bất cứ lúc nào).
+
+- Giá (https://cloud.google.com/text-to-speech/pricing, tra 11/12/2026): WaveNet và Standard $4 / 1 triệu ký tự, 4 triệu ký tự đầu mỗi tháng miễn phí; Neural2 $16, Chirp 3 HD $30 (1 triệu đầu miễn phí). Một tập chỉ khoảng 5.000–10.000 ký tự lời đọc, nên thường nằm trong phần miễn phí. App vẫn tính theo giá niêm yết để ngân sách là cận trên.
+- Giọng mặc định `vi-VN-Wavenet-A`. Đổi trong `01_cau_hinh/cau_hinh.json`: `"wf5": {"giong_dan": "vi-VN-Wavenet-A", "giong_thoai": "vi-VN-Wavenet-D"}`. Giọng khác loại (Neural2, Chirp3-HD) cần xác minh giá loại đó.
+- Giọng thật thường dài hơn ước tính của kịch bản: app đo từng câu rồi kéo dài shot cho đọc kịp; phụ đề và phim theo đúng độ dài mới. Sửa kịch bản sau khi lồng tiếng thì bước Dựng phim yêu cầu lồng tiếng lại.
+
+Bật chạy thật (PowerShell, trong thư mục NovelStudio):
+
+```
+NovelStudio.exe xac-minh-gia wavenet --nha-cung-cap google_tts
+NovelStudio.exe ngan-sach NV001 1
+NovelStudio.exe cong mo-api --nha-cung-cap google_tts --ngan-sach-usd 1 --tran-moi-viec-usd 0.05
+```
+
+Khóa: trong Google Cloud Console bật "Cloud Text-to-Speech API", tạo API key ở https://console.cloud.google.com/apis/credentials (nên giới hạn key chỉ cho API này), lưu dòng `GOOGLE_TTS_API_KEY=...` vào `C:\NovelStudio_local\bi_mat.env`.
+
 ## Việc anh cần làm
 
 - Tự khai quyền NV001 trong app (thẻ "Quyền sử dụng"): tên anh, bằng chứng xin phép (email, hợp đồng). App không tự điền.

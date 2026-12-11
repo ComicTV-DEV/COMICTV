@@ -161,7 +161,7 @@ fn chay(l: Lenh) -> KetQua<()> {
             let cfg = CauHinh::nap(&goc)?;
             let g = &cfg.nha_cung_cap["nha_cung_cap"][&nha_cung_cap]["bang_gia"][&model];
             println!(
-                "Giá đang ghi cho {nha_cung_cap}/{model} (USD mỗi 1 triệu token): vào {}, ra {}.",
+                "Giá đang ghi cho {nha_cung_cap}/{model} (USD mỗi 1 triệu token; Google TTS: mỗi 1 triệu ký tự): vào {}, ra {}.",
                 g["input_usd_moi_trieu"], g["output_usd_moi_trieu"]
             );
             println!("Đối chiếu ở trang giá chính thức trước khi xác nhận.");

@@ -204,6 +204,7 @@ function theBuoc(b, dangChay, quyenOk) {
   } else {
     if (b.ma === "bible" && !quyenOk) h += `<div class="canh" style="margin-bottom:12px">Cần khai <b>Quyền sử dụng</b> ở mục bên dưới trước khi phân tích truyện: ${e(ct.quyen_phan_tich.ly_do.join("; "))}</div>`;
     if (b.ma === "bible" || b.ma === "kich_ban") h += chiPhi(b.ma);
+    if (b.ma === "long_tieng") h += chiPhiTts();
     h += `<button class="nut" ${dangChay || !ct.so_chuong ? "disabled" : ""} onclick="chay('${b.ma}')">${b.trang_thai === "chua_chay" ? "Chạy bước này" : "Chạy lại bước này"}</button>`;
     h += ketQuaBuoc(b.ma, r);
   }
@@ -220,6 +221,15 @@ function chiPhi(m) {
   return `<div class="on" style="margin-bottom:12px">Claude thật (${e(x.model)}): ${x.so_lan_goi} lần gọi, tốn tối đa khoảng <b>${x.usd_toi_da} USD</b>. ${e(u.ghi_chu)}</div>`;
 }
 
+function chiPhiTts() {
+  const u = ct.uoc_tinh_tts || {};
+  if (u.che_do !== "google_tts") return `<p class="mo">Giọng giả lập, 0 đồng. Muốn giọng đọc thật (Google TTS): chủ dự án mở cổng bằng lệnh <code>NovelStudio.exe cong mo-api --nha-cung-cap google_tts --ngan-sach-usd 1 --tran-moi-viec-usd 0.05</code>.</p>`;
+  if (!u.co_khoa) return `<div class="canh" style="margin-bottom:12px">Cổng Google TTS đã mở nhưng máy chưa có khóa API (biến môi trường GOOGLE_TTS_API_KEY hoặc file bi_mat.env).</div>`;
+  if (!(u.ngan_sach_du_an > 0)) return `<div class="canh" style="margin-bottom:12px">Dự án chưa có ngân sách API. Chủ dự án đặt bằng lệnh <code>NovelStudio.exe ngan-sach ${e(ma)} 1</code> (1 USD).</div>`;
+  if (u.loi) return `<div class="canh" style="margin-bottom:12px">Chưa lồng tiếng thật được: ${e(u.loi)}</div>`;
+  return `<div class="on" style="margin-bottom:12px">Giọng thật ${e(u.giong)}: ${u.so_cau} câu, ${u.so_ky_tu} ký tự, tốn tối đa khoảng <b>${u.usd_toi_da} USD</b> theo giá niêm yết (Google miễn phí 4 triệu ký tự WaveNet đầu mỗi tháng).</div>`;
+}
+
 function tep(rel) { return `/tep/${ma}/${rel.split("/").map(encodeURIComponent).join("/")}`; }
 
 function ketQuaBuoc(m, r) {
@@ -232,7 +242,9 @@ function ketQuaBuoc(m, r) {
   if (m === "kich_ban" && r.shot) return `<table style="margin-top:14px"><thead><tr><th>Shot</th><th>Giây</th><th>Lời dẫn / phụ đề</th>${r.shot.nguon_tao === "claude" ? "<th>Mô tả hình</th>" : ""}</tr></thead><tbody>` +
     r.shot.shots.map(s => `<tr><td>${e(s.ma_shot)}</td><td>${s.thoi_luong}</td><td>${e(s.phu_de || s.loi_dan)}</td>${r.shot.nguon_tao === "claude" ? `<td>${e(s.mo_ta_hinh || "")}</td>` : ""}</tr>`).join("") + `</tbody></table>`;
   if (m === "hinh" && r.shot) return `<div class="anh-ds" style="margin-top:14px">` + r.shot.shots.map(s => `<img loading="lazy" alt="${e(s.ma_shot)}" src="${tep("09_tai_san_hinh_anh/da_duyet/" + ma + "_" + s.ma_shot + "_keyframe_gia_lap.png")}" onerror="this.remove()">`).join("") + `</div>`;
-  if (m === "long_tieng") return `<p style="margin-top:14px">Giọng giả lập là tín hiệu thử, chưa phải giọng người. Giai đoạn sau sẽ nối Edge TTS (miễn phí) hoặc ElevenLabs.</p><audio controls src="${tep("10_am_thanh_va_long_tieng/tap01_giong_gia_lap.wav")}"></audio>`;
+  if (m === "long_tieng" && r.long_tieng) return r.long_tieng.nguon_tao === "google_tts"
+    ? `<p style="margin-top:14px">Giọng Google TTS (${e(r.long_tieng.giong_dan)}), ${r.long_tieng.jobs.length} câu, ${r.long_tieng.thoi_luong_giay.toFixed(1)} giây. Độ dài shot đã kéo theo lời đọc.</p><audio controls src="${tep(r.long_tieng.loi_doc)}"></audio>`
+    : `<p style="margin-top:14px">Giọng giả lập là tín hiệu thử, chưa phải giọng người.</p><audio controls src="${tep(r.long_tieng.loi_doc)}"></audio>`;
   if ((m === "dung_phim" || m === "kiem_dinh") && r.render) {
     const v = r.render.dau_ra.filter(x => x.duong_dan.endsWith(".mp4"));
     let h = `<div class="video" style="margin-top:14px">` + v.map(x => `<figure><video controls preload="metadata" src="${tep(x.duong_dan)}"></video><figcaption>${e(x.duong_dan.split("/").pop())} · ${x.thong_so.rong}×${x.thong_so.cao} · ${x.thong_so.thoi_luong.toFixed(1)} giây · ${(x.size / 1e6).toFixed(1)} MB</figcaption></figure>`).join("") + `</div>`;
