@@ -161,6 +161,10 @@ NovelStudio.exe cong mo-api --nha-cung-cap kling --ngan-sach-usd 3 --tran-moi-vi
 
 Khóa: tạo API key ở https://kling.ai/dev/api-key (nạp tiền tài khoản API trước), lưu dòng `KLING_API_KEY=...` vào `C:\NovelStudio_local\bi_mat.env`. Chưa kiểm với máy chủ Kling thật; đường dẫn và trường dữ liệu lấy theo tài liệu bên thứ ba khớp nhau (CometAPI, AI SDK).
 
+## Nhãn nguồn của video (sửa 12/12/2026)
+
+Bước Dựng phim ghi video là "thật" chỉ khi đủ 3 phần thật: kịch bản Claude (bước 4), ảnh Gemini (bước 5), giọng Google (bước 6). Còn phần nào giả lập thì video vẫn là giả lập, và báo cáo Xuất bản ghi rõ phần đó, ví dụ "phần còn giả lập: lồng tiếng". Bật API phần đó, chạy lại bước ấy rồi dựng phim lại. Cổng xuất bản chặn mọi nhãn khác "thật", kể cả video cũ không rõ nguồn. Video thật vẫn cần đủ các cổng khác: quyền, QC, phê duyệt của anh, STAGING_PILOT.
+
 ## Việc anh cần làm
 
 - Tự khai quyền NV001 trong app (thẻ "Quyền sử dụng"): tên anh, bằng chứng xin phép (email, hợp đồng). App không tự điền.

@@ -336,8 +336,11 @@ pub fn cong_qc(
 
 pub fn cong_phat_hanh(cong: &Value, cac_cong: &[&KetQuaCong], nguon_tao: &str) -> KetQuaCong {
     let mut ly_do = cong_hong(cong);
-    if nguon_tao == "gia_lap" {
-        ly_do.push("đầu ra từ chế độ giả lập (mock) - không phải sản phẩm phát hành".into());
+    // Đóng mặc định: chỉ nhãn "that" mới qua; "gia_lap", "khong_ro" hay nhãn lạ đều chặn.
+    if nguon_tao != "that" {
+        ly_do.push(format!(
+            "nguồn video là '{nguon_tao}', chưa phải sản phẩm thật - không phát hành"
+        ));
     }
     if cong["STAGING_PILOT"] != "AUTHORIZED" {
         ly_do.push(format!("STAGING_PILOT = {}", cong["STAGING_PILOT"]));
@@ -414,6 +417,28 @@ mod tests {
             ly_do: vec![],
         };
         assert!(!cong_phat_hanh(&cong_dong_hoan_toan(), &[&dat], "gia_lap").dat);
+    }
+
+    #[test]
+    fn phat_hanh_chi_nhan_nguon_that() {
+        let mut c = cong_dong_hoan_toan();
+        c["STAGING_PILOT"] = json!("AUTHORIZED");
+        let dat = KetQuaCong {
+            cong: "x".into(),
+            dat: true,
+            ly_do: vec![],
+        };
+        let co_ly_do_nguon = |n: &str| {
+            cong_phat_hanh(&c, &[&dat], n)
+                .ly_do
+                .iter()
+                .any(|l| l.contains("nguồn"))
+        };
+        // Nguồn không rõ hay nhãn lạ: chặn như giả lập (trước đây lọt qua).
+        assert!(co_ly_do_nguon("khong_ro"));
+        assert!(co_ly_do_nguon(""));
+        assert!(co_ly_do_nguon("gia_lap"));
+        assert!(!co_ly_do_nguon("that"));
     }
 
     #[test]

@@ -692,6 +692,7 @@ impl<'a> BoDungPhim<'a> {
             "tao_luc": bay_gio_utc(), "giay_render": (bat_dau.elapsed().as_secs_f64() * 10.0).round() / 10.0,
             "timeline_sha256": sha256_bytes(&json_on_dinh(&self.tl)),
             "nguon_tao": self.tl["nguon_tao"].as_str().unwrap_or("khong_ro"),
+            "nguon_thanh_phan": self.tl["nguon_thanh_phan"], "phan_gia_lap": self.tl["phan_gia_lap"],
             "thoi_luong_giay": (t * 1000.0).round() / 1000.0, "khung": self.tl["khung"],
             "cong_cu": {"ffmpeg": self.cc.phien_ban()?},
             "dau_vao": self.dau_vao, "dau_ra": ket_qua, "filtergraph": self.filtergraph,
