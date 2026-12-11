@@ -95,8 +95,11 @@ pub fn phan_loai(ma: u16, retry_after: Option<String>, than: &str) -> PhanHoi {
     };
     let mut kq = match ma {
         200 => return phan_loai_thanh_cong(&v),
+        // 429: bị giới hạn tốc độ, yêu cầu không chạy -> không tính tiền; quyết toán 0 để lần gửi lại
+        // không bị giữ chỗ hai lần.
         429 => PhanHoi {
             retry_after: retry_after.clone(),
+            usage: khong_tinh_tien(),
             ..ph(LoaiPhanHoi::TuChoi429)
         },
         // Bị từ chối trước khi chạy model: không tính tiền -> ghi usage 0 để giải phóng khoản tạm giữ.
@@ -278,7 +281,10 @@ mod tests {
         let ph = phan_loai(401, None, "{}");
         assert_eq!(ph.loai, LoaiPhanHoi::LoiCauHinh);
         assert_eq!(ph.usage["input_tokens"], 0);
-        assert_eq!(phan_loai(429, None, "{}").usage, json!({}));
+        assert_eq!(
+            phan_loai(429, None, "{}").usage,
+            json!({"input_tokens": 0, "output_tokens": 0})
+        );
         let ph = phan_loai(302, None, "");
         assert_eq!(ph.loai, LoaiPhanHoi::LoiCauHinh);
         assert_eq!(ph.usage, json!({"input_tokens": 0, "output_tokens": 0}));

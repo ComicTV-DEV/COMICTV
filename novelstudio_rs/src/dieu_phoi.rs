@@ -175,6 +175,7 @@ impl<'a> BoDieuPhoi<'a> {
 
     /// Chạy một job tới khi dừng ở trạng thái cần chờ. Trả trạng thái cuối.
     pub fn chay(&self, job_id: &str) -> KetQua<String> {
+        let khac = self.chi_du_an_khac();
         let (can_gui, ti, lan) = {
             let mut gd = self.da.nhat_ky.giao_dich()?;
             let mut job = job_trong(&gd, job_id)?;
@@ -184,7 +185,7 @@ impl<'a> BoDieuPhoi<'a> {
                     if job.trang_thai == "queued" {
                         chuyen(&mut gd, &mut job, "preparing", json!({}), "")?;
                     }
-                    let chan = self.danh_gia_cong(&gd, &job);
+                    let chan = self.danh_gia_cong(&gd, &job, &khac);
                     if !chan.is_empty() {
                         gd.ghi("cong_chan", json!({"ly_do": chan}), Some(job_id), None)?;
                         chuyen(
@@ -263,7 +264,14 @@ impl<'a> BoDieuPhoi<'a> {
         self.xu_ly_phan_hoi(job_id)
     }
 
-    fn danh_gia_cong(&self, gd: &GiaoDich, job: &Job) -> Vec<String> {
+    /// `khac`: chi tiêu của các dự án khác, đọc TRƯỚC khi mở giao dịch của dự án này
+    /// (không giữ khóa nhật ký hai dự án cùng lúc -> không khóa chéo).
+    fn danh_gia_cong(
+        &self,
+        gd: &GiaoDich,
+        job: &Job,
+        khac: &Result<(f64, f64), String>,
+    ) -> Vec<String> {
         let ti = &job.thong_tin;
         let bcd = match self.adapter(ti["nha_cung_cap"].as_str().unwrap_or("")) {
             Ok(b) => b,
@@ -280,7 +288,7 @@ impl<'a> BoDieuPhoi<'a> {
         chan.extend(kq.ly_do.into_iter().map(|x| format!("quyền: {x}")));
         if !bcd.la_gia_lap() && bcd.co_phi() {
             let (da_chi, giu) = chi_phi::tong_chi_tu_nhat_ky(gd.su_kien());
-            match chi_phi::tong_chi_du_an_khac(self.cfg, &self.da.project_id) {
+            match khac {
                 Ok((c, g)) => {
                     let kc = cong_chi_phi(
                         &ti["uoc_tinh_usd"],
@@ -297,6 +305,10 @@ impl<'a> BoDieuPhoi<'a> {
             }
         }
         chan
+    }
+
+    fn chi_du_an_khac(&self) -> Result<(f64, f64), String> {
+        chi_phi::tong_chi_du_an_khac(self.cfg, &self.da.project_id).map_err(|e| e.to_string())
     }
 
     fn ghi_intent(&self, gd: &mut GiaoDich, job: &mut Job) -> KetQua<()> {
@@ -686,6 +698,7 @@ impl<'a> BoDieuPhoi<'a> {
 
     /// retry_wait -> dispatch_intent mới (cùng khóa). Đánh giá lại cổng như lần gửi đầu.
     pub fn gui_lai_sau_retry_wait(&self, job_id: &str) -> KetQua<String> {
+        let khac = self.chi_du_an_khac();
         {
             let mut gd = self.da.nhat_ky.giao_dich()?;
             let mut job = job_trong(&gd, job_id)?;
@@ -696,7 +709,7 @@ impl<'a> BoDieuPhoi<'a> {
             if !ok {
                 return Err(Loi::DieuPhoi(format!("chính sách retry chưa chốt: {ma}")));
             }
-            let chan = self.danh_gia_cong(&gd, &job);
+            let chan = self.danh_gia_cong(&gd, &job, &khac);
             if !chan.is_empty() {
                 gd.ghi("cong_chan", json!({"ly_do": chan}), Some(job_id), None)?;
                 chuyen(

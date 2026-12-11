@@ -506,6 +506,12 @@ fn chay_job(
     rq: Value,
     usd: f64,
 ) -> KetQua<String> {
+    // Đọc lại cổng ngay trước mỗi lần gửi: chủ dự án đóng cổng giữa chừng thì dừng, không gửi tiếp.
+    if !dung_claude(&CauHinh::nap(&bdp.cfg.goc)?) {
+        return Err(Loi::DieuPhoi(format!(
+            "chưa gửi {muc}: cổng {NCC} đã đóng trong lúc chạy"
+        )));
+    }
     let model = rq["model"].as_str().unwrap_or("").to_string();
     let payload = json!({"muc": muc, "request": rq});
     // Việc giống hệt đã xong thì dùng lại, không cần kiểm ngân sách. Còn lại: kiểm cổng chi phí

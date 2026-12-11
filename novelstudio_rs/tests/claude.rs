@@ -309,6 +309,12 @@ fn buoc_2_va_4_goi_claude_qua_cong() {
     // 6. Đóng cổng: quay về giả lập, không gửi gì thêm.
     let truoc = may.yeu_cau.lock().unwrap().len();
     doi_trang_thai_cong(goc, "dong-api", "Chu Du An", None, None, None).unwrap();
+    // Cấu hình cũ (đọc lúc cổng còn mở) không được dùng để gửi tiếp: đọc lại cổng trước mỗi lần gửi.
+    let loi = quy_trinh::chay_buoc(&cfg, &b, "kich_ban")
+        .unwrap_err()
+        .to_string();
+    assert!(loi.contains("đã đóng"), "{loi}");
+    assert_eq!(may.yeu_cau.lock().unwrap().len(), truoc);
     let cfg = CauHinh::nap(goc).unwrap();
     let kq = quy_trinh::chay_buoc(&cfg, &b, "kich_ban").unwrap();
     assert!(kq.get("che_do").is_none());
