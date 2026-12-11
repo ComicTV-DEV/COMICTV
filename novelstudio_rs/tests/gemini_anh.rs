@@ -271,6 +271,16 @@ fn buoc_5_anh_gemini_qua_cong() {
     // 4. Dựng phim dùng ảnh thật.
     quy_trinh::chay_buoc(&cfg, &a, "dung_phim").unwrap();
     let tl = doc_json(&a.p("12_dung_phim_va_render/tap01_timeline.json").unwrap()).unwrap();
+    // Mới một phần thật: video vẫn là giả lập, nêu rõ phần nào còn giả lập.
+    assert_eq!(tl["nguon_tao"], "gia_lap");
+    assert_eq!(tl["nguon_thanh_phan"]["hinh"], "gemini_anh");
+    assert!(
+        !tl["phan_gia_lap"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == "hình")
+    );
     for (s, t) in tl["shots"]
         .as_array()
         .unwrap()

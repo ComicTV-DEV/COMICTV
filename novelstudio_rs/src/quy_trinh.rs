@@ -1,6 +1,7 @@
 //! 9 bước làm một tập phim. Giai đoạn 1 chỉ có chế độ GIẢ LẬP: 0 đồng, không gọi mạng.
 //! Mỗi bước ghi đầu ra vào đúng thư mục dự án và một sự kiện vào nhật ký; chạy lại an toàn.
-//! Đầu ra giả lập luôn mang `nguon_tao = "gia_lap"` nên cổng xuất bản LUÔN chặn.
+//! Đầu ra giả lập mang `nguon_tao = "gia_lap"`; video chỉ mang "that" khi kịch bản, hình, lồng tiếng
+//! đều thật, và cổng xuất bản chặn mọi nhãn khác "that".
 
 use crate::adapter::GiaLap;
 use crate::buoc_claude;
@@ -666,6 +667,36 @@ pub(crate) fn dam_bao_nhac(cfg: &CauHinh, cc: &CongCu) -> KetQua<()> {
 
 // ------------------------------------------------------------------ 7. Dựng phim
 
+/// Nguồn của video theo kết quả bước 4 (kịch bản), 5 (hình), 6 (lồng tiếng).
+/// "that" chỉ khi cả ba phần do đúng API thật của phần đó tạo; còn lại "gia_lap" kèm tên phần
+/// còn giả lập. Nhãn thiếu hay lạ coi như giả lập (đóng mặc định).
+pub(crate) fn nguon_video(
+    kb: &Value,
+    hinh: &Value,
+    lt: &Value,
+) -> (&'static str, Value, Vec<&'static str>) {
+    let phan = [
+        ("kich_ban", "kịch bản", kb, "claude"),
+        ("hinh", "hình", hinh, "gemini_anh"),
+        ("long_tieng", "lồng tiếng", lt, "google_tts"),
+    ];
+    let mut thanh_phan = serde_json::Map::new();
+    let mut gia_lap = vec![];
+    for (ma, ten, v, that) in phan {
+        let n = v["nguon_tao"].as_str().unwrap_or("khong_ro");
+        thanh_phan.insert(ma.into(), json!(n));
+        if n != that {
+            gia_lap.push(ten);
+        }
+    }
+    let nguon = if gia_lap.is_empty() {
+        "that"
+    } else {
+        "gia_lap"
+    };
+    (nguon, Value::Object(thanh_phan), gia_lap)
+}
+
 fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let shots = doc_shots(da)?;
     can_xong(da, "hinh")?;
@@ -693,7 +724,13 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
                 "chuyen_dong": s["chuyen_dong"], "chuyen_canh": if i == 0 { "cat" } else { "fade" }, "chu": s["chu"]}))
         })
         .collect::<KetQua<_>>()?;
-    let tl = json!({"project_id": da.project_id, "ten": TAP, "nguon_tao": "gia_lap",
+    let (nguon, thanh_phan, gia_lap) = nguon_video(
+        &doc_json(&da.p(CAC_BUOC[3].moc)?)?,
+        &doc_json(&da.p(CAC_BUOC[4].moc)?)?,
+        &lt,
+    );
+    let tl = json!({"project_id": da.project_id, "ten": TAP, "nguon_tao": nguon,
+        "nguon_thanh_phan": thanh_phan, "phan_gia_lap": gia_lap,
         "khung": {"rong": 1920, "cao": 1080, "fps": cfg.chung["media"]["fps"].as_u64().unwrap_or(24)}, "shots": tl_shots,
         "am_thanh": {"loi_doc": lt["loi_doc"], "nhac": lt["nhac"], "am_luong_nhac": 0.35},
         "phu_de": lt["phu_de"], "xuat": ["16_9", "9_16"]});
@@ -800,11 +837,24 @@ fn buoc_xuat_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         "uy_quyen_phat_hanh",
     );
     kq_uq.cong = "uy_quyen_phat_hanh".into();
-    let kq = cong_phat_hanh(
+    let mut kq = cong_phat_hanh(
         &cfg.cong,
         &[&kq_quyen, &kq_qc, &kq_pd, &kq_uq],
         man["nguon_tao"].as_str().unwrap_or("khong_ro"),
     );
+    let con_gia_lap: Vec<&str> = man["phan_gia_lap"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if !con_gia_lap.is_empty() {
+        kq.ly_do.push(format!(
+            "phần còn giả lập: {} (bật API phần đó, chạy lại rồi dựng phim lại)",
+            con_gia_lap.join(", ")
+        ));
+        kq.dat = false;
+    }
     let bao_cao = json!({"project_id": da.project_id, "luc": bay_gio_utc(), "video": video, "ket_luan": kq,
         "chi_tiet": [kq_quyen, kq_qc, kq_pd, kq_uq],
         "metadata_mau": {"tieu_de": format!("{} - Tập 1", da.tieu_de()), "mo_ta": "", "the": [], "ngon_ngu": "vi",
@@ -822,6 +872,27 @@ fn buoc_xuat_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nguon_video_chi_that_khi_ca_ba_phan_that() {
+        let kb = json!({"nguon_tao": "claude"});
+        let hinh = json!({"nguon_tao": "gemini_anh"});
+        let lt = json!({"nguon_tao": "google_tts"});
+        let (nguon, thanh_phan, gia_lap) = nguon_video(&kb, &hinh, &lt);
+        assert_eq!(nguon, "that");
+        assert!(gia_lap.is_empty());
+        assert_eq!(thanh_phan["hinh"], "gemini_anh");
+
+        // Thiếu một phần thật: vẫn giả lập, nêu đúng tên phần đó.
+        let (nguon, _, gia_lap) = nguon_video(&kb, &hinh, &json!({"nguon_tao": "gia_lap"}));
+        assert_eq!(nguon, "gia_lap");
+        assert_eq!(gia_lap, vec!["lồng tiếng"]);
+
+        // Nhãn lạ, thiếu nhãn, hay nhãn thật đặt nhầm phần: đều coi là giả lập (đóng mặc định).
+        let (nguon, _, gia_lap) = nguon_video(&json!({}), &json!({"nguon_tao": "claude"}), &lt);
+        assert_eq!(nguon, "gia_lap");
+        assert_eq!(gia_lap, vec!["kịch bản", "hình"]);
+    }
 
     #[test]
     fn dem_ten_rieng_bo_dau_cau() {

@@ -236,6 +236,16 @@ fn buoc_6_long_tieng_google_qua_cong() {
     // 4. Dựng phim dùng độ dài mới; video dài bằng tổng lời đọc.
     quy_trinh::chay_buoc(&cfg, &a, "dung_phim").unwrap();
     let tl = doc_json(&a.p("12_dung_phim_va_render/tap01_timeline.json").unwrap()).unwrap();
+    // Mới một phần thật: video vẫn là giả lập, nêu rõ phần nào còn giả lập.
+    assert_eq!(tl["nguon_tao"], "gia_lap");
+    assert_eq!(tl["nguon_thanh_phan"]["long_tieng"], "google_tts");
+    assert!(
+        !tl["phan_gia_lap"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == "lồng tiếng")
+    );
     for (s, m) in tl["shots"]
         .as_array()
         .unwrap()
