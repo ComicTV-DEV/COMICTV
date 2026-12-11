@@ -291,9 +291,12 @@ impl<'a> BoDieuPhoi<'a> {
             let model = ph.usage["model_phuc_vu"]
                 .as_str()
                 .unwrap_or(ti["model"].as_str().unwrap_or(""));
-            let du_lieu = match chi_phi::bang_gia(&self.cfg.nha_cung_cap, ncc, model) {
-                Ok(g) => {
-                    json!({"lan_thu": lan, "usd": chi_phi::usd_tu_usage(g, &ph.usage), "usage": ph.usage, "nguon_gia": g["nguon"], "ngay_gia": g["ngay_kiem_tra"]})
+            let du_lieu = match chi_phi::usd_phan_hoi(&self.cfg.nha_cung_cap, ncc, model, &ph.usage)
+            {
+                Ok(usd) => {
+                    let g = chi_phi::bang_gia(&self.cfg.nha_cung_cap, ncc, model).ok();
+                    json!({"lan_thu": lan, "usd": usd, "usage": ph.usage,
+                        "nguon_gia": g.map(|g| g["nguon"].clone()), "ngay_gia": g.map(|g| g["ngay_kiem_tra"].clone())})
                 }
                 Err(e) => {
                     json!({"lan_thu": lan, "usd": null, "usage": ph.usage, "loi": e.to_string()})

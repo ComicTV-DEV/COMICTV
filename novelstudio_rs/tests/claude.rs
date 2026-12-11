@@ -18,9 +18,11 @@ const KHOA: &str = "sk-ant-test-KHONG-THAT-123456";
 struct MayGia {
     yeu_cau: Mutex<Vec<(String, Value)>>,
     ep_ma: Mutex<VecDeque<u16>>,
+    /// true: kịch bản trả về quá ít shot.
+    ngan: Mutex<bool>,
 }
 
-fn tra_loi(rq: &Value) -> Value {
+fn tra_loi(rq: &Value, ngan: bool) -> Value {
     let he_thong = rq["system"].as_str().unwrap_or("");
     let du_lieu = if he_thong.contains("tiền kỳ") {
         json!({"tom_tat": "Tô Bình mở cửa hàng.", "nhan_vat": [
@@ -33,10 +35,11 @@ fn tra_loi(rq: &Value) -> Value {
             .as_array()
             .cloned()
             .unwrap_or_default();
-        let shots: Vec<Value> = ten.iter().flat_map(|c| [
+        let lap = if ngan { 1 } else { 3 };
+        let shots: Vec<Value> = ten.iter().flat_map(|c| std::iter::repeat_n([
             json!({"chuong": c, "loai": "dan", "nguoi_noi": "", "loi": "Một buổi sáng yên bình ở cửa hàng.", "mo_ta_hinh": "a small pet shop at dawn", "chuyen_dong": "zoom_in", "thoi_luong_giay": 3.0}),
             json!({"chuong": c, "loai": "thoai", "nguoi_noi": "Tô Bình", "loi": "Chào mừng quý khách.", "mo_ta_hinh": "a young man smiling", "chuyen_dong": "pan_phai", "thoi_luong_giay": 2.0}),
-        ]).collect();
+        ], lap).flatten()).take(if ngan { 2 } else { usize::MAX }).collect();
         json!({"tieu_de_tap": "Tập 1: Mở cửa", "shots": shots})
     };
     json!({"id": "msg_gia", "type": "message", "role": "assistant", "model": rq["model"], "stop_reason": "end_turn",
@@ -70,7 +73,7 @@ fn bat_may_gia() -> (Arc<MayGia>, String) {
             m.yeu_cau.lock().unwrap().push((dau, rq.clone()));
             let ma = m.ep_ma.lock().unwrap().pop_front().unwrap_or(200);
             let tl = if ma == 200 {
-                tra_loi(&rq)
+                tra_loi(&rq, *m.ngan.lock().unwrap())
             } else {
                 json!({"type": "error", "error": {"type": "overloaded_error", "message": "quá tải"}})
             }
@@ -268,14 +271,31 @@ fn buoc_2_va_4_goi_claude_qua_cong() {
     let b = DuAn::mo(&b.thu_muc).unwrap();
     quy_trinh::chay_buoc(&cfg, &b, "bible").unwrap();
     let kq = quy_trinh::chay_buoc(&cfg, &b, "kich_ban").unwrap();
-    assert_eq!(kq["so_shot"], 6, "{kq}");
+    assert_eq!(kq["so_shot"], 18, "{kq}");
     let sl = doc_json(&b.p(quy_trinh::CAC_BUOC[3].moc).unwrap()).unwrap();
     assert_eq!(sl["nguon_tao"], "claude");
+    assert_eq!(sl["model"], "claude-sonnet-5-5");
     assert_eq!(sl["shots"][0]["ma_shot"], "C01S01");
     assert_eq!(sl["shots"][1]["phu_de"], "Tô Bình: Chào mừng quý khách.");
     assert_eq!(sl["shots"][1]["thoi_luong"], 2.5);
     let md = std::fs::read_to_string(b.p("07_kich_ban/tap01_kich_ban.md").unwrap()).unwrap();
     assert!(md.contains("Tập 1: Mở cửa"));
+
+    // Kịch bản quá ngắn so với độ dài tập: không nhận, các bước sau không chạy trên nó.
+    let c = du_an_mau(&cfg, "NV903");
+    du_an::dat_ngan_sach(&c, 2.0, "Chu Du An").unwrap();
+    let c = DuAn::mo(&c.thu_muc).unwrap();
+    quy_trinh::chay_buoc(&cfg, &c, "bible").unwrap();
+    *may.ngan.lock().unwrap() = true;
+    let loi = quy_trinh::chay_buoc(&cfg, &c, "kich_ban")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        loi.contains("failed_content") && loi.contains("chỉ có 2 shot"),
+        "{loi}"
+    );
+    assert!(!c.p(quy_trinh::CAC_BUOC[3].moc).unwrap().exists());
+    *may.ngan.lock().unwrap() = false;
 
     // 6. Đóng cổng: quay về giả lập, không gửi gì thêm.
     let truoc = may.yeu_cau.lock().unwrap().len();

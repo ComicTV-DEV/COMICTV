@@ -78,7 +78,13 @@ fn uoc_tinh_usd(cfg: &CauHinh, request: &Value) -> KetQua<f64> {
         + request["output_config"].to_string().chars().count();
     let vao = chi_phi::uoc_tinh_token(so_ky_tu, k)?;
     let ra = request["max_tokens"].as_u64().unwrap_or(0);
-    Ok(chi_phi::usd_token(gia, vao, ra, 0, 0))
+    let mot_luot = chi_phi::usd_token(gia, vao, ra, 0, 0);
+    // Có model dự phòng: lượt bị từ chối và lượt chạy lại đều có thể bị tính tiền -> cận trên gấp đôi.
+    Ok(if request.get("fallbacks").is_some() {
+        mot_luot * 2.0
+    } else {
+        mot_luot
+    })
 }
 
 fn doi_tuong(thuoc_tinh: Value) -> Value {
@@ -251,7 +257,8 @@ pub fn buoc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         let usd = uoc_tinh_usd(cfg, &rq)?;
         tong_usd += usd;
         let job_id = chay_job(&bdp, "bible_claude", &ten, "phan_tich_noi_bo", rq, usd)?;
-        jobs.push(json!({"chuong": ten, "job_id": job_id, "uoc_tinh_usd": usd}));
+        jobs.push(json!({"chuong": ten, "job_id": job_id, "uoc_tinh_usd": usd,
+            "model_phuc_vu": model_phuc_vu(da, &job_id)}));
         ket_qua.push((ten.clone(), doc_json(&da.p(&rel_bible_chuong(&ten))?)?));
     }
     let (nhan_vat, boi_canh, dao_cu, tom_tat) = gop_bible(&ket_qua);
@@ -311,10 +318,21 @@ fn yeu_cau_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     Ok(tao_request(&c, HE_THONG_KICH_BAN, nd, schema))
 }
 
+/// Nửa cận dưới số shot yêu cầu (preset: độ dài tập × shot mỗi phút), tối thiểu 3.
+fn so_shot_toi_thieu(cfg: &CauHinh) -> KetQua<usize> {
+    let p = cfg.preset(None)?;
+    let s0 = p["shot_moi_phut"][0].as_u64().unwrap_or(6)
+        * p["do_dai_tap_giay"][0].as_u64().unwrap_or(300)
+        / 60;
+    Ok(((s0 / 2) as usize).max(3))
+}
+
 const REL_KICH_BAN_CLAUDE: &str = "07_kich_ban/tap01_kich_ban_claude.json";
 
 struct GiaiDoanKichBan {
     chuong: Vec<String>,
+    /// Ít hơn số này là kịch bản quá ngắn so với yêu cầu -> không nhận.
+    so_shot_toi_thieu: usize,
 }
 
 impl GiaiDoan for GiaiDoanKichBan {
@@ -323,6 +341,13 @@ impl GiaiDoan for GiaiDoanKichBan {
             return Err(vec!["không có shot nào".into()]);
         };
         let mut loi = vec![];
+        if shots.len() < self.so_shot_toi_thieu {
+            loi.push(format!(
+                "chỉ có {} shot, cần ít nhất {} cho độ dài tập đã đặt",
+                shots.len(),
+                self.so_shot_toi_thieu
+            ));
+        }
         for (i, s) in shots.iter().enumerate() {
             if !s["chuong"]
                 .as_str()
@@ -409,15 +434,17 @@ pub fn buoc_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         "kich_ban_claude".into(),
         Arc::new(GiaiDoanKichBan {
             chuong: chuong.clone(),
+            so_shot_toi_thieu: so_shot_toi_thieu(cfg)?,
         }),
     );
     let job_id = chay_job(&bdp, "kich_ban_claude", TAP, "tao_tai_san_noi_bo", rq, usd)?;
     let kb = doc_json(&da.p(REL_KICH_BAN_CLAUDE)?)?;
+    let model_phuc_vu = model_phuc_vu(da, &job_id).unwrap_or_else(|| model.clone());
     let (shots, md) = thanh_shot_list(&chuong, &kb);
     ghi_van_ban_nguyen_tu(&da.p("07_kich_ban/tap01_kich_ban.md")?, &md)?;
     ghi_json_nguyen_tu(
         &da.p(CAC_BUOC[3].moc)?,
-        &json!({"tap": TAP, "nguon_tao": "claude", "model": model, "job_id": job_id,
+        &json!({"tap": TAP, "nguon_tao": "claude", "model": model_phuc_vu, "model_yeu_cau": model, "job_id": job_id,
             "tieu_de_tap": kb["tieu_de_tap"], "shots": shots}),
     )?;
     Ok(
@@ -481,6 +508,19 @@ fn chay_job(
         )));
     }
     Ok(job_id)
+}
+
+/// Model đã thật sự trả lời job (khác model yêu cầu nếu Claude chuyển sang model dự phòng).
+fn model_phuc_vu(da: &DuAn, job_id: &str) -> Option<String> {
+    da.nhat_ky.doc().ok()?.su_kien.iter().rev().find_map(|e| {
+        (e["job_id"] == job_id && e["loai"] == "chi_phi_thuc_te")
+            .then(|| {
+                e["du_lieu"]["usage"]["model_phuc_vu"]
+                    .as_str()
+                    .map(String::from)
+            })
+            .flatten()
+    })
 }
 
 fn ly_do_cuoi(da: &DuAn, job_id: &str) -> Option<String> {
