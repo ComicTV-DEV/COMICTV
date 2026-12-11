@@ -287,7 +287,10 @@ impl<'a> BoDieuPhoi<'a> {
             "ma_yeu_cau": ph.ma_yeu_cau, "retry_after": ph.retry_after, "ghi_chu": ph.ghi_chu.chars().take(500).collect::<String>()}),
             Some(job_id), Some(format!("ph:{job_id}:{lan}")))?;
         if !bcd.la_gia_lap() && ph.usage.as_object().is_some_and(|m| !m.is_empty()) {
-            let model = ti["model"].as_str().unwrap_or("");
+            // Có thể khác model đã đặt khi Claude chuyển sang model dự phòng: tính theo model thật đã phục vụ.
+            let model = ph.usage["model_phuc_vu"]
+                .as_str()
+                .unwrap_or(ti["model"].as_str().unwrap_or(""));
             let du_lieu = match chi_phi::bang_gia(&self.cfg.nha_cung_cap, ncc, model) {
                 Ok(g) => {
                     json!({"lan_thu": lan, "usd": chi_phi::usd_tu_usage(g, &ph.usage), "usage": ph.usage, "nguon_gia": g["nguon"], "ngay_gia": g["ngay_kiem_tra"]})

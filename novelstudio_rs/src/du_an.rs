@@ -414,3 +414,33 @@ pub fn kiem_manifest_nguon(da: &DuAn) -> KetQua<DoiChieuNguon> {
         thua,
     ))
 }
+
+/// Đặt ngân sách API (USD) cho MỘT dự án. Chỉ chủ dự án, qua dòng lệnh có hỏi xác nhận; ghi nhật ký.
+/// Chi thật vẫn bị chặn bởi số nhỏ hơn giữa ngân sách này và ngân sách chung của cổng.
+pub fn dat_ngan_sach(da: &DuAn, usd: f64, nguoi: &str) -> KetQua<()> {
+    if !crate::cong::nguoi_hop_le(nguoi) {
+        return Err(Loi::DuAn(
+            "tên người thực hiện không hợp lệ (phải là người thật)".into(),
+        ));
+    }
+    if !usd.is_finite() || usd < 0.0 {
+        return Err(Loi::DuAn("ngân sách phải là số >= 0".into()));
+    }
+    let p = da.thu_muc.join(TEP_DU_AN);
+    let mut h = doc_json(&p)?;
+    let cu = h["ngan_sach_usd"].clone();
+    h["ngan_sach_usd"] = json!(usd);
+    h["ghi_chu"] = json!(format!(
+        "ngan_sach_usd do {} đặt lúc {}",
+        nguoi.trim(),
+        bay_gio_utc()
+    ));
+    ghi_json_nguyen_tu(&p, &h)?;
+    da.nhat_ky.ghi(
+        "doi_ngan_sach_du_an",
+        json!({"tu": cu, "den": usd, "nguoi": nguoi.trim()}),
+        None,
+        None,
+    )?;
+    Ok(())
+}

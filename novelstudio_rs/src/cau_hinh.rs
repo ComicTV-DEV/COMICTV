@@ -594,3 +594,34 @@ pub fn tim_tep_nghi_bi_mat(goc: &Path) -> Vec<String> {
     }
     nghi
 }
+
+/// Chủ dự án xác nhận đã đối chiếu giá một model với trang giá chính thức. Không có bước này,
+/// cổng chi phí chặn mọi lần gọi trả phí của model đó.
+pub fn xac_minh_gia(goc: &Path, ncc: &str, model: &str, nguoi: &str) -> KetQua<Value> {
+    if !crate::cong::nguoi_hop_le(nguoi) {
+        return Err(Loi::CauHinh(
+            "tên người thực hiện không hợp lệ (phải là người thật)".into(),
+        ));
+    }
+    let p = goc.join(TEP_NHA_CUNG_CAP);
+    let mut v = doc_json(&p)?;
+    let g = v["nha_cung_cap"][ncc]["bang_gia"]
+        .get_mut(model)
+        .ok_or_else(|| {
+            Loi::CauHinh(format!(
+                "không có giá {ncc}/{model} trong {TEP_NHA_CUNG_CAP}"
+            ))
+        })?;
+    for k in ["input_usd_moi_trieu", "output_usd_moi_trieu"] {
+        if !g[k].as_f64().is_some_and(|x| x.is_finite() && x >= 0.0) {
+            return Err(Loi::CauHinh(format!("giá {model} thiếu {k}")));
+        }
+    }
+    g["da_xac_minh"] = json!(true);
+    g["trang_thai_gia"] = json!("CHU_DU_AN_DA_DOI_CHIEU_TRANG_GIA_CHINH_THUC");
+    g["nguoi_xac_minh"] = json!(nguoi.trim());
+    g["ngay_kiem_tra"] = json!(bay_gio_utc()[..10].to_string());
+    let kq = g.clone();
+    ghi_json_nguyen_tu(&p, &v)?;
+    Ok(kq)
+}

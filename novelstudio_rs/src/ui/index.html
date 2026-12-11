@@ -170,7 +170,7 @@ async function taiChiTiet() {
       <span class="so">${b.so}</span><span class="tn">${e(b.ten)}</span><span class="tt">${dang ? "Đang chạy…" : TT[b.trang_thai]}</span></button>`;
   }).join("") + `</div></div>`;
   h += `<div class="thanh-chay"><div class="tac-vu">${trangThaiTacVu(tv)}</div>
-    <button class="nut vang" ${dangChay || !ct.so_chuong ? "disabled" : ""} onclick="chay('tat_ca')">Chạy cả quy trình (giả lập, 0 đồng)</button></div>`;
+    <button class="nut vang" ${dangChay || !ct.so_chuong ? "disabled" : ""} onclick="chay('tat_ca')">Chạy cả quy trình ${ct.uoc_tinh?.che_do === "claude" ? "(Claude thật ở bước 2, 4)" : "(giả lập, 0 đồng)"}</button></div>`;
   if (tv && tv.xong && tv.loi) h += `<div class="loi" style="margin-top:12px">${e(tv.loi)}</div>`;
   h += theBuoc(ct.buoc.find(b => b.ma === buocChon), dangChay, quyenOk);
   h += theQuyen();
@@ -203,21 +203,34 @@ function theBuoc(b, dangChay, quyenOk) {
     }
   } else {
     if (b.ma === "bible" && !quyenOk) h += `<div class="canh" style="margin-bottom:12px">Cần khai <b>Quyền sử dụng</b> ở mục bên dưới trước khi phân tích truyện: ${e(ct.quyen_phan_tich.ly_do.join("; "))}</div>`;
+    if (b.ma === "bible" || b.ma === "kich_ban") h += chiPhi(b.ma);
     h += `<button class="nut" ${dangChay || !ct.so_chuong ? "disabled" : ""} onclick="chay('${b.ma}')">${b.trang_thai === "chua_chay" ? "Chạy bước này" : "Chạy lại bước này"}</button>`;
     h += ketQuaBuoc(b.ma, r);
   }
   return h + `</section>`;
 }
 
+function chiPhi(m) {
+  const u = ct.uoc_tinh || {};
+  if (u.che_do !== "claude") return `<p class="mo">Chế độ giả lập, 0 đồng. Muốn Claude viết thật: chủ dự án mở cổng bằng lệnh <code>cong mo-api --nha-cung-cap anthropic</code>.</p>`;
+  const x = u[m] || {};
+  if (!u.co_khoa) return `<div class="canh" style="margin-bottom:12px">Cổng Claude đã mở nhưng máy chưa có khóa API (biến môi trường ANTHROPIC_API_KEY hoặc file bi_mat.env).</div>`;
+  if (!(u.ngan_sach_du_an > 0)) return `<div class="canh" style="margin-bottom:12px">Dự án chưa có ngân sách API. Chủ dự án đặt bằng lệnh <code>NovelStudio.exe ngan-sach ${e(ma)} 2</code> (2 USD).</div>`;
+  if (x.loi) return `<div class="canh" style="margin-bottom:12px">Chưa chạy thật được: ${e(x.loi)}</div>`;
+  return `<div class="on" style="margin-bottom:12px">Claude thật (${e(x.model)}): ${x.so_lan_goi} lần gọi, tốn tối đa khoảng <b>${x.usd_toi_da} USD</b>. ${e(u.ghi_chu)}</div>`;
+}
+
 function tep(rel) { return `/tep/${ma}/${rel.split("/").map(encodeURIComponent).join("/")}`; }
 
 function ketQuaBuoc(m, r) {
   if (m === "bible" && r.bible) return `<p style="margin-top:14px">Nhân vật tìm thấy trong ${r.bible.chuong.length} chương đầu:</p>` +
-    (r.bible.nhan_vat.map(n => `<span class="the-tag">${e(n.ten)} · ${n.so_lan_xuat_hien} lần</span>`).join("") || "<p>Chưa thấy tên riêng nào lặp lại.</p>") +
+    (r.bible.nhan_vat.map(n => `<span class="the-tag" title="${e([n.vai_tro, n.ngoai_hinh, n.trang_phuc].filter(Boolean).join(" · "))}">${e(n.ten)} · ${n.so_lan_xuat_hien} lần</span>`).join("") || "<p>Chưa thấy tên riêng nào lặp lại.</p>") +
+    (r.bible.nguon_tao === "claude" ? `<table style="margin-top:12px"><thead><tr><th>Nhân vật</th><th>Ngoại hình, trang phục</th></tr></thead><tbody>` + r.bible.nhan_vat.map(n => `<tr><td>${e(n.ten)}</td><td>${e([n.ngoai_hinh, n.trang_phuc].filter(Boolean).join("; ") || "(truyện chưa tả)")}</td></tr>`).join("") + `</tbody></table>` +
+      (r.bible.boi_canh?.length ? `<p style="margin-top:10px">Bối cảnh: ${r.bible.boi_canh.map(b => e(b.ten)).join(", ")}</p>` : "") : "") +
     `<p class="mo" style="margin-top:10px">${e(r.bible.ghi_chu)}</p>`;
   if (m === "nhan_vat" && r.bible) return `<div class="anh-ds" style="margin-top:14px">` + r.bible.nhan_vat.map(n => `<figure style="margin:0"><img alt="${e(n.ten)}" src="${tep("04_ho_so_nhan_vat/tham_chieu_goc/" + n.id + "_gia_lap.png")}" onerror="this.remove()"><figcaption>${e(n.ten)}</figcaption></figure>`).join("") + `</div>`;
-  if (m === "kich_ban" && r.shot) return `<table style="margin-top:14px"><thead><tr><th>Shot</th><th>Giây</th><th>Lời dẫn / phụ đề</th></tr></thead><tbody>` +
-    r.shot.shots.map(s => `<tr><td>${e(s.ma_shot)}</td><td>${s.thoi_luong}</td><td>${e(s.loi_dan)}</td></tr>`).join("") + `</tbody></table>`;
+  if (m === "kich_ban" && r.shot) return `<table style="margin-top:14px"><thead><tr><th>Shot</th><th>Giây</th><th>Lời dẫn / phụ đề</th>${r.shot.nguon_tao === "claude" ? "<th>Mô tả hình</th>" : ""}</tr></thead><tbody>` +
+    r.shot.shots.map(s => `<tr><td>${e(s.ma_shot)}</td><td>${s.thoi_luong}</td><td>${e(s.phu_de || s.loi_dan)}</td>${r.shot.nguon_tao === "claude" ? `<td>${e(s.mo_ta_hinh || "")}</td>` : ""}</tr>`).join("") + `</tbody></table>`;
   if (m === "hinh" && r.shot) return `<div class="anh-ds" style="margin-top:14px">` + r.shot.shots.map(s => `<img loading="lazy" alt="${e(s.ma_shot)}" src="${tep("09_tai_san_hinh_anh/da_duyet/" + ma + "_" + s.ma_shot + "_keyframe_gia_lap.png")}" onerror="this.remove()">`).join("") + `</div>`;
   if (m === "long_tieng") return `<p style="margin-top:14px">Giọng giả lập là tín hiệu thử, chưa phải giọng người. Giai đoạn sau sẽ nối Edge TTS (miễn phí) hoặc ElevenLabs.</p><audio controls src="${tep("10_am_thanh_va_long_tieng/tap01_giong_gia_lap.wav")}"></audio>`;
   if ((m === "dung_phim" || m === "kiem_dinh") && r.render) {

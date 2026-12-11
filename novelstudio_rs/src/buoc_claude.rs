@@ -1,0 +1,605 @@
+//! Giai đoạn 2: bước 2 (Visual Bible) và bước 4 (Kịch bản) do Claude viết thật.
+//!
+//! Chỉ chạy khi chủ dự án đã mở cổng `anthropic` bằng `cong mo-api` (có ngân sách và trần mỗi việc).
+//! Mỗi lần gọi là một job của bộ điều phối: ước tính chi phí cận trên trước khi gửi, qua cổng quyền,
+//! cổng chi phí, cổng kết nối; phản hồi lưu nguyên văn kèm mã băm; chạy lại cùng nội dung thì dùng lại
+//! kết quả cũ, không trả tiền lần hai.
+
+use crate::adapter::BoChuyenDoi;
+use crate::cau_hinh::CauHinh;
+use crate::chi_phi;
+use crate::chong_trung::fingerprint;
+use crate::claude::{ClaudeApi, NCC};
+use crate::cong::{cong_chi_phi, cong_ket_noi_ngoai};
+use crate::dieu_phoi::{BoDieuPhoi, GiaiDoan};
+use crate::du_an::DuAn;
+use crate::loi::{KetQua, Loi};
+use crate::quy_trinh::{CAC_BUOC, TAP, chuong_cua_tap};
+use crate::tien_ich::{bay_gio_utc, doc_json, ghi_json_nguyen_tu, ghi_van_ban_nguyen_tu};
+use crate::trang_thai::Job;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+pub const CHUYEN_DONG: [&str; 4] = ["zoom_in", "pan_phai", "zoom_out", "pan_trai"];
+/// Model có tham số `fallbacks` phía máy chủ (khi bị bộ lọc an toàn từ chối thì chạy lại trên model dự phòng).
+const MODEL_CO_DU_PHONG: [&str; 5] = [
+    "claude-sonnet-5-5",
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-fable-5-2",
+    "claude-fable-5-1",
+];
+
+/// Cổng đã mở cho Claude chưa. Đây là công tắc DUY NHẤT giữa giả lập và chạy thật.
+pub fn dung_claude(cfg: &CauHinh) -> bool {
+    cong_ket_noi_ngoai(&cfg.cong, NCC, true).dat
+}
+
+#[derive(Debug, Clone)]
+struct CauHinhBuoc {
+    model: String,
+    effort: String,
+    max_tokens: u64,
+}
+
+/// Đọc `wf1` / `wf3` trong cau_hinh.json; thiếu thì dùng mặc định rẻ mà đủ tốt.
+fn cau_hinh_buoc(cfg: &CauHinh, khoa: &str, model: &str, effort: &str) -> CauHinhBuoc {
+    let c = &cfg.chung[khoa];
+    CauHinhBuoc {
+        model: c["model"].as_str().unwrap_or(model).into(),
+        effort: c["effort"].as_str().unwrap_or(effort).into(),
+        max_tokens: c["max_tokens"].as_u64().unwrap_or(16000),
+    }
+}
+
+fn tao_request(c: &CauHinhBuoc, he_thong: &str, nguoi_dung: String, schema: Value) -> Value {
+    let mut r = json!({"model": c.model, "max_tokens": c.max_tokens, "system": he_thong,
+        "messages": [{"role": "user", "content": nguoi_dung}],
+        "output_config": {"effort": c.effort, "format": {"type": "json_schema", "schema": schema}}});
+    if MODEL_CO_DU_PHONG.contains(&c.model.as_str()) {
+        r["fallbacks"] = json!("default");
+    }
+    r
+}
+
+/// USD cận trên của một request: token vào ước theo số ký tự, token ra = max_tokens.
+/// Giá thiếu hoặc chưa xác minh -> lỗi (fail-closed), không gửi gì.
+fn uoc_tinh_usd(cfg: &CauHinh, request: &Value) -> KetQua<f64> {
+    let model = request["model"].as_str().unwrap_or("");
+    let gia = chi_phi::bang_gia(&cfg.nha_cung_cap, NCC, model)?;
+    let k = cfg.chung["wf1"]["ky_tu_moi_token_uoc_tinh"]
+        .as_f64()
+        .unwrap_or(2.3);
+    let so_ky_tu = request["system"].as_str().map_or(0, |s| s.chars().count())
+        + request["messages"][0]["content"]
+            .as_str()
+            .map_or(0, |s| s.chars().count())
+        + request["output_config"].to_string().chars().count();
+    let vao = chi_phi::uoc_tinh_token(so_ky_tu, k)?;
+    let ra = request["max_tokens"].as_u64().unwrap_or(0);
+    Ok(chi_phi::usd_token(gia, vao, ra, 0, 0))
+}
+
+fn doi_tuong(thuoc_tinh: Value) -> Value {
+    let bat_buoc: Vec<String> = thuoc_tinh
+        .as_object()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    json!({"type": "object", "properties": thuoc_tinh, "required": bat_buoc, "additionalProperties": false})
+}
+
+fn chuoi() -> Value {
+    json!({"type": "string"})
+}
+
+// ------------------------------------------------------------------ Bước 2: Visual Bible
+
+const HE_THONG_BIBLE: &str = "Bạn là trợ lý tiền kỳ cho phim hoạt hình chuyển thể từ tiểu thuyết tiếng Việt. \
+Đọc MỘT chương và trích thông tin cần để vẽ nhân vật và bối cảnh nhất quán. \
+Chỉ dựa vào chữ trong chương: chi tiết chương không nói thì để chuỗi rỗng, không bịa. \
+Tên nhân vật viết đúng như trong truyện. so_lan_nhac là số lần nhân vật được nhắc trong chương (ước lượng). \
+Trả lời bằng tiếng Việt.";
+
+fn schema_bible() -> Value {
+    let ten_mo_ta = doi_tuong(json!({"ten": chuoi(), "mo_ta": chuoi()}));
+    doi_tuong(json!({
+        "tom_tat": chuoi(),
+        "nhan_vat": {"type": "array", "items": doi_tuong(json!({
+            "ten": chuoi(), "vai_tro": chuoi(), "ngoai_hinh": chuoi(), "trang_phuc": chuoi(),
+            "tinh_cach": chuoi(), "so_lan_nhac": {"type": "integer"}}))},
+        "boi_canh": {"type": "array", "items": ten_mo_ta.clone()},
+        "dao_cu": {"type": "array", "items": ten_mo_ta},
+    }))
+}
+
+/// Các request của bước 2, mỗi chương một request.
+fn yeu_cau_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Vec<(String, Value)>> {
+    let c = cau_hinh_buoc(cfg, "wf1", "claude-haiku-5-5", "low");
+    Ok(chuong_cua_tap(da)?
+        .into_iter()
+        .map(|(ten, nd)| {
+            let rq = tao_request(
+                &c,
+                HE_THONG_BIBLE,
+                format!("Chương ({ten}):\n\n{nd}"),
+                schema_bible(),
+            );
+            (ten, rq)
+        })
+        .collect())
+}
+
+fn rel_bible_chuong(ten: &str) -> String {
+    format!(
+        "03_so_tay_the_gioi/claude/{}.json",
+        ten.trim_end_matches(".txt")
+    )
+}
+
+struct GiaiDoanBible;
+
+impl GiaiDoan for GiaiDoanBible {
+    fn kiem_tra(&self, _da: &DuAn, _job: &Job, ph: &Value) -> Result<Value, Vec<String>> {
+        let mut loi = vec![];
+        if !ph["tom_tat"].is_string() {
+            loi.push("thiếu tom_tat".to_string());
+        }
+        match ph["nhan_vat"].as_array() {
+            None => loi.push("thiếu nhan_vat".into()),
+            Some(ds) => {
+                if ds
+                    .iter()
+                    .any(|n| n["ten"].as_str().is_none_or(|t| t.trim().is_empty()))
+                {
+                    loi.push("có nhân vật không có tên".into());
+                }
+            }
+        }
+        for k in ["boi_canh", "dao_cu"] {
+            if !ph[k].is_array() {
+                loi.push(format!("thiếu {k}"));
+            }
+        }
+        if loi.is_empty() {
+            Ok(ph.clone())
+        } else {
+            Err(loi)
+        }
+    }
+    fn hop_nhat(&self, da: &DuAn, job: &Job, kq: &Value) -> KetQua<Value> {
+        let rel = rel_bible_chuong(job.thong_tin["muc"].as_str().unwrap_or("x"));
+        ghi_json_nguyen_tu(&da.p(&rel)?, kq)?;
+        Ok(json!({"tep": rel}))
+    }
+}
+
+#[derive(Default)]
+struct GopNhanVat {
+    so_lan: u64,
+    xuat_hien_dau: String,
+    truong: BTreeMap<&'static str, Vec<String>>,
+}
+
+const TRUONG_NV: [&str; 4] = ["vai_tro", "ngoai_hinh", "trang_phuc", "tinh_cach"];
+
+/// Gộp kết quả từng chương thành một Visual Bible. Trùng tên thì cộng số lần, gom mô tả khác nhau.
+fn gop_bible(ket_qua: &[(String, Value)]) -> (Vec<Value>, Vec<Value>, Vec<Value>, Vec<Value>) {
+    let mut nv: BTreeMap<String, GopNhanVat> = BTreeMap::new();
+    let mut boi_canh: BTreeMap<String, String> = BTreeMap::new();
+    let mut dao_cu: BTreeMap<String, String> = BTreeMap::new();
+    let mut tom_tat = vec![];
+    for (chuong, kq) in ket_qua {
+        tom_tat.push(json!({"chuong": chuong, "tom_tat": kq["tom_tat"]}));
+        for n in kq["nhan_vat"].as_array().into_iter().flatten() {
+            let ten = n["ten"].as_str().unwrap_or("").trim().to_string();
+            let g = nv.entry(ten).or_insert_with(|| GopNhanVat {
+                xuat_hien_dau: chuong.clone(),
+                ..Default::default()
+            });
+            g.so_lan += n["so_lan_nhac"].as_u64().unwrap_or(1).max(1);
+            for k in TRUONG_NV {
+                let v = n[k].as_str().unwrap_or("").trim();
+                let ds = g.truong.entry(k).or_default();
+                if !v.is_empty() && !ds.iter().any(|x| x == v) {
+                    ds.push(v.to_string());
+                }
+            }
+        }
+        for (k, dich) in [("boi_canh", &mut boi_canh), ("dao_cu", &mut dao_cu)] {
+            for b in kq[k].as_array().into_iter().flatten() {
+                let ten = b["ten"].as_str().unwrap_or("").trim();
+                if !ten.is_empty() {
+                    dich.entry(ten.to_string())
+                        .or_insert_with(|| b["mo_ta"].as_str().unwrap_or("").to_string());
+                }
+            }
+        }
+    }
+    let mut ds: Vec<(String, GopNhanVat)> = nv.into_iter().collect();
+    ds.sort_by(|a, b| b.1.so_lan.cmp(&a.1.so_lan).then(a.0.cmp(&b.0)));
+    let nhan_vat = ds
+        .into_iter()
+        .take(8)
+        .enumerate()
+        .map(|(i, (ten, g))| {
+            let mut v = json!({"id": format!("nv_{:02}", i + 1), "ten": ten,
+                "so_lan_xuat_hien": g.so_lan, "xuat_hien_dau": g.xuat_hien_dau});
+            for k in TRUONG_NV {
+                v[k] = json!(g.truong.get(k).map(|d| d.join("; ")).unwrap_or_default());
+            }
+            v
+        })
+        .collect();
+    let thanh_ds = |m: BTreeMap<String, String>| -> Vec<Value> {
+        m.into_iter()
+            .map(|(ten, mo_ta)| json!({"ten": ten, "mo_ta": mo_ta}))
+            .collect()
+    };
+    (nhan_vat, thanh_ds(boi_canh), thanh_ds(dao_cu), tom_tat)
+}
+
+pub fn buoc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
+    let ds = yeu_cau_bible(cfg, da)?;
+    let mut bdp = bo_dieu_phoi(cfg, da)?;
+    bdp.giai_doan
+        .insert("bible_claude".into(), Arc::new(GiaiDoanBible));
+    let mut ket_qua = vec![];
+    let mut jobs = vec![];
+    let mut tong_usd = 0.0;
+    for (ten, rq) in ds {
+        let usd = uoc_tinh_usd(cfg, &rq)?;
+        tong_usd += usd;
+        let job_id = chay_job(&bdp, "bible_claude", &ten, "phan_tich_noi_bo", rq, usd)?;
+        jobs.push(json!({"chuong": ten, "job_id": job_id, "uoc_tinh_usd": usd}));
+        ket_qua.push((ten.clone(), doc_json(&da.p(&rel_bible_chuong(&ten))?)?));
+    }
+    let (nhan_vat, boi_canh, dao_cu, tom_tat) = gop_bible(&ket_qua);
+    let c = cau_hinh_buoc(cfg, "wf1", "claude-haiku-5-5", "low");
+    let bible = json!({"loai": "visual_bible", "nguon_tao": "claude", "model": c.model, "project_id": da.project_id,
+        "tao_luc": bay_gio_utc(), "chuong": ket_qua.iter().map(|(c, _)| c).collect::<Vec<_>>(),
+        "nhan_vat": nhan_vat, "boi_canh": boi_canh, "dao_cu": dao_cu, "tom_tat_chuong": tom_tat, "jobs": jobs,
+        "ghi_chu": "Claude đọc từng chương. Người duyệt nên kiểm lại ngoại hình trước khi vẽ."});
+    ghi_json_nguyen_tu(&da.p(CAC_BUOC[1].moc)?, &bible)?;
+    Ok(
+        json!({"che_do": "claude", "model": c.model, "so_chuong": ket_qua.len(), "so_nhan_vat": nhan_vat.len(),
+        "uoc_tinh_toi_da_usd": tong_usd, "nhan_vat": nhan_vat.iter().map(|n| n["ten"].clone()).collect::<Vec<_>>()}),
+    )
+}
+
+// ------------------------------------------------------------------ Bước 4: Kịch bản
+
+const HE_THONG_KICH_BAN: &str = "Bạn là biên kịch phim hoạt hình chuyển thể tiểu thuyết tiếng Việt cho YouTube và TikTok. \
+Chuyển thể trung thành: giữ thứ tự sự kiện, không thêm tình tiết không có trong truyện. \
+Mỗi shot là một khung hình kèm một câu đọc thành tiếng: lời dẫn (loai = dan, nguoi_noi để rỗng) hoặc thoại (loai = thoai, nguoi_noi là tên nhân vật). \
+loi tối đa 2 câu, dưới 160 ký tự, viết để đọc to tự nhiên. \
+mo_ta_hinh viết bằng tiếng Anh cho công cụ tạo ảnh: nhân vật (đúng ngoại hình trong Visual Bible), bối cảnh, hành động, góc máy, ánh sáng; không có chữ trên hình. \
+thoi_luong_giay là thời gian đọc câu đó (khoảng 14 ký tự mỗi giây), tối thiểu 2,5 giây.";
+
+fn yeu_cau_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
+    let chuong = chuong_cua_tap(da)?;
+    let bible = doc_json(&da.p(CAC_BUOC[1].moc)?).map_err(|_| {
+        Loi::DuAn("cần chạy bước 2 \"Visual Bible\" trước khi viết kịch bản".into())
+    })?;
+    let preset = cfg.preset(None)?;
+    let giay = |i: usize, md: u64| preset["do_dai_tap_giay"][i].as_u64().unwrap_or(md);
+    let shot = |i: usize, md: u64| preset["shot_moi_phut"][i].as_u64().unwrap_or(md);
+    let (g0, g1) = (giay(0, 300), giay(1, 360));
+    let (s0, s1) = (shot(0, 6) * g0 / 60, shot(1, 8) * g1 / 60);
+    let ten_chuong: Vec<&String> = chuong.iter().map(|(t, _)| t).collect();
+    let tom_bible = json!({"nhan_vat": bible["nhan_vat"], "boi_canh": bible["boi_canh"], "dao_cu": bible["dao_cu"]});
+    let mut nd = format!(
+        "Viết kịch bản tập {TAP}: dài khoảng {g0}-{g1} giây, khoảng {s0}-{s1} shot, chia đều theo các chương.\n\n\
+         Visual Bible (JSON):\n{}\n",
+        serde_json::to_string_pretty(&tom_bible)?
+    );
+    for (ten, van_ban) in &chuong {
+        nd.push_str(&format!("\n=== Chương ({ten}) ===\n{van_ban}\n"));
+    }
+    let shot_schema = doi_tuong(json!({
+        "chuong": {"type": "string", "enum": ten_chuong},
+        "loai": {"type": "string", "enum": ["dan", "thoai"]},
+        "nguoi_noi": chuoi(), "loi": chuoi(), "mo_ta_hinh": chuoi(),
+        "chuyen_dong": {"type": "string", "enum": CHUYEN_DONG},
+        "thoi_luong_giay": {"type": "number"},
+    }));
+    let schema = doi_tuong(json!({
+        "tieu_de_tap": chuoi(),
+        "shots": {"type": "array", "items": shot_schema},
+    }));
+    let c = cau_hinh_buoc(cfg, "wf3", "claude-sonnet-5-5", "medium");
+    Ok(tao_request(&c, HE_THONG_KICH_BAN, nd, schema))
+}
+
+const REL_KICH_BAN_CLAUDE: &str = "07_kich_ban/tap01_kich_ban_claude.json";
+
+struct GiaiDoanKichBan {
+    chuong: Vec<String>,
+}
+
+impl GiaiDoan for GiaiDoanKichBan {
+    fn kiem_tra(&self, _da: &DuAn, _job: &Job, ph: &Value) -> Result<Value, Vec<String>> {
+        let Some(shots) = ph["shots"].as_array().filter(|s| !s.is_empty()) else {
+            return Err(vec!["không có shot nào".into()]);
+        };
+        let mut loi = vec![];
+        for (i, s) in shots.iter().enumerate() {
+            if !s["chuong"]
+                .as_str()
+                .is_some_and(|c| self.chuong.iter().any(|x| x == c))
+            {
+                loi.push(format!("shot {}: chương lạ {}", i + 1, s["chuong"]));
+            }
+            if s["loi"].as_str().is_none_or(|l| l.trim().is_empty()) {
+                loi.push(format!("shot {}: thiếu lời", i + 1));
+            }
+            if !s["chuyen_dong"]
+                .as_str()
+                .is_some_and(|c| CHUYEN_DONG.contains(&c))
+            {
+                loi.push(format!("shot {}: chuyển động lạ", i + 1));
+            }
+        }
+        if loi.is_empty() {
+            Ok(ph.clone())
+        } else {
+            Err(loi)
+        }
+    }
+    fn hop_nhat(&self, da: &DuAn, _job: &Job, kq: &Value) -> KetQua<Value> {
+        ghi_json_nguyen_tu(&da.p(REL_KICH_BAN_CLAUDE)?, kq)?;
+        Ok(json!({"tep": REL_KICH_BAN_CLAUDE}))
+    }
+}
+
+/// Biến kết quả của Claude thành shot list cùng định dạng các bước sau đang đọc.
+fn thanh_shot_list(chuong: &[String], kb: &Value) -> (Vec<Value>, String) {
+    let mut dem = vec![0usize; chuong.len()];
+    let mut md = format!(
+        "# Kịch bản {TAP}: {}\n\nClaude viết từ {} chương. Người duyệt nên đọc lại trước khi lồng tiếng.\n",
+        kb["tieu_de_tap"].as_str().unwrap_or(""),
+        chuong.len()
+    );
+    let mut chuong_truoc = None;
+    let mut shots = vec![];
+    for s in kb["shots"].as_array().into_iter().flatten() {
+        let ten = s["chuong"].as_str().unwrap_or("");
+        let ci = chuong.iter().position(|c| c == ten).unwrap_or(0);
+        dem[ci] += 1;
+        if chuong_truoc != Some(ci) {
+            md.push_str(&format!("\n## {ten}\n"));
+            chuong_truoc = Some(ci);
+        }
+        let loi = s["loi"].as_str().unwrap_or("").trim().to_string();
+        let nguoi = s["nguoi_noi"].as_str().unwrap_or("").trim().to_string();
+        let thoai = s["loai"] == "thoai" && !nguoi.is_empty();
+        let toi_thieu = loi.chars().count() as f64 / 14.0;
+        let tl = s["thoi_luong_giay"]
+            .as_f64()
+            .unwrap_or(0.0)
+            .max(toi_thieu)
+            .clamp(2.5, 12.0);
+        let tl = (tl * 10.0).round() / 10.0;
+        let ma = format!("C{:02}S{:02}", ci + 1, dem[ci]);
+        let phu_de = if thoai {
+            format!("{nguoi}: {loi}")
+        } else {
+            loi.clone()
+        };
+        md.push_str(&format!(
+            "- **{ma}** ({tl:.1}s) {phu_de}\n  - Hình: {}\n",
+            s["mo_ta_hinh"].as_str().unwrap_or("")
+        ));
+        shots.push(
+            json!({"ma_shot": ma, "chuong": ten, "loai": "anh", "thoi_luong": tl,
+            "chuyen_dong": s["chuyen_dong"], "chu": null, "loi_dan": loi, "phu_de": phu_de,
+            "loai_loi": s["loai"], "nguoi_noi": nguoi, "mo_ta_hinh": s["mo_ta_hinh"]}),
+        );
+    }
+    (shots, md)
+}
+
+pub fn buoc_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
+    let rq = yeu_cau_kich_ban(cfg, da)?;
+    let usd = uoc_tinh_usd(cfg, &rq)?;
+    let chuong: Vec<String> = chuong_cua_tap(da)?.into_iter().map(|(t, _)| t).collect();
+    let model = rq["model"].as_str().unwrap_or("").to_string();
+    let mut bdp = bo_dieu_phoi(cfg, da)?;
+    bdp.giai_doan.insert(
+        "kich_ban_claude".into(),
+        Arc::new(GiaiDoanKichBan {
+            chuong: chuong.clone(),
+        }),
+    );
+    let job_id = chay_job(&bdp, "kich_ban_claude", TAP, "tao_tai_san_noi_bo", rq, usd)?;
+    let kb = doc_json(&da.p(REL_KICH_BAN_CLAUDE)?)?;
+    let (shots, md) = thanh_shot_list(&chuong, &kb);
+    ghi_van_ban_nguyen_tu(&da.p("07_kich_ban/tap01_kich_ban.md")?, &md)?;
+    ghi_json_nguyen_tu(
+        &da.p(CAC_BUOC[3].moc)?,
+        &json!({"tap": TAP, "nguon_tao": "claude", "model": model, "job_id": job_id,
+            "tieu_de_tap": kb["tieu_de_tap"], "shots": shots}),
+    )?;
+    Ok(
+        json!({"che_do": "claude", "model": model, "so_shot": shots.len(), "uoc_tinh_toi_da_usd": usd,
+        "tong_giay": shots.iter().filter_map(|s| s["thoi_luong"].as_f64()).sum::<f64>()}),
+    )
+}
+
+// ------------------------------------------------------------------ dùng chung
+
+fn bo_dieu_phoi<'a>(cfg: &'a CauHinh, da: &'a DuAn) -> KetQua<BoDieuPhoi<'a>> {
+    let api: Arc<dyn BoChuyenDoi> = Arc::new(ClaudeApi::tu_cau_hinh(cfg)?);
+    let mut bdp = BoDieuPhoi::new(cfg, da);
+    bdp.bo_chuyen_doi.insert(NCC.into(), api);
+    Ok(bdp)
+}
+
+/// Tạo (hoặc dùng lại) job rồi chạy. Không tới được `accepted` thì báo lỗi kèm lý do trong nhật ký.
+fn chay_job(
+    bdp: &BoDieuPhoi,
+    giai_doan: &str,
+    muc: &str,
+    hanh_dong: &str,
+    rq: Value,
+    usd: f64,
+) -> KetQua<String> {
+    let model = rq["model"].as_str().unwrap_or("").to_string();
+    let payload = json!({"muc": muc, "request": rq});
+    // Việc giống hệt đã xong thì dùng lại, không cần kiểm ngân sách. Còn lại: kiểm cổng chi phí
+    // TRƯỚC khi tạo job, để thiếu ngân sách không để lại job bị chặn phải gỡ tay.
+    let fp = fingerprint(
+        &json!({"operation": format!("{giai_doan}:{NCC}"), "muc": muc, "model": model, "payload": payload}),
+    )?;
+    let jobs = bdp.jobs()?;
+    let da_xong = jobs
+        .values()
+        .any(|j| j.thong_tin["fingerprint"] == fp.as_str() && j.trang_thai == "accepted");
+    if !da_xong {
+        let (da_chi, giu) = chi_phi::tong_chi_tu_nhat_ky(&bdp.da.nhat_ky.doc()?.su_kien);
+        let kc = cong_chi_phi(
+            &json!(usd),
+            &bdp.cfg.cong,
+            bdp.da.ngan_sach_usd(),
+            da_chi + giu,
+        );
+        if !kc.dat {
+            return Err(Loi::DieuPhoi(format!(
+                "chưa gửi {muc}: {}. Tăng ngân sách dự án bằng lệnh `NovelStudio.exe ngan-sach {} <USD>` hoặc mở lại cổng với ngân sách/trần lớn hơn.",
+                kc.ly_do.join("; "),
+                bdp.da.project_id
+            )));
+        }
+    }
+    let (job_id, _) =
+        bdp.tao_cong_viec(giai_doan, muc, &payload, NCC, &model, hanh_dong, usd, None)?;
+    let tt = bdp.chay(&job_id)?;
+    if tt != "accepted" {
+        return Err(Loi::DieuPhoi(format!(
+            "job {job_id} ({muc}) dừng ở '{tt}': {}",
+            ly_do_cuoi(bdp.da, &job_id).unwrap_or_else(|| "xem nhật ký".into())
+        )));
+    }
+    Ok(job_id)
+}
+
+fn ly_do_cuoi(da: &DuAn, job_id: &str) -> Option<String> {
+    da.nhat_ky.doc().ok()?.su_kien.iter().rev().find_map(|e| {
+        (e["job_id"] == job_id && e["loai"] == "chuyen_trang_thai")
+            .then(|| e["du_lieu"]["ly_do"].as_str().map(String::from))
+            .flatten()
+            .filter(|s| !s.is_empty())
+    })
+}
+
+/// Ước tính chi phí cận trên cho giao diện, trước khi bấm Chạy. Không gửi gì đi.
+pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn) -> Value {
+    if !dung_claude(cfg) {
+        return json!({"che_do": "gia_lap", "ghi_chu": "Cổng Claude đang đóng: bước 2 và 4 chạy giả lập, 0 đồng."});
+    }
+    let mot = |rqs: KetQua<Vec<Value>>| match rqs.and_then(|ds| {
+        let model = ds
+            .first()
+            .and_then(|r| r["model"].as_str())
+            .unwrap_or("")
+            .to_string();
+        let usd: f64 = ds
+            .iter()
+            .map(|r| uoc_tinh_usd(cfg, r))
+            .sum::<KetQua<f64>>()?;
+        Ok(json!({"model": model, "so_lan_goi": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4}))
+    }) {
+        Ok(v) => v,
+        Err(e) => json!({"loi": e.to_string()}),
+    };
+    json!({"che_do": "claude", "co_khoa": crate::claude::co_khoa(cfg), "ngan_sach_du_an": da.ngan_sach_usd(),
+        "bible": mot(yeu_cau_bible(cfg, da).map(|d| d.into_iter().map(|(_, r)| r).collect())),
+        "kich_ban": mot(yeu_cau_kich_ban(cfg, da).map(|r| vec![r])),
+        "ghi_chu": "Cận trên: tính đủ max_tokens đầu ra. Việc đã chạy xong với cùng nội dung không bị tính lại."})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gop_bible_cong_so_lan_va_gom_mo_ta() {
+        let kq = vec![
+            (
+                "c1.txt".to_string(),
+                json!({"tom_tat": "a", "nhan_vat": [
+                {"ten": "Tô Bình", "vai_tro": "chính", "ngoai_hinh": "tóc đen", "trang_phuc": "", "tinh_cach": "", "so_lan_nhac": 5},
+                {"ten": "Mèo", "vai_tro": "", "ngoai_hinh": "", "trang_phuc": "", "tinh_cach": "", "so_lan_nhac": 1}],
+                "boi_canh": [{"ten": "Cửa hàng", "mo_ta": "nhỏ"}], "dao_cu": []}),
+            ),
+            (
+                "c2.txt".to_string(),
+                json!({"tom_tat": "b", "nhan_vat": [
+                {"ten": "Tô Bình", "vai_tro": "chính", "ngoai_hinh": "mắt sáng", "trang_phuc": "áo trắng", "tinh_cach": "", "so_lan_nhac": 3}],
+                "boi_canh": [{"ten": "Cửa hàng", "mo_ta": "khác"}], "dao_cu": [{"ten": "Lồng", "mo_ta": "sắt"}]}),
+            ),
+        ];
+        let (nv, bc, dc, tt) = gop_bible(&kq);
+        assert_eq!(nv[0]["ten"], "Tô Bình");
+        assert_eq!(nv[0]["so_lan_xuat_hien"], 8);
+        assert_eq!(nv[0]["xuat_hien_dau"], "c1.txt");
+        assert_eq!(nv[0]["ngoai_hinh"], "tóc đen; mắt sáng");
+        assert_eq!(nv[0]["vai_tro"], "chính");
+        assert_eq!(nv[1]["id"], "nv_02");
+        assert_eq!(bc, vec![json!({"ten": "Cửa hàng", "mo_ta": "nhỏ"})]);
+        assert_eq!(dc.len(), 1);
+        assert_eq!(tt.len(), 2);
+    }
+
+    #[test]
+    fn shot_list_tu_kich_ban() {
+        let ch = vec!["c1.txt".to_string(), "c2.txt".to_string()];
+        let kb = json!({"tieu_de_tap": "Tập 1", "shots": [
+            {"chuong": "c1.txt", "loai": "dan", "nguoi_noi": "", "loi": "Ngắn.", "mo_ta_hinh": "a shop", "chuyen_dong": "zoom_in", "thoi_luong_giay": 1.0},
+            {"chuong": "c1.txt", "loai": "thoai", "nguoi_noi": "Tô Bình", "loi": "Chào mừng quý khách đến cửa hàng thú cưng của tôi, hôm nay có gì cần không ạ?", "mo_ta_hinh": "b", "chuyen_dong": "pan_trai", "thoi_luong_giay": 3.0},
+            {"chuong": "c2.txt", "loai": "dan", "nguoi_noi": "", "loi": "Hết.", "mo_ta_hinh": "c", "chuyen_dong": "zoom_out", "thoi_luong_giay": 30.0}]});
+        let (shots, md) = thanh_shot_list(&ch, &kb);
+        let ma: Vec<&str> = shots
+            .iter()
+            .map(|s| s["ma_shot"].as_str().unwrap())
+            .collect();
+        assert_eq!(ma, ["C01S01", "C01S02", "C02S01"]);
+        assert_eq!(shots[0]["thoi_luong"], 2.5);
+        assert!(shots[1]["thoi_luong"].as_f64().unwrap() >= 5.0);
+        assert_eq!(shots[2]["thoi_luong"], 12.0);
+        assert!(
+            shots[1]["phu_de"]
+                .as_str()
+                .unwrap()
+                .starts_with("Tô Bình: ")
+        );
+        assert_eq!(shots[1]["loi_dan"], kb["shots"][1]["loi"]);
+        assert!(md.contains("## c2.txt") && md.contains("Tập 1"));
+    }
+
+    #[test]
+    fn request_dung_cau_truc() {
+        let c = CauHinhBuoc {
+            model: "claude-sonnet-5-5".into(),
+            effort: "medium".into(),
+            max_tokens: 16000,
+        };
+        let r = tao_request(&c, "hệ thống", "nội dung".into(), schema_bible());
+        assert_eq!(r["fallbacks"], "default");
+        assert_eq!(r["output_config"]["format"]["type"], "json_schema");
+        assert_eq!(
+            r["output_config"]["format"]["schema"]["additionalProperties"],
+            false
+        );
+        assert!(r.get("thinking").is_none() && r.get("temperature").is_none());
+        let c2 = CauHinhBuoc {
+            model: "claude-haiku-5-5".into(),
+            ..c
+        };
+        assert!(
+            tao_request(&c2, "", String::new(), json!({}))
+                .get("fallbacks")
+                .is_none()
+        );
+    }
+}
