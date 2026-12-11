@@ -131,6 +131,10 @@ impl BoChuyenDoi for GiaLap {
                 retry_after: Some("30".into()),
                 ..PhanHoi::moi(LoaiPhanHoi::TuChoi429, 429)
             },
+            "429_0" => PhanHoi {
+                retry_after: Some("0".into()),
+                ..PhanHoi::moi(LoaiPhanHoi::TuChoi429, 429)
+            },
             "429_khong_header" => PhanHoi::moi(LoaiPhanHoi::TuChoi429, 429),
             "500" => PhanHoi::moi(LoaiPhanHoi::LoiMayChu, 500),
             "400" => PhanHoi {

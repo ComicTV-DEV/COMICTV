@@ -176,6 +176,25 @@ impl<'a> BoDieuPhoi<'a> {
                     let nc = json!({"intent_seq_da_ghi": job.intent_seq});
                     chuyen(&mut gd, &mut job, "dispatching", nc, "")?;
                 }
+                "retry_wait" => {
+                    // Chỉ gửi lại khi đã qua mốc Retry-After; chưa tới thì giữ nguyên để lần chạy sau.
+                    let moc = gd
+                        .su_kien()
+                        .iter()
+                        .rev()
+                        .find(|e| {
+                            e["loai"] == "chuyen_trang_thai"
+                                && e["job_id"] == job_id
+                                && e["du_lieu"]["den"] == "retry_wait"
+                        })
+                        .and_then(|e| e["du_lieu"]["ngu_canh"]["gui_lai_sau"].as_str())
+                        .and_then(crate::tien_ich::doc_thoi_gian);
+                    if moc.is_some_and(|m| m <= chrono::Utc::now()) {
+                        drop(gd);
+                        return self.gui_lai_sau_retry_wait(job_id);
+                    }
+                    return Ok(job.trang_thai);
+                }
                 "dispatch_intent" => {
                     // Crash sau khi ghi intent nhưng trước dispatching: chắc chắn chưa gửi -> tiếp tục.
                     let nc = json!({"intent_seq_da_ghi": job.intent_seq});
@@ -315,14 +334,40 @@ impl<'a> BoDieuPhoi<'a> {
                 chuyen(&mut gd, &mut job, "response_saved", json!({}), "")?;
             }
             LoaiPhanHoi::TuChoi429 => {
-                let (_, ma, giay) = quyet_dinh_429(ph.retry_after.as_deref(), &self.cfg.chinh_sach);
-                chuyen(
-                    &mut gd,
-                    &mut job,
-                    "blocked_review",
-                    json!({}),
-                    &format!("HTTP 429: {ma} (retry_after={giay:?})"),
-                )?;
+                let (hd, ma, giay) =
+                    quyet_dinh_429(ph.retry_after.as_deref(), &self.cfg.chinh_sach);
+                let toi_da = self.cfg.chinh_sach["retry"]["so_lan_toi_da"]
+                    .as_i64()
+                    .unwrap_or(0);
+                let (hd, ma) = if hd == "retry_wait" && lan >= toi_da {
+                    (
+                        "blocked_review",
+                        format!("HET_SO_LAN_RETRY ({lan}/{toi_da})"),
+                    )
+                } else {
+                    (hd, ma)
+                };
+                match giay.filter(|_| hd == "retry_wait") {
+                    Some(g) => {
+                        let gui_lai_sau = (chrono::Utc::now() + chrono::Duration::seconds(g))
+                            .format("%Y-%m-%dT%H:%M:%SZ")
+                            .to_string();
+                        chuyen(
+                            &mut gd,
+                            &mut job,
+                            "retry_wait",
+                            json!({"ma_429": ma, "chinh_sach_retry_hop_le": true, "retry_after_giay": g, "gui_lai_sau": gui_lai_sau}),
+                            &format!("HTTP 429: chờ {g} giây rồi gửi lại cùng khóa"),
+                        )?;
+                    }
+                    None => chuyen(
+                        &mut gd,
+                        &mut job,
+                        "blocked_review",
+                        json!({}),
+                        &format!("HTTP 429: {ma} (retry_after={giay:?})"),
+                    )?,
+                }
             }
             LoaiPhanHoi::LoiNoiDung => chuyen(
                 &mut gd,

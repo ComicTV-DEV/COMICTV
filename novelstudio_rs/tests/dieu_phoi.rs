@@ -194,6 +194,34 @@ fn tu_choi_429_dung_lai() {
 }
 
 #[test]
+fn tu_choi_429_co_retry_after_cho_roi_gui_lai_cung_khoa() {
+    let mut mt = moi_truong("DA_UY_QUYEN");
+    mt.cfg.chinh_sach["retry"] =
+        json!({"trang_thai": "DA_CHOT", "so_lan_toi_da": 2, "han_chot_giay": 600});
+    // Retry-After 30 giây: chạy lại ngay thì vẫn chờ, không gửi thêm.
+    let bcd = Arc::new(GiaLap::new(|_| json!({"ok": true})).voi_kich_ban(&["429"], &[]));
+    let b = bdp(&mt, bcd.clone(), Arc::default());
+    let (jid, _) = tao(&b, "m30", None, None).unwrap();
+    assert_eq!(b.chay(&jid).unwrap(), "retry_wait");
+    assert_eq!(b.chay(&jid).unwrap(), "retry_wait");
+    assert_eq!(bcd.dem_gui(), 1);
+    // Retry-After 0: lần chạy sau gửi lại và xong.
+    let bcd = Arc::new(GiaLap::new(|_| json!({"ok": true})).voi_kich_ban(&["429_0"], &[]));
+    let b = bdp(&mt, bcd.clone(), Arc::default());
+    let (jid, _) = tao(&b, "m0", None, None).unwrap();
+    assert_eq!(b.chay(&jid).unwrap(), "retry_wait");
+    assert_eq!(b.chay(&jid).unwrap(), "accepted");
+    assert_eq!(bcd.dem_gui(), 2);
+    // Hết số lần cho phép thì dừng chờ người xem.
+    let bcd = Arc::new(GiaLap::new(|_| json!({"ok": true})).voi_kich_ban(&["429_0", "429_0"], &[]));
+    let b = bdp(&mt, bcd.clone(), Arc::default());
+    let (jid, _) = tao(&b, "m_het", None, None).unwrap();
+    assert_eq!(b.chay(&jid).unwrap(), "retry_wait");
+    assert_eq!(b.chay(&jid).unwrap(), "blocked_review");
+    assert_eq!(bcd.dem_gui(), 2);
+}
+
+#[test]
 fn quyen_chua_ro_chan_truoc_khi_gui_va_go_chan_can_nguoi() {
     let mt = moi_truong("CHUA_RO");
     let bcd = Arc::new(GiaLap::mac_dinh());
