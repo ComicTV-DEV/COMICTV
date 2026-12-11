@@ -212,7 +212,7 @@ function theBuoc(b, dangChay, quyenOk) {
 
 function chiPhi(m) {
   const u = ct.uoc_tinh || {};
-  if (u.che_do !== "claude") return `<p class="mo">Chế độ giả lập, 0 đồng. Muốn Claude viết thật: chủ dự án mở cổng bằng lệnh <code>cong mo-api --nha-cung-cap anthropic</code>.</p>`;
+  if (u.che_do !== "claude") return `<p class="mo">Chế độ giả lập, 0 đồng. Muốn Claude viết thật: chủ dự án mở cổng bằng lệnh <code>NovelStudio.exe cong mo-api --nha-cung-cap anthropic --ngan-sach-usd 5 --tran-moi-viec-usd 0.5</code> (đổi số USD theo ý bạn).</p>`;
   const x = u[m] || {};
   if (!u.co_khoa) return `<div class="canh" style="margin-bottom:12px">Cổng Claude đã mở nhưng máy chưa có khóa API (biến môi trường ANTHROPIC_API_KEY hoặc file bi_mat.env).</div>`;
   if (!(u.ngan_sach_du_an > 0)) return `<div class="canh" style="margin-bottom:12px">Dự án chưa có ngân sách API. Chủ dự án đặt bằng lệnh <code>NovelStudio.exe ngan-sach ${e(ma)} 2</code> (2 USD).</div>`;

@@ -327,8 +327,8 @@ struct GiaiDoanKichBan {
     so_shot_toi_thieu: usize,
 }
 
-impl GiaiDoan for GiaiDoanKichBan {
-    fn kiem_tra(&self, _da: &DuAn, _job: &Job, ph: &Value) -> Result<Value, Vec<String>> {
+impl GiaiDoanKichBan {
+    fn kiem_kich_ban(&self, ph: &Value) -> Result<Value, Vec<String>> {
         let Some(shots) = ph["shots"].as_array().filter(|s| !s.is_empty()) else {
             return Err(vec!["không có shot nào".into()]);
         };
@@ -372,12 +372,21 @@ impl GiaiDoan for GiaiDoanKichBan {
             {
                 loi.push(format!("shot {}: chuyển động lạ", i + 1));
             }
+            if s["loai"] == "thoai" && s["nguoi_noi"].as_str().is_none_or(|n| n.trim().is_empty()) {
+                loi.push(format!("shot {}: lời thoại thiếu người nói", i + 1));
+            }
         }
         if loi.is_empty() {
             Ok(ph.clone())
         } else {
             Err(loi)
         }
+    }
+}
+
+impl GiaiDoan for GiaiDoanKichBan {
+    fn kiem_tra(&self, _da: &DuAn, _job: &Job, ph: &Value) -> Result<Value, Vec<String>> {
+        self.kiem_kich_ban(ph)
     }
     fn hop_nhat(&self, da: &DuAn, _job: &Job, kq: &Value) -> KetQua<Value> {
         ghi_json_nguyen_tu(&da.p(REL_KICH_BAN_CLAUDE)?, kq)?;
@@ -499,15 +508,17 @@ fn chay_job(
         .iter()
         .find(|j| j.trang_thai == "accepted")
         .and_then(khoa_cua);
-    let dang_do = cung
-        .iter()
-        .find(|j| j.trang_thai != "failed_content")
-        .and_then(khoa_cua);
+    let viec_dang_do = cung.iter().find(|j| j.trang_thai != "failed_content");
+    // Đã lưu phản hồi (response_saved/validating/merged): chạy tiếp không gửi lại, nên không cần tạm giữ thêm.
+    let da_co_phan_hoi = viec_dang_do.is_some_and(|j| {
+        ["response_saved", "validating", "merged"].contains(&j.trang_thai.as_str())
+    });
+    let dang_do = viec_dang_do.and_then(khoa_cua);
     let khoa = xong
         .clone()
         .or(dang_do)
         .or_else(|| (!cung.is_empty()).then(tao_khoa));
-    if xong.is_none() {
+    if xong.is_none() && !da_co_phan_hoi {
         let (da_chi, giu) = chi_phi::tong_chi_tu_nhat_ky(&bdp.da.nhat_ky.doc()?.su_kien);
         let kc = cong_chi_phi(
             &json!(usd),
@@ -594,6 +605,21 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kich_ban_thoai_phai_co_nguoi_noi() {
+        let gd = GiaiDoanKichBan {
+            chuong: vec!["c1.txt".into()],
+            so_shot_toi_thieu: 1,
+        };
+        let shot = |nguoi: &str| {
+            json!({"shots": [{"chuong": "c1.txt", "loai": "thoai", "nguoi_noi": nguoi,
+                "loi": "Xin chào.", "mo_ta_hinh": "a", "chuyen_dong": "zoom_in", "thoi_luong_giay": 3.0}]})
+        };
+        assert!(gd.kiem_kich_ban(&shot("Tô Bình")).is_ok());
+        let loi = gd.kiem_kich_ban(&shot(" ")).unwrap_err();
+        assert!(loi.iter().any(|l| l.contains("thiếu người nói")), "{loi:?}");
+    }
 
     #[test]
     fn gop_bible_cong_so_lan_va_gom_mo_ta() {
