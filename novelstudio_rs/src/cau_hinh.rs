@@ -256,7 +256,7 @@ pub fn doi_chieu_nhat_ky_cong(goc: &Path, cong: &Value) -> Vec<String> {
     }
 }
 
-/// Đọc danh mục nhà cung cấp. Bản cấu hình cũ chưa có mục Google TTS thì thêm mục mặc định
+/// Đọc danh mục nhà cung cấp. Bản cấu hình cũ chưa có mục Google TTS, Gemini ảnh thì thêm mục mặc định
 /// (giá CHƯA xác minh) trong bộ nhớ; file chỉ được ghi lại khi chủ dự án chạy `xac-minh-gia`.
 pub fn doc_nha_cung_cap(goc: &Path) -> KetQua<Value> {
     let p = goc.join(TEP_NHA_CUNG_CAP);
@@ -269,6 +269,8 @@ pub fn doc_nha_cung_cap(goc: &Path) -> KetQua<Value> {
     if let Some(m) = v["nha_cung_cap"].as_object_mut() {
         m.entry(crate::google_tts::NCC)
             .or_insert_with(crate::google_tts::muc_cau_hinh_mac_dinh);
+        m.entry(crate::gemini_anh::NCC)
+            .or_insert_with(crate::gemini_anh::muc_cau_hinh_mac_dinh);
     }
     Ok(v)
 }
