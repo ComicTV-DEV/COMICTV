@@ -1,0 +1,11 @@
+{
+  "_ghi_chu": "TRẠNG THÁI CỔNG AN TOÀN. Chỉ CHỦ DỰ ÁN được đổi, bằng lệnh 'ns cong mo-api' / 'ns cong dong-api' (có ghi lịch sử). Claude/Codex KHÔNG được sửa file này.",
+  "GATE_0": "BLOCKED",
+  "GATE_1": "BLOCKED",
+  "EXTERNAL_API": "NOT_CONNECTED",
+  "STAGING_PILOT": "NOT_AUTHORIZED",
+  "MVP_EXTERNAL_API_BUDGET_USD": 0,
+  "nha_cung_cap_duoc_phep": [],
+  "tran_chi_phi_moi_cong_viec_usd": 0,
+  "lich_su": []
+}

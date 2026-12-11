@@ -1,0 +1,30 @@
+{
+  "_ghi_chu": "CHÍNH SÁCH chờ chủ dự án chốt. Giá trị null hoặc trang_thai != DA_CHOT => hệ thống CHẶN (fail-closed). Các số 'de_xuat_*' chỉ để tham khảo, KHÔNG được dùng tự động.",
+  "retry": {
+    "trang_thai": "CHUA_CHOT",
+    "so_lan_toi_da": null,
+    "han_chot_giay": null,
+    "cho_phep_khi_thieu_retry_after": false,
+    "_ghi_chu": "outcome_unknown không bao giờ tự gửi lại. Retry chỉ khi ABSENT_FINAL + phê duyệt người + chính sách này DA_CHOT."
+  },
+  "qc_noi_dung": {
+    "trang_thai": "CHUA_CHOT",
+    "nguong_diem": null,
+    "so_vong_tao_lai_toi_da": null,
+    "de_xuat_tu_v1": {"nguong_diem": 7, "so_vong_tao_lai_toi_da": 3, "nguon": "config/settings.json V1.0 (chưa có bằng chứng chủ dự án duyệt)"}
+  },
+  "qc_ky_thuat": {
+    "trang_thai": "DE_XUAT_CHUA_DUYET",
+    "khung_den_toi_da_giay": 1.0,
+    "dung_hinh_toi_da_giay": 3.0,
+    "im_lang_toi_da_giay": 3.0,
+    "dinh_toi_da_dbfs": -1.0,
+    "lufs_muc_tieu": -14,
+    "lufs_sai_so": 2,
+    "lech_thoi_luong_toi_da_giay": 0.5,
+    "_ghi_chu": "Ngưỡng ĐỀ XUẤT để phát hiện và báo cáo. Khi chưa DA_CHOT, phát hiện chỉ ở mức P2 và cổng QC vẫn cần người duyệt."
+  },
+  "phe_duyet": {
+    "_ghi_chu": "Người duyệt là con người, ghi bằng lệnh 'ns duyet'. Tên bắt đầu bằng ai:/claude/codex/he_thong/gia_lap bị từ chối."
+  }
+}

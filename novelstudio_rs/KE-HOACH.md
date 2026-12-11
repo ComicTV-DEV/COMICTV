@@ -1,0 +1,87 @@
+# NovelStudio (bản Rust): hướng dẫn và kế hoạch
+
+Cập nhật: 11/12/2026. Giai đoạn 1 xong: app chạy trọn 9 bước ở chế độ giả lập, 0 đồng.
+
+## Cách chạy trên Windows
+
+1. Trong thư mục `NovelStudio` cần có: `NovelStudio.exe`, `pdfium.dll` (đọc PDF), `pdfium_LICENSE.txt`.
+2. Cài FFmpeg một lần (PowerShell): `winget install Gyan.FFmpeg`. App tự tìm FFmpeg theo thứ tự: cấu hình `media.ffmpeg` → cạnh exe → PATH.
+3. Bấm đúp `NovelStudio.exe`. Trình duyệt mở trang `http://127.0.0.1:17890` (hoặc cổng kế tiếp). Đóng cửa sổ đen là tắt app.
+4. Bấm "Tạo truyện mẫu để chạy thử" → "Chạy cả quy trình". Sau vài phút có 2 video (16:9, 9:16) ở bước Dựng phim.
+5. Truyện thật: "Thêm truyện mới" → chọn file PDF, DOCX hoặc TXT. File `.doc` cũ cần mở bằng Word và lưu lại thành `.docx`. PDF dạng ảnh scan cần OCR trước.
+
+Dòng lệnh (cho người quen PowerShell):
+
+```
+NovelStudio.exe trang-thai
+NovelStudio.exe nhap NV001 "D:\truyen.pdf"
+NovelStudio.exe chay NV001 tat_ca
+NovelStudio.exe cong mo-api --nha-cung-cap anthropic --ngan-sach-usd 5 --tran-moi-viec-usd 0.5
+NovelStudio.exe cong dong-api
+```
+
+`cong mo-api` hỏi tên người mở và bắt gõ `CO`. Giao diện web không có nút mở cổng và không có ô nhập khóa API, cố ý như vậy.
+
+## Kiến trúc
+
+- Một file exe Rust (7,6 MB). Không tham số: bật máy chủ nhỏ (axum) chỉ nghe `127.0.0.1` rồi mở trình duyệt. Có tham số: chạy dòng lệnh.
+- Chọn axum + trình duyệt thay vì Tauri: nhẹ hơn, không cần WebView2 hay bộ cài, kiểm thử tự động được. Nếu sau này cần cửa sổ riêng thì bọc Tauri quanh cùng giao diện này.
+- Bảo vệ: chỉ nhận Host `127.0.0.1`/`localhost`, mọi POST cần header riêng (chặn trang web lạ gọi vào).
+- Giữ nguyên dữ liệu và quy tắc của bản Python: nhật ký append-only nối chuỗi băm, cổng fail-closed, chính sách `null` = chặn, đầu ra giả lập không bao giờ được xuất bản. Test `tuong_thich` phát lại nhật ký NV000 của bản Python, mã băm khớp.
+- Mã nguồn: `src/` (nhập truyện, dựng phim, quy trình 9 bước, giao diện `src/ui/index.html`), test ở `tests/`.
+
+## Đã kiểm
+
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`: sạch.
+- `cargo test --release`: 43 test đạt (có test chạy trọn 9 bước từ DOCX ra 2 MP4).
+- NV001 (PDF gốc): tách đúng 1.426 chương, tiêu đề khớp 1.426/1.426 với bản cũ; nội dung khớp từng chữ 1.408 chương, phần lệch do bản cũ lỗi gạch nối, kiểu ngoặc, chữ cái lớn đầu chương.
+- Giao diện: chạy thật trên Chromium, 9/9 bước xong, không lỗi.
+- Chưa kiểm: chạy exe trên chính máy Windows của anh (cần anh bấm đúp thử hoặc cho phép điều khiển từ xa).
+
+## Giai đoạn tiếp: công cụ thật, rẻ trước
+
+Nguyên tắc: mỗi bước gắn API riêng, có ước tính chi phí trước khi chạy và trần ngân sách. Giá dưới đây tra ngày 11/12/2026; nguồn không chính thức đã ghi rõ, kiểm lại trước khi nạp tiền.
+
+### Giai đoạn 2: viết (Visual Bible, kịch bản) bằng Claude API
+
+| Model | Giá / 1 triệu token vào / ra | Dùng cho |
+|---|---|---|
+| Claude Haiku 5.5 | $0.10 / $0.50 | Tóm tắt chương, trích nhân vật (rẻ nhất) |
+| Claude Sonnet 5.5 | $2 / $10 | Kịch bản, lời dẫn |
+| Claude Opus 5.5 | $4 / $20 | Chỉ khi cần chất lượng cao nhất |
+
+Nguồn: https://platform.claude.com/en/docs/about-claude/pricing. Batch API giảm 50% (chạy chậm, trong 24 giờ) — hợp với tóm tắt hàng loạt 1.426 chương.
+
+Ước tính một tập 3 chương (~30.000 chữ ≈ 15.000 token vào): Haiku tóm tắt + Sonnet viết kịch bản ≈ dưới $0,10.
+
+### Giai đoạn 3: lồng tiếng
+
+| Công cụ | Giá | Ghi chú |
+|---|---|---|
+| Edge TTS (giọng vi-VN-HoaiMyNeural, NamMinhNeural) | Miễn phí | Thư viện mã nguồn mở https://github.com/rany2/edge-tts, không phải dịch vụ chính thức, không cam kết; làm trước để thử |
+| Google Cloud TTS Standard/WaveNet | $4 / 1 triệu ký tự, 4 triệu ký tự đầu mỗi tháng miễn phí | Có giọng tiếng Việt, chính thức, rẻ |
+| Google Neural2 / Chirp 3 HD | $16 / $30 mỗi 1 triệu ký tự | Giọng tự nhiên hơn |
+| ElevenLabs Flash/Turbo | ~$0,04 / 1.000 ký tự | Giọng hay nhất, đắt nhất; Multilingual v2 ~$0,08 |
+
+Nguồn so sánh: https://www.assemblyai.com/blog/tts-api-pricing (19/11/2026, bên thứ ba). Một tập ~30.000 ký tự: Google Standard ≈ $0,12 (thường nằm trong phần miễn phí), ElevenLabs ≈ $1,2–2,4.
+
+Đề xuất: Edge TTS để làm thử → Google Cloud TTS cho sản xuất đều → ElevenLabs cho tập quan trọng.
+
+### Giai đoạn 4: hình ảnh và clip
+
+| Công cụ | Giá | Nguồn |
+|---|---|---|
+| Gemini 2.5 Flash Image ("Nano Banana") | $0,039 / ảnh, batch $0,0195 (dự kiến ngừng 15/3/2027) | https://ai.google.dev/gemini-api/docs/pricing |
+| Nano Banana 2.1 | ~$0,034 / ảnh 1K | như trên |
+| Nano Banana Pro | ~$0,134 / ảnh | như trên |
+| Kling 3.0 (clip 720p, không tiếng) | ~$0,084 / giây ≈ $0,42 / clip 5 giây | https://aireiter.com/blog/kling-api-pricing (10/9/2026, bên thứ ba) |
+
+Một tập 10 shot: ảnh tĩnh + hiệu ứng Ken Burns (app đã làm sẵn) ≈ $0,2–0,4; nếu 3 shot là clip Kling thêm ≈ $1,3.
+
+Đề xuất tiết kiệm nhất mà vẫn đẹp: ảnh tĩnh Gemini cho hầu hết shot, clip Kling chỉ cho cảnh cao trào. Tổng một tập ước ≈ $0,5–2.
+
+## Việc anh cần làm
+
+- Tự khai quyền NV001 trong app (thẻ "Quyền sử dụng"): tên anh, bằng chứng xin phép (email, hợp đồng). App không tự điền.
+- Khi muốn bật API: tạo khóa ở trang nhà cung cấp, lưu vào biến môi trường hoặc `C:\NovelStudio_local\bi_mat.env` (ngoài OneDrive), rồi chạy `cong mo-api` với ngân sách anh chọn.
+- Có thể xóa `09_dau_ra_tam\nv001_chuong.tar` (file tạm dùng để đối chiếu).

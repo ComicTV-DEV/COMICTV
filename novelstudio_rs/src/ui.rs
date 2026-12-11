@@ -1,0 +1,423 @@
+//! Giao diện: máy chủ web cục bộ (chỉ 127.0.0.1) + một trang HTML nhúng sẵn trong file .exe.
+//!
+//! An toàn: chỉ nghe trên 127.0.0.1, kiểm tra Host (chống DNS rebinding), mọi lệnh ghi phải có header
+//! `X-NovelStudio: 1` (trang web lạ không gửi được header này mà không qua preflight). Không có chỗ nhập key,
+//! không có chỗ mở cổng API: cổng chỉ mở bằng dòng lệnh tương tác.
+
+use crate::cau_hinh::CauHinh;
+use crate::cong::cong_quyen;
+use crate::du_an::{self, DuAn, TEP_QUYEN};
+use crate::dung_phim::CongCu;
+use crate::loi::{KetQua, Loi};
+use crate::tien_ich::{bay_gio_utc, ghi_json_nguyen_tu};
+use crate::{mau, nhap_truyen, quy_trinh};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, Request, State};
+use axum::http::{HeaderMap, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tower::ServiceExt;
+
+const TRANG: &str = include_str!("ui/index.html");
+
+#[derive(Clone, serde::Serialize)]
+struct TacVu {
+    viec: String,
+    bat_dau: String,
+    xong: bool,
+    loi: Option<String>,
+    ket_qua: Option<Value>,
+    nhat_ky: Vec<String>,
+}
+
+struct TrangThaiApp {
+    goc: PathBuf,
+    cong: u16,
+    tac_vu: Mutex<HashMap<String, TacVu>>,
+}
+
+type St = Arc<TrangThaiApp>;
+
+struct LoiHttp(StatusCode, String);
+
+impl IntoResponse for LoiHttp {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({"loi": self.1}))).into_response()
+    }
+}
+
+impl From<Loi> for LoiHttp {
+    fn from(e: Loi) -> Self {
+        LoiHttp(StatusCode::BAD_REQUEST, e.to_string())
+    }
+}
+
+type Tl<T> = Result<T, LoiHttp>;
+
+fn cfg(st: &St) -> KetQua<CauHinh> {
+    CauHinh::nap(&st.goc)
+}
+
+fn mo(st: &St, ma: &str) -> Tl<(CauHinh, DuAn)> {
+    let c = cfg(st)?;
+    let da = du_an::tim_du_an(&c, ma)?;
+    Ok((c, da))
+}
+
+async fn bao_ve(State(st): State<St>, req: Request, next: Next) -> Response {
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    let hop_le = [
+        format!("127.0.0.1:{}", st.cong),
+        format!("localhost:{}", st.cong),
+    ];
+    if !hop_le.iter().any(|h| h == host) {
+        return (StatusCode::FORBIDDEN, "host không hợp lệ").into_response();
+    }
+    if req.method() != Method::GET && req.headers().get("x-novelstudio").is_none_or(|v| v != "1") {
+        return (StatusCode::FORBIDDEN, "thiếu header X-NovelStudio").into_response();
+    }
+    next.run(req).await
+}
+
+pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
+    let st: St = Arc::new(TrangThaiApp {
+        goc,
+        cong,
+        tac_vu: Mutex::default(),
+    });
+    Router::new()
+        .route("/", get(|| async { Html(TRANG) }))
+        .route("/api/tong_quan", get(tong_quan))
+        .route("/api/du_an", post(tao_du_an))
+        .route("/api/du_an_mau", post(tao_du_an_mau))
+        .route("/api/du_an/{ma}", get(chi_tiet))
+        .route("/api/du_an/{ma}/nhap", post(nhap))
+        .route("/api/du_an/{ma}/chay/{buoc}", post(chay))
+        .route("/api/du_an/{ma}/quyen", post(luu_quyen))
+        .route("/api/du_an/{ma}/mo_thu_muc", post(mo_thu_muc))
+        .route("/tep/{ma}/{*rel}", get(tep))
+        .layer(DefaultBodyLimit::max(1 << 30))
+        .layer(middleware::from_fn_with_state(st.clone(), bao_ve))
+        .with_state(st)
+}
+
+async fn tong_quan(State(st): State<St>) -> Tl<Json<Value>> {
+    let st2 = st.clone();
+    let v = tokio::task::spawn_blocking(move || -> KetQua<Value> {
+        let c = cfg(&st2)?;
+        let ds: Vec<Value> = du_an::ds_du_an(&c)
+            .into_iter()
+            .map(|r| match r {
+                Ok(da) => {
+                    let tt = quy_trinh::trang_thai(&da);
+                    json!({"ma": da.project_id, "tieu_de": da.tieu_de(), "so_buoc_xong": tt.iter().filter(|b| b.trang_thai == "xong").count()})
+                }
+                Err(e) => json!({"loi": e.to_string()}),
+            })
+            .collect();
+        let ffmpeg = CongCu::tim(&c).map(|cc| cc.ffmpeg).map_err(|e| e.to_string());
+        Ok(json!({"goc": c.goc, "du_an": ds, "ma_ke_tiep": du_an::ma_ke_tiep(&c),
+            "cong": {"EXTERNAL_API": c.cong["EXTERNAL_API"], "ngan_sach_usd": c.cong["MVP_EXTERNAL_API_BUDGET_USD"], "loi": c.loi_cong},
+            "ffmpeg": match ffmpeg { Ok(p) => json!({"ok": true, "duong_dan": p}), Err(e) => json!({"ok": false, "loi": e}) },
+            "preset": c.chung["preset_dang_dung"]}))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+#[derive(serde::Deserialize)]
+struct DuAnMoi {
+    tieu_de: String,
+    #[serde(default)]
+    tac_gia: String,
+    #[serde(default)]
+    the_loai: String,
+}
+
+async fn tao_du_an(State(st): State<St>, Json(b): Json<DuAnMoi>) -> Tl<Json<Value>> {
+    let c = cfg(&st)?;
+    let da = du_an::tao_du_an(
+        &c,
+        &du_an::ma_ke_tiep(&c),
+        &b.tieu_de,
+        &b.tac_gia,
+        &b.the_loai,
+    )?;
+    Ok(Json(json!({"ma": da.project_id})))
+}
+
+/// Tạo dự án truyện mẫu 3 chương và nhập luôn (truyện tự viết nên điền sẵn quyền nội bộ, không có quyền phát hành).
+async fn tao_du_an_mau(State(st): State<St>) -> Tl<Json<Value>> {
+    let c = cfg(&st)?;
+    let da = du_an::tao_du_an(
+        &c,
+        &du_an::ma_ke_tiep(&c),
+        mau::TIEU_DE,
+        "NovelStudio",
+        "truyện mẫu",
+    )?;
+    let tam = tempfile::tempdir().map_err(Loi::from)?;
+    let p = tam.path().join("truyen_mau.docx");
+    mau::ghi_docx_mau(&p)?;
+    nhap_truyen::nhap(&da, &p)?;
+    mau::ghi_quyen_truyen_mau(&da)?;
+    Ok(Json(json!({"ma": da.project_id})))
+}
+
+async fn chi_tiet(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json<Value>> {
+    let st2 = st.clone();
+    let ma2 = ma.clone();
+    let mut v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let (_c, da) = mo(&st2, &ma2)?;
+        let quyen = da.ho_so_quyen();
+        let kq_quyen = cong_quyen(quyen.as_ref(), &da.project_id, "phan_tich_noi_bo", None);
+        let nk = da.nhat_ky.doc().map_err(LoiHttp::from)?;
+        let gan_day: Vec<Value> = nk.su_kien.iter().rev().take(40).map(|e| json!({"seq": e["seq"], "loai": e["loai"], "luc": e["luc"], "du_lieu": e["du_lieu"]})).collect();
+        let doc = |rel: &str| da.p(rel).ok().and_then(|p| crate::tien_ich::doc_json(&p).ok());
+        let man = doc("12_dung_phim_va_render/tap01/render_manifest.json");
+        Ok(json!({"ma": da.project_id, "tieu_de": da.tieu_de(), "ho_so": da.ho_so, "so_chuong": da.chuong_nguon().len(),
+            "buoc": quy_trinh::trang_thai(&da), "quyen": quyen, "quyen_phan_tich": kq_quyen,
+            "nhat_ky": {"hong": nk.hong, "van_de": nk.van_de.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>(), "gan_day": gan_day},
+            "ket_qua": {"bible": doc("03_so_tay_the_gioi/visual_bible_gia_lap.json"), "shot": doc("08_storyboard_va_shot_list/tap01_shot_list.json"),
+                "render": man, "qc": doc("13_kiem_dinh_video/tap01_phieu_loi.json"), "xuat_ban": doc("14_ban_xuat_ban/tap01/danh_gia_phat_hanh.json")}}))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    v["tac_vu"] = json!(st.tac_vu.lock().expect("khóa").get(&ma));
+    Ok(Json(v))
+}
+
+#[derive(serde::Deserialize)]
+struct TenTep {
+    ten: String,
+}
+
+async fn nhap(
+    State(st): State<St>,
+    UrlPath(ma): UrlPath<String>,
+    Query(q): Query<TenTep>,
+    body: Bytes,
+) -> Tl<Json<Value>> {
+    let ten = std::path::Path::new(&q.ten)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    if ten.is_empty() || body.is_empty() {
+        return Err(LoiHttp(StatusCode::BAD_REQUEST, "chưa chọn file".into()));
+    }
+    chay_nen(&st, &ma, "nhap", move |st, ma, _bao| {
+        let (_c, da) = mo(st, ma).map_err(|e| Loi::DuAn(e.1))?;
+        let tam = tempfile::tempdir()?;
+        let p = tam.path().join(&ten);
+        std::fs::write(&p, &body)?;
+        let bc = nhap_truyen::nhap(&da, &p)?;
+        Ok(serde_json::to_value(bc)?)
+    })
+}
+
+async fn chay(
+    State(st): State<St>,
+    UrlPath((ma, buoc)): UrlPath<(String, String)>,
+) -> Tl<Json<Value>> {
+    chay_nen(&st, &ma, &buoc.clone(), move |st, ma, bao| {
+        let (c, da) = mo(st, ma).map_err(|e| Loi::DuAn(e.1))?;
+        if buoc == "tat_ca" {
+            quy_trinh::chay_tat_ca(&c, &da, |b, kq| {
+                bao(format!(
+                    "{}. {}: {}",
+                    b.so,
+                    b.ten,
+                    match kq {
+                        Ok(_) => "xong".to_string(),
+                        Err(e) => format!("lỗi - {e}"),
+                    }
+                ))
+            })?;
+            Ok(json!({"xong": true}))
+        } else {
+            quy_trinh::chay_buoc(&c, &da, &buoc)
+        }
+    })
+}
+
+/// Chạy việc dài ở luồng nền; mỗi dự án chỉ một việc một lúc. Trang web hỏi lại trạng thái qua /api/du_an/{ma}.
+fn chay_nen(
+    st: &St,
+    ma: &str,
+    viec: &str,
+    f: impl FnOnce(&St, &str, &mut dyn FnMut(String)) -> KetQua<Value> + Send + 'static,
+) -> Tl<Json<Value>> {
+    {
+        let mut tv = st.tac_vu.lock().expect("khóa");
+        if tv.get(ma).is_some_and(|t| !t.xong) {
+            return Err(LoiHttp(
+                StatusCode::CONFLICT,
+                "dự án đang chạy một việc khác, chờ xong đã".into(),
+            ));
+        }
+        tv.insert(
+            ma.into(),
+            TacVu {
+                viec: viec.into(),
+                bat_dau: bay_gio_utc(),
+                xong: false,
+                loi: None,
+                ket_qua: None,
+                nhat_ky: vec![],
+            },
+        );
+    }
+    let (st2, ma2) = (st.clone(), ma.to_string());
+    std::thread::spawn(move || {
+        let st3 = st2.clone();
+        let ma3 = ma2.clone();
+        let mut bao = move |s: String| {
+            if let Some(t) = st3.tac_vu.lock().expect("khóa").get_mut(&ma3) {
+                t.nhat_ky.push(s);
+            }
+        };
+        let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&st2, &ma2, &mut bao)));
+        let mut tv = st2.tac_vu.lock().expect("khóa");
+        if let Some(t) = tv.get_mut(&ma2) {
+            t.xong = true;
+            match kq {
+                Ok(Ok(v)) => t.ket_qua = Some(v),
+                Ok(Err(e)) => t.loi = Some(e.to_string()),
+                Err(_) => {
+                    t.loi = Some("lỗi bất ngờ trong app (panic) - xem cửa sổ dòng lệnh".into())
+                }
+            }
+        }
+    });
+    Ok(Json(json!({"bat_dau": true})))
+}
+
+#[derive(serde::Deserialize)]
+struct QuyenMoi {
+    trang_thai: String,
+    pham_vi: Vec<String>,
+    nguoi_xac_nhan: String,
+    mo_ta_bang_chung: String,
+    #[serde(default)]
+    het_han: Option<String>,
+}
+
+/// Chủ dự án tự khai hồ sơ quyền qua form. App chỉ kiểm định dạng, không tự quyết thay người.
+async fn luu_quyen(
+    State(st): State<St>,
+    UrlPath(ma): UrlPath<String>,
+    Json(b): Json<QuyenMoi>,
+) -> Tl<Json<Value>> {
+    let (_c, da) = mo(&st, &ma)?;
+    let ten = b.nguoi_xac_nhan.trim();
+    let thap = ten.to_lowercase();
+    if ten.chars().count() < 2
+        || ["ai", "claude", "codex", "he_thong", "gia_lap", "bot"]
+            .iter()
+            .any(|x| thap.starts_with(x))
+    {
+        return Err(LoiHttp(
+            StatusCode::BAD_REQUEST,
+            "người xác nhận phải là tên người thật".into(),
+        ));
+    }
+    if b.mo_ta_bang_chung.trim().chars().count() < 10 {
+        return Err(LoiHttp(
+            StatusCode::BAD_REQUEST,
+            "mô tả bằng chứng quá ngắn: ghi rõ đã xin phép ai, khi nào, bằng cách nào".into(),
+        ));
+    }
+    let cu = da.ho_so_quyen();
+    let phien_ban = cu
+        .as_ref()
+        .and_then(|q| q["phien_ban"].as_i64())
+        .unwrap_or(0)
+        + 1;
+    let het_han = b.het_han.filter(|s| !s.trim().is_empty()).map(|s| {
+        if s.len() == 10 {
+            format!("{s}T23:59:59Z")
+        } else {
+            s
+        }
+    });
+    let q = json!({"phien_ban_hop_dong": "2.0", "project_id": da.project_id, "phien_ban": phien_ban, "trang_thai": b.trang_thai,
+        "pham_vi": b.pham_vi,
+        "bang_chung": [{"ma_bang_chung": format!("BC-{}-{phien_ban:03}", da.project_id), "project_id": da.project_id,
+            "loai": "tu_xac_nhan_chu_du_an", "mo_ta": b.mo_ta_bang_chung.trim(), "tep": null, "sha256_tep": null, "trang_thai": "DA_XAC_MINH"}],
+        "nguoi_xac_nhan": ten, "xac_nhan_luc": bay_gio_utc(), "het_han": het_han,
+        "ghi_chu": "Chủ dự án tự khai qua giao diện NovelStudio."});
+    if let Some(l) = crate::cong::loi_ho_so_quyen(&q) {
+        return Err(LoiHttp(
+            StatusCode::BAD_REQUEST,
+            format!("hồ sơ chưa hợp lệ: {l}"),
+        ));
+    }
+    ghi_json_nguyen_tu(&da.p(TEP_QUYEN)?, &q)?;
+    da.nhat_ky.ghi("cap_nhat_quyen", json!({"phien_ban": phien_ban, "trang_thai": q["trang_thai"], "pham_vi": q["pham_vi"], "nguoi": ten}), None, None)?;
+    Ok(Json(json!({"ok": true, "phien_ban": phien_ban})))
+}
+
+async fn mo_thu_muc(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json<Value>> {
+    let (_c, da) = mo(&st, &ma)?;
+    open::that_detached(&da.thu_muc)
+        .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(json!({"ok": true})))
+}
+
+/// Phục vụ file trong dự án (video, ảnh, phụ đề) để xem trước; hỗ trợ tua video (Range).
+async fn tep(
+    State(st): State<St>,
+    UrlPath((ma, rel)): UrlPath<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let p = match mo(&st, &ma).and_then(|(_, da)| da.p(&rel).map_err(LoiHttp::from)) {
+        Ok(p) if p.is_file() => p,
+        Ok(_) => return (StatusCode::NOT_FOUND, "không có file").into_response(),
+        Err(e) => return e.into_response(),
+    };
+    let mut req = Request::new(axum::body::Body::empty());
+    *req.headers_mut() = headers;
+    match tower_http::services::ServeFile::new(p).oneshot(req).await {
+        Ok(r) => r.into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+/// Mở app: tìm cổng trống, mở trình duyệt, chạy tới khi đóng cửa sổ dòng lệnh.
+pub fn chay_app(goc: PathBuf, mo_trinh_duyet: bool) -> KetQua<()> {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async move {
+        let mut nghe = None;
+        for cong in [17890u16, 17891, 17892, 17893, 0] {
+            if let Ok(l) = tokio::net::TcpListener::bind(("127.0.0.1", cong)).await {
+                nghe = Some(l);
+                break;
+            }
+        }
+        let nghe = nghe.ok_or_else(|| Loi::CauHinh("không mở được cổng mạng cục bộ".into()))?;
+        let cong = nghe.local_addr()?.port();
+        let url = format!("http://127.0.0.1:{cong}/");
+        println!(
+            "NovelStudio đang chạy tại {url}\nThư mục: {}\nĐóng cửa sổ này để tắt app.",
+            goc.display()
+        );
+        if mo_trinh_duyet {
+            let _ = open::that_detached(&url);
+        }
+        axum::serve(nghe, tao_router(goc, cong)).await?;
+        Ok(())
+    })
+}
