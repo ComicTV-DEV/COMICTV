@@ -320,6 +320,21 @@ pub fn tao_du_an(
     }) {
         return Err(Loi::DuAn(format!("mã {ma} đã tồn tại")));
     }
+    // Giữ mã nguyên tử: hai lần tạo cùng lúc (bấm đúp) chỉ một lần lấy được mã.
+    // Tệp giữ chỗ ở lại vĩnh viễn để mã không bị cấp lại, kể cả khi lần tạo hỏng giữa chừng.
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(goc.join(format!("{ma}.giu_ma")))
+    {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(Loi::DuAn(format!(
+                "mã {ma} đã được dùng hoặc đang được tạo"
+            )));
+        }
+        Err(e) => return Err(e.into()),
+    }
     let slug: String = tao_slug(tieu_de).chars().take(60).collect();
     let thu_muc = goc.join(format!(
         "{ma}_{}",
@@ -329,6 +344,7 @@ pub fn tao_du_an(
             slug
         }
     ));
+    fs::create_dir(&thu_muc)?;
     for (rel, mo_ta) in CAY_THU_MUC {
         ghi_van_ban_nguyen_tu(
             &thu_muc.join(rel).join("README.md"),

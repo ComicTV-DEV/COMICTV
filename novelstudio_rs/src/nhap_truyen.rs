@@ -380,14 +380,29 @@ pub fn nhap(da: &DuAn, nguon: &Path) -> KetQua<BaoCaoNhap> {
                 t.chuong.len()
             ));
         }
-        return Ok(BaoCaoNhap {
-            so_chuong: t.chuong.len(),
-            da_ghi: false,
-            tieu_de_lap_da_gop: t.tieu_de_lap_da_gop,
-            lech_voi_ban_co: lech,
-            ghi_chu: "dự án đã có chương: chỉ đối chiếu, không ghi đè (01_tai_lieu_goc bất biến)"
-                .into(),
-        });
+        // Lần nhập trước dừng giữa chừng (đã có chương, chưa có manifest): nếu các chương đã ghi khớp
+        // đúng bản này thì nhập tiếp phần còn thiếu; lệch bất kỳ thì dừng để người xem, không ghi đè.
+        if !da.p(crate::du_an::TEP_MANIFEST_NGUON)?.exists() {
+            let lech_that: Vec<&String> = lech
+                .iter()
+                .filter(|l| !l.ends_with("chưa có trong dự án") && !l.starts_with("số chương"))
+                .collect();
+            if co_san.len() > t.chuong.len() || !lech_that.is_empty() {
+                return Err(Loi::NhapTruyen(format!(
+                    "lần nhập trước bị dừng giữa chừng và các chương đã ghi không khớp bản này: {lech_that:?}. Cần xem tay, không tự ghi đè."
+                )));
+            }
+        } else {
+            return Ok(BaoCaoNhap {
+                so_chuong: t.chuong.len(),
+                da_ghi: false,
+                tieu_de_lap_da_gop: t.tieu_de_lap_da_gop,
+                lech_voi_ban_co: lech,
+                ghi_chu:
+                    "dự án đã có chương: chỉ đối chiếu, không ghi đè (01_tai_lieu_goc bất biến)"
+                        .into(),
+            });
+        }
     }
     let ten_nguon = nguon
         .file_name()
@@ -406,6 +421,10 @@ pub fn nhap(da: &DuAn, nguon: &Path) -> KetQua<BaoCaoNhap> {
     std::fs::create_dir_all(&thu_muc)?;
     for (i, c) in t.chuong.iter().enumerate() {
         let p = thu_muc.join(ten_tep_chuong(i + 1));
+        // Chương đã ghi ở lần nhập dở trước, đúng nội dung: giữ nguyên, đi tiếp.
+        if p.exists() && std::fs::read_to_string(&p).is_ok_and(|s| s == c.van_ban()) {
+            continue;
+        }
         if p.exists() {
             return Err(Loi::NhapTruyen(format!(
                 "{} đã tồn tại: dừng để không ghi đè",
@@ -420,13 +439,22 @@ pub fn nhap(da: &DuAn, nguon: &Path) -> KetQua<BaoCaoNhap> {
             &(t.phan_dau.join("\n") + "\n"),
         )?;
     }
-    da.nhat_ky.ghi(
+    let ma_su_kien = format!("nhap_truyen:{}", sha256_bytes(&byte_nguon));
+    let da_ghi_nk = da
+        .nhat_ky
+        .doc()?
+        .su_kien
+        .iter()
+        .any(|e| e["event_id"] == ma_su_kien.as_str());
+    if !da_ghi_nk {
+        da.nhat_ky.ghi(
         "nhap_truyen",
         json!({"nguon": rel_nguon, "sha256_nguon": sha256_bytes(&byte_nguon), "so_chuong": t.chuong.len(),
             "tieu_de_lap_da_gop": t.tieu_de_lap_da_gop, "luc": bay_gio_utc()}),
         None,
-        Some(format!("nhap_truyen:{}", sha256_bytes(&byte_nguon))),
+        Some(ma_su_kien),
     )?;
+    }
     crate::du_an::lap_manifest_nguon(da)?;
     Ok(BaoCaoNhap {
         so_chuong: t.chuong.len(),

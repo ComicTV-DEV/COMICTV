@@ -526,7 +526,11 @@ fn chay_job(
         .iter()
         .find(|j| j.trang_thai == "accepted")
         .and_then(khoa_cua);
-    let viec_dang_do = cung.iter().find(|j| j.trang_thai != "failed_content");
+    // Job đã kết thúc mà không xong (hỏng nội dung, đã hủy, lỗi dịch vụ) không được dùng lại:
+    // chạy lại là một lần thử mới với khóa mới, vẫn qua kiểm ngân sách.
+    let viec_dang_do = cung.iter().find(|j| {
+        !["failed_content", "cancelled", "failed_service"].contains(&j.trang_thai.as_str())
+    });
     // Đã lưu phản hồi (response_saved/validating/merged): chạy tiếp không gửi lại, nên không cần tạm giữ thêm.
     let da_co_phan_hoi = viec_dang_do.is_some_and(|j| {
         ["response_saved", "validating", "merged"].contains(&j.trang_thai.as_str())

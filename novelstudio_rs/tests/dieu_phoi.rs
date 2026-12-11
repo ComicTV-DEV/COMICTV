@@ -335,3 +335,108 @@ fn phe_duyet_retry_phai_dung_job() {
         assert_eq!(bcd.dem_gui(), 1);
     }
 }
+
+/// Ghi tay một bước chuyển trạng thái, như thể tiến trình dừng ngay sau bước đó.
+fn chuyen_tay(mt: &MoiTruong, b: &BoDieuPhoi, jid: &str, tu: &str, den: &str) {
+    let n = b.jobs().unwrap()[jid].so_chuyen;
+    mt.da
+        .nhat_ky
+        .ghi(
+            "chuyen_trang_thai",
+            json!({"tu": tu, "den": den, "ngu_canh": {}, "ly_do": "thử: dừng giữa chừng"}),
+            Some(jid),
+            Some(format!("cts:{jid}:{n}")),
+        )
+        .unwrap();
+}
+
+#[test]
+fn doi_soat_bi_ngat_thi_tra_cuu_lai_khong_gui_lai() {
+    let mt = moi_truong("DA_UY_QUYEN");
+    let bcd = Arc::new(
+        GiaLap::new(|_| json!({"ok": true})).voi_kich_ban(&["het_gio_sau_gui"], &["PRESENT"]),
+    );
+    let b = bdp(&mt, bcd.clone(), Arc::default());
+    let (jid, _) = tao(&b, "m_dsoat", None, None).unwrap();
+    assert_eq!(b.chay(&jid).unwrap(), "outcome_unknown");
+    chuyen_tay(&mt, &b, &jid, "outcome_unknown", "reconciling");
+    assert_eq!(b.doi_soat(&jid, None).unwrap(), "accepted");
+    assert_eq!(bcd.dem_gui(), 1);
+}
+
+#[test]
+fn tiep_tuc_gui_sau_intent_phai_kiem_lai_quyen() {
+    let mt = moi_truong("DA_UY_QUYEN");
+    let bcd = ok();
+    let b = bdp(&mt, bcd.clone(), Arc::default());
+    let (jid, _) = tao(&b, "m_intent", None, None).unwrap();
+    chuyen_tay(&mt, &b, &jid, "queued", "preparing");
+    mt.da
+        .nhat_ky
+        .ghi(
+            "dispatch_intent",
+            json!({"lan_thu": 1}),
+            Some(&jid),
+            Some(format!("intent:{jid}:1")),
+        )
+        .unwrap();
+    chuyen_tay(&mt, &b, &jid, "preparing", "dispatch_intent");
+    cap_quyen(&mt.da, "CHUA_RO");
+    assert_eq!(b.chay(&jid).unwrap(), "blocked_review");
+    assert_eq!(bcd.dem_gui(), 0);
+}
+
+#[test]
+fn cho_dat_chua_co_job_thi_tao_tiep_va_chinh_sach_phai_khop() {
+    use novelstudio::chong_trung::fingerprint;
+    let mt = moi_truong("DA_UY_QUYEN");
+    let bcd = ok();
+    let b = bdp(&mt, bcd.clone(), Arc::default());
+    // Dừng ngay sau khi đặt chỗ, trước khi ghi job.
+    let khoa = "ik_khoa_dang_do_0001";
+    let goi = json!({"operation": "thu:gia_lap", "muc": "m_dat", "model": "gia_lap", "payload": {"noi_dung": "m_dat"}});
+    mt.da
+        .nhat_ky
+        .ghi(
+            "dat_cho_chong_trung",
+            json!({"pham_vi": [mt.da.project_id, "thu:gia_lap", khoa], "fingerprint": fingerprint(&goi).unwrap(), "job_id": "job_dang_do_0001"}),
+            Some("job_dang_do_0001"),
+            Some(format!("dat_cho:{}:thu:gia_lap:{khoa}", mt.da.project_id)),
+        )
+        .unwrap();
+    let (jid, _) = tao(&b, "m_dat", None, Some(khoa)).unwrap();
+    assert_eq!(jid, "job_dang_do_0001");
+    assert_eq!(b.chay(&jid).unwrap(), "accepted");
+    // Dùng lại cùng khóa với hành động quyền khác: từ chối, không dùng chính sách cũ.
+    let p = json!({"noi_dung": "m_dat"});
+    let loi = b
+        .tao_cong_viec(
+            "thu",
+            "m_dat",
+            &p,
+            "gia_lap",
+            "gia_lap",
+            "tao_tai_san_noi_bo",
+            0.0,
+            Some(khoa),
+        )
+        .unwrap_err();
+    assert!(matches!(loi, Loi::XungDotChongTrung(_)), "{loi}");
+    // Job chưa gửi mà ước tính tăng: từ chối.
+    let (j2, _) = tao(&b, "m_tang", None, Some("ik_khoa_tang_0001")).unwrap();
+    let p2 = json!({"noi_dung": "m_tang"});
+    let loi = b
+        .tao_cong_viec(
+            "thu",
+            "m_tang",
+            &p2,
+            "gia_lap",
+            "gia_lap",
+            "phan_tich_noi_bo",
+            0.5,
+            Some("ik_khoa_tang_0001"),
+        )
+        .unwrap_err();
+    assert!(loi.to_string().contains("ước tính tăng"), "{loi}");
+    assert_eq!(b.chay(&j2).unwrap(), "accepted");
+}
