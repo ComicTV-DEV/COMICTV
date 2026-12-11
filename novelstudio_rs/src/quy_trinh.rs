@@ -10,6 +10,7 @@ use crate::dieu_phoi::{BoDieuPhoi, GiaiDoan};
 use crate::du_an::DuAn;
 use crate::dung_phim::{BoDungPhim, CongCu, KyVong, kiem_tra_video, tao_srt, tim_font};
 use crate::loi::{KetQua, Loi};
+use crate::long_tieng;
 use crate::tien_ich::{
     bay_gio_utc, doc_json, ghi_json_nguyen_tu, ghi_van_ban_nguyen_tu, sha256_chuoi,
 };
@@ -146,7 +147,7 @@ pub fn trang_thai(da: &DuAn) -> Vec<TrangThaiBuoc> {
         .collect()
 }
 
-fn can_xong(da: &DuAn, ma: &str) -> KetQua<()> {
+pub(crate) fn can_xong(da: &DuAn, ma: &str) -> KetQua<()> {
     let b = CAC_BUOC
         .iter()
         .find(|b| b.ma == ma)
@@ -206,6 +207,8 @@ pub fn chay_buoc(cfg: &CauHinh, da: &DuAn, ma: &str) -> KetQua<Value> {
     }
     // Bước 2 và 4 dùng Claude thật khi (và chỉ khi) chủ dự án đã mở cổng anthropic.
     let claude = matches!(ma, "bible" | "kich_ban") && buoc_claude::dung_claude(cfg);
+    // Bước 6 dùng Google TTS thật khi (và chỉ khi) chủ dự án đã mở cổng google_tts.
+    let tts = ma == "long_tieng" && long_tieng::dung_tts(cfg);
     let kq = match ma {
         "bible" if claude => buoc_claude::buoc_bible(cfg, da)?,
         "kich_ban" if claude => buoc_claude::buoc_kich_ban(cfg, da)?,
@@ -213,6 +216,7 @@ pub fn chay_buoc(cfg: &CauHinh, da: &DuAn, ma: &str) -> KetQua<Value> {
         "nhan_vat" => buoc_nhan_vat(cfg, da)?,
         "kich_ban" => buoc_kich_ban(da)?,
         "hinh" => buoc_hinh(cfg, da)?,
+        "long_tieng" if tts => long_tieng::buoc_long_tieng_that(cfg, da)?,
         "long_tieng" => buoc_long_tieng(cfg, da)?,
         "dung_phim" => buoc_dung_phim(cfg, da)?,
         "kiem_dinh" => buoc_kiem_dinh(cfg, da)?,
@@ -226,7 +230,7 @@ pub fn chay_buoc(cfg: &CauHinh, da: &DuAn, ma: &str) -> KetQua<Value> {
     };
     da.nhat_ky.ghi(
         "buoc_xong",
-        json!({"buoc": ma, "che_do": if claude { "claude" } else { "gia_lap" }, "tom_tat": kq}),
+        json!({"buoc": ma, "che_do": if claude { "claude" } else if tts { "google_tts" } else { "gia_lap" }, "tom_tat": kq}),
         None,
         None,
     )?;
@@ -521,7 +525,7 @@ fn buoc_kich_ban(da: &DuAn) -> KetQua<Value> {
     )
 }
 
-fn doc_shots(da: &DuAn) -> KetQua<Vec<Value>> {
+pub(crate) fn doc_shots(da: &DuAn) -> KetQua<Vec<Value>> {
     can_xong(da, "kich_ban")?;
     Ok(doc_json(&da.p(CAC_BUOC[3].moc)?)?["shots"]
         .as_array()
@@ -572,7 +576,7 @@ fn buoc_hinh(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
 // ------------------------------------------------------------------ 6. Lồng tiếng
 
 /// Mốc thời gian câu phụ đề theo shot (trừ 0,5 giây chồng chuyển cảnh), giống bản Python.
-fn moc_phu_de(shots: &[Value]) -> (Vec<(f64, f64, String)>, f64) {
+pub(crate) fn moc_phu_de(shots: &[Value]) -> (Vec<(f64, f64, String)>, f64) {
     let (mut cau, mut t) = (vec![], 0.0);
     for (i, s) in shots.iter().enumerate() {
         let d = s["thoi_luong"].as_f64().unwrap_or(3.0);
@@ -591,7 +595,7 @@ fn moc_phu_de(shots: &[Value]) -> (Vec<(f64, f64, String)>, f64) {
     (cau, t)
 }
 
-const NHAC_THU_VIEN: &str = "nhac/demo_nhac_tong_hop.wav";
+pub(crate) const NHAC_THU_VIEN: &str = "nhac/demo_nhac_tong_hop.wav";
 
 fn buoc_long_tieng(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let shots = doc_shots(da)?;
@@ -627,6 +631,19 @@ fn buoc_long_tieng(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         ],
         None,
     )?;
+    dam_bao_nhac(cfg, &cc)?;
+    ghi_json_nguyen_tu(
+        &da.p(CAC_BUOC[5].moc)?,
+        &json!({"tap": TAP, "nguon_tao": "gia_lap",
+        "loi_doc": "10_am_thanh_va_long_tieng/tap01_giong_gia_lap.wav", "phu_de": "10_am_thanh_va_long_tieng/tap01_phu_de.srt",
+        "nhac": format!("@thu_vien/{NHAC_THU_VIEN}"), "thoi_luong_giay": tong,
+        "ghi_chu": "Giọng giả lập là tín hiệu thử để kiểm tra ducking; giai đoạn 3 thay bằng Edge TTS (miễn phí) hoặc ElevenLabs."}),
+    )?;
+    Ok(json!({"so_cau": cau.len(), "thoi_luong_giay": (tong * 10.0).round() / 10.0}))
+}
+
+/// Nhạc nền thử trong thư viện chung (tạo một lần).
+pub(crate) fn dam_bao_nhac(cfg: &CauHinh, cc: &CongCu) -> KetQua<()> {
     let nhac = cfg.duong_dan("thu_vien").join(NHAC_THU_VIEN);
     if !nhac.is_file() {
         std::fs::create_dir_all(nhac.parent().expect("có thư mục cha"))?;
@@ -640,14 +657,7 @@ fn buoc_long_tieng(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
             None,
         )?;
     }
-    ghi_json_nguyen_tu(
-        &da.p(CAC_BUOC[5].moc)?,
-        &json!({"tap": TAP, "nguon_tao": "gia_lap",
-        "loi_doc": "10_am_thanh_va_long_tieng/tap01_giong_gia_lap.wav", "phu_de": "10_am_thanh_va_long_tieng/tap01_phu_de.srt",
-        "nhac": format!("@thu_vien/{NHAC_THU_VIEN}"), "thoi_luong_giay": tong,
-        "ghi_chu": "Giọng giả lập là tín hiệu thử để kiểm tra ducking; giai đoạn 3 thay bằng Edge TTS (miễn phí) hoặc ElevenLabs."}),
-    )?;
-    Ok(json!({"so_cau": cau.len(), "thoi_luong_giay": (tong * 10.0).round() / 10.0}))
+    Ok(())
 }
 
 // ------------------------------------------------------------------ 7. Dựng phim
@@ -657,12 +667,15 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     can_xong(da, "hinh")?;
     can_xong(da, "long_tieng")?;
     let lt = doc_json(&da.p(CAC_BUOC[5].moc)?)?;
+    // Giọng thật dài ngắn khác kịch bản: bước 6 đã tính lại độ dài từng shot cho khớp lời đọc.
+    let tl_doc = long_tieng::thoi_luong_khop(&lt, &shots)?;
     let tl_shots: Vec<Value> = shots
         .iter()
         .enumerate()
         .map(|(i, s)| {
             let ma = s["ma_shot"].as_str().unwrap_or("S");
-            json!({"ma_shot": ma, "nguon": rel_keyframe(da, ma), "loai": "anh", "thoi_luong": s["thoi_luong"],
+            let thoi_luong = tl_doc.as_ref().map_or(s["thoi_luong"].clone(), |d| json!(d[i]));
+            json!({"ma_shot": ma, "nguon": rel_keyframe(da, ma), "loai": "anh", "thoi_luong": thoi_luong,
                 "chuyen_dong": s["chuyen_dong"], "chuyen_canh": if i == 0 { "cat" } else { "fade" }, "chu": s["chu"]})
         })
         .collect();

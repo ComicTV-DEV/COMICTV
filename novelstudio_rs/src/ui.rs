@@ -187,10 +187,10 @@ async fn chi_tiet(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json
         let doc = |rel: &str| da.p(rel).ok().and_then(|p| crate::tien_ich::doc_json(&p).ok());
         let man = doc("12_dung_phim_va_render/tap01/render_manifest.json");
         Ok(json!({"ma": da.project_id, "tieu_de": da.tieu_de(), "ho_so": da.ho_so, "so_chuong": da.chuong_nguon().len(),
-            "buoc": quy_trinh::trang_thai(&da), "uoc_tinh": crate::buoc_claude::uoc_tinh(&c, &da), "quyen": quyen, "quyen_phan_tich": kq_quyen,
+            "buoc": quy_trinh::trang_thai(&da), "uoc_tinh": crate::buoc_claude::uoc_tinh(&c, &da), "uoc_tinh_tts": crate::long_tieng::uoc_tinh(&c, &da), "quyen": quyen, "quyen_phan_tich": kq_quyen,
             "nhat_ky": {"hong": nk.hong, "van_de": nk.van_de.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>(), "gan_day": gan_day},
             "ket_qua": {"bible": doc("03_so_tay_the_gioi/visual_bible_gia_lap.json"), "shot": doc("08_storyboard_va_shot_list/tap01_shot_list.json"),
-                "render": man, "qc": doc("13_kiem_dinh_video/tap01_phieu_loi.json"), "xuat_ban": doc("14_ban_xuat_ban/tap01/danh_gia_phat_hanh.json")}}))
+                "long_tieng": doc("10_am_thanh_va_long_tieng/tap01_long_tieng.json"), "render": man, "qc": doc("13_kiem_dinh_video/tap01_phieu_loi.json"), "xuat_ban": doc("14_ban_xuat_ban/tap01/danh_gia_phat_hanh.json")}}))
     })
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;

@@ -26,6 +26,7 @@ ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-pro
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+base64 = "0.23.1"
 
 [profile.release]
 strip = true

@@ -256,8 +256,25 @@ pub fn doi_chieu_nhat_ky_cong(goc: &Path, cong: &Value) -> Vec<String> {
     }
 }
 
+/// Đọc danh mục nhà cung cấp. Bản cấu hình cũ chưa có mục Google TTS thì thêm mục mặc định
+/// (giá CHƯA xác minh) trong bộ nhớ; file chỉ được ghi lại khi chủ dự án chạy `xac-minh-gia`.
+pub fn doc_nha_cung_cap(goc: &Path) -> KetQua<Value> {
+    let p = goc.join(TEP_NHA_CUNG_CAP);
+    if !p.is_file() {
+        return Err(Loi::CauHinh(format!(
+            "thiếu file cấu hình: {TEP_NHA_CUNG_CAP}"
+        )));
+    }
+    let mut v = doc_json(&p)?;
+    if let Some(m) = v["nha_cung_cap"].as_object_mut() {
+        m.entry(crate::google_tts::NCC)
+            .or_insert_with(crate::google_tts::muc_cau_hinh_mac_dinh);
+    }
+    Ok(v)
+}
+
 fn danh_muc_ncc(goc: &Path) -> KetQua<Vec<String>> {
-    Ok(doc_json(&goc.join(TEP_NHA_CUNG_CAP))?["nha_cung_cap"]
+    Ok(doc_nha_cung_cap(goc)?["nha_cung_cap"]
         .as_object()
         .map(|m| m.keys().cloned().collect())
         .unwrap_or_default())
@@ -463,7 +480,7 @@ impl CauHinh {
         };
         let chung = doc(TEP_CAU_HINH)?;
         let chinh_sach = doc(TEP_CHINH_SACH)?;
-        let nha_cung_cap = doc(TEP_NHA_CUNG_CAP)?;
+        let nha_cung_cap = doc_nha_cung_cap(goc)?;
         let hop_le: Vec<String> = nha_cung_cap["nha_cung_cap"]
             .as_object()
             .map(|m| m.keys().cloned().collect())
@@ -604,7 +621,7 @@ pub fn xac_minh_gia(goc: &Path, ncc: &str, model: &str, nguoi: &str) -> KetQua<V
         ));
     }
     let p = goc.join(TEP_NHA_CUNG_CAP);
-    let mut v = doc_json(&p)?;
+    let mut v = doc_nha_cung_cap(goc)?;
     let g = v["nha_cung_cap"][ncc]["bang_gia"]
         .get_mut(model)
         .ok_or_else(|| {

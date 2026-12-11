@@ -253,7 +253,7 @@ pub fn buoc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     for (ten, rq) in ds {
         let usd = uoc_tinh_usd(cfg, &rq)?;
         tong_usd += usd;
-        let job_id = chay_job(&bdp, "bible_claude", &ten, "phan_tich_noi_bo", rq, usd)?;
+        let job_id = chay_job(&bdp, NCC, "bible_claude", &ten, "phan_tich_noi_bo", rq, usd)?;
         jobs.push(json!({"chuong": ten, "job_id": job_id, "uoc_tinh_usd": usd,
             "model_phuc_vu": model_phuc_vu(da, &job_id)}));
         ket_qua.push((ten.clone(), doc_json(&da.p(&rel_bible_chuong(&ten))?)?));
@@ -472,7 +472,15 @@ pub fn buoc_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
             so_shot_toi_thieu: so_shot_toi_thieu(cfg)?,
         }),
     );
-    let job_id = chay_job(&bdp, "kich_ban_claude", TAP, "tao_tai_san_noi_bo", rq, usd)?;
+    let job_id = chay_job(
+        &bdp,
+        NCC,
+        "kich_ban_claude",
+        TAP,
+        "tao_tai_san_noi_bo",
+        rq,
+        usd,
+    )?;
     let kb = doc_json(&da.p(REL_KICH_BAN_CLAUDE)?)?;
     let model_phuc_vu = model_phuc_vu(da, &job_id).unwrap_or_else(|| model.clone());
     let (shots, md) = thanh_shot_list(&chuong, &kb);
@@ -498,8 +506,10 @@ fn bo_dieu_phoi<'a>(cfg: &'a CauHinh, da: &'a DuAn) -> KetQua<BoDieuPhoi<'a>> {
 }
 
 /// Tạo (hoặc dùng lại) job rồi chạy. Không tới được `accepted` thì báo lỗi kèm lý do trong nhật ký.
-fn chay_job(
+/// Dùng chung cho mọi nhà cung cấp trả phí (Claude, Google TTS...).
+pub(crate) fn chay_job(
     bdp: &BoDieuPhoi,
+    ncc: &str,
     giai_doan: &str,
     muc: &str,
     hanh_dong: &str,
@@ -507,9 +517,9 @@ fn chay_job(
     usd: f64,
 ) -> KetQua<String> {
     // Đọc lại cổng ngay trước mỗi lần gửi: chủ dự án đóng cổng giữa chừng thì dừng, không gửi tiếp.
-    if !dung_claude(&CauHinh::nap(&bdp.cfg.goc)?) {
+    if !cong_ket_noi_ngoai(&CauHinh::nap(&bdp.cfg.goc)?.cong, ncc, true).dat {
         return Err(Loi::DieuPhoi(format!(
-            "chưa gửi {muc}: cổng {NCC} đã đóng trong lúc chạy"
+            "chưa gửi {muc}: cổng {ncc} đã đóng trong lúc chạy"
         )));
     }
     let model = rq["model"].as_str().unwrap_or("").to_string();
@@ -517,7 +527,7 @@ fn chay_job(
     // Việc giống hệt đã xong thì dùng lại, không cần kiểm ngân sách. Còn lại: kiểm cổng chi phí
     // TRƯỚC khi tạo job, để thiếu ngân sách không để lại job bị chặn phải gỡ tay.
     let fp = fingerprint(
-        &json!({"operation": format!("{giai_doan}:{NCC}"), "muc": muc, "model": model, "payload": payload}),
+        &json!({"operation": format!("{giai_doan}:{ncc}"), "muc": muc, "model": model, "payload": payload}),
     )?;
     // Chọn job: đã xong -> dùng lại; đang dở (chờ duyệt, không rõ kết quả...) -> giữ nguyên, không gửi lại mù;
     // chỉ còn lần hỏng nội dung (failed_content) -> chủ dự án bấm chạy lại là một lần thử MỚI, có kiểm ngân sách.
@@ -568,7 +578,7 @@ fn chay_job(
         giai_doan,
         muc,
         &payload,
-        NCC,
+        ncc,
         &model,
         hanh_dong,
         usd,
@@ -597,7 +607,7 @@ fn model_phuc_vu(da: &DuAn, job_id: &str) -> Option<String> {
     })
 }
 
-fn ly_do_cuoi(da: &DuAn, job_id: &str) -> Option<String> {
+pub(crate) fn ly_do_cuoi(da: &DuAn, job_id: &str) -> Option<String> {
     da.nhat_ky.doc().ok()?.su_kien.iter().rev().find_map(|e| {
         (e["job_id"] == job_id && e["loai"] == "chuyen_trang_thai")
             .then(|| e["du_lieu"]["ly_do"].as_str().map(String::from))
