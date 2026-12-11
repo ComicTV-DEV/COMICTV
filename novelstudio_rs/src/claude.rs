@@ -97,13 +97,24 @@ pub fn phan_loai(ma: u16, retry_after: Option<String>, than: &str) -> PhanHoi {
             retry_after: retry_after.clone(),
             ..ph(LoaiPhanHoi::TuChoi429)
         },
-        401 | 403 => ph(LoaiPhanHoi::LoiCauHinh),
-        400 | 404 | 413 | 422 => ph(LoaiPhanHoi::LoiNoiDung),
+        // Bị từ chối trước khi chạy model: không tính tiền -> ghi usage 0 để giải phóng khoản tạm giữ.
+        401 | 403 => PhanHoi {
+            usage: khong_tinh_tien(),
+            ..ph(LoaiPhanHoi::LoiCauHinh)
+        },
+        400 | 404 | 413 | 422 => PhanHoi {
+            usage: khong_tinh_tien(),
+            ..ph(LoaiPhanHoi::LoiNoiDung)
+        },
         // 5xx, 529 quá tải và mã lạ: máy chủ có thể đã xử lý -> không rõ.
         _ => ph(LoaiPhanHoi::LoiMayChu),
     };
     kq.ma_yeu_cau = v["request_id"].as_str().map(String::from);
     kq
+}
+
+fn khong_tinh_tien() -> Value {
+    json!({"input_tokens": 0, "output_tokens": 0})
 }
 
 fn phan_loai_thanh_cong(v: &Value) -> PhanHoi {
@@ -175,6 +186,7 @@ impl BoChuyenDoi for ClaudeApi {
         let than = &yc["payload"]["request"];
         if !than.is_object() || than["model"] != yc["model"] {
             return Ok(PhanHoi {
+                usage: khong_tinh_tien(),
                 ghi_chu: "payload thiếu request hoặc model không khớp job".into(),
                 ..PhanHoi::moi(LoaiPhanHoi::LoiNoiDung, 0)
             });
@@ -256,7 +268,11 @@ mod tests {
             (ph.loai, ph.retry_after.as_deref()),
             (LoaiPhanHoi::TuChoi429, Some("20"))
         );
-        assert_eq!(phan_loai(401, None, "{}").loai, LoaiPhanHoi::LoiCauHinh);
+        let ph = phan_loai(401, None, "{}");
+        assert_eq!(ph.loai, LoaiPhanHoi::LoiCauHinh);
+        assert_eq!(ph.usage["input_tokens"], 0);
+        assert_eq!(phan_loai(429, None, "{}").usage, json!({}));
+        assert_eq!(phan_loai(500, None, "{}").usage, json!({}));
         let ph = phan_loai(400, None, r#"{"error":{"message":"bad schema"}}"#);
         assert_eq!(
             (ph.loai, ph.ghi_chu.as_str()),

@@ -68,6 +68,7 @@ fn uoc_tinh_usd(cfg: &CauHinh, request: &Value) -> KetQua<f64> {
             .map_or(0, |s| s.chars().count())
         + request["output_config"].to_string().chars().count();
     let vao = chi_phi::uoc_tinh_token(so_ky_tu, k)?;
+    chi_phi::kiem_bac_gia(model, vao)?;
     let ra = request["max_tokens"].as_u64().unwrap_or(0);
     let mot_luot = chi_phi::usd_token(gia, vao, ra, 0, 0);
     // Có model dự phòng: lượt bị từ chối và lượt chạy lại đều có thể bị tính tiền -> cận trên gấp đôi.
@@ -338,6 +339,22 @@ impl GiaiDoan for GiaiDoanKichBan {
                 shots.len(),
                 self.so_shot_toi_thieu
             ));
+        }
+        // Phải có đủ mọi chương, theo đúng thứ tự truyện.
+        let vi_tri: Vec<Option<usize>> = shots
+            .iter()
+            .map(|s| self.chuong.iter().position(|c| s["chuong"] == c.as_str()))
+            .collect();
+        for (ci, c) in self.chuong.iter().enumerate() {
+            if !vi_tri.contains(&Some(ci)) {
+                loi.push(format!("thiếu chương {c}"));
+            }
+        }
+        if vi_tri
+            .windows(2)
+            .any(|w| matches!(w, [Some(a), Some(b)] if b < a))
+        {
+            loi.push("shot không theo thứ tự chương".into());
         }
         for (i, s) in shots.iter().enumerate() {
             if !s["chuong"]

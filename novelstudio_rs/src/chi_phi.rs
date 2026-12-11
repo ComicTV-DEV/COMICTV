@@ -45,15 +45,44 @@ pub fn usd_tu_usage(gia: &Value, usage: &Value) -> f64 {
 /// USD thật của một phản hồi. Khi có model dự phòng, Anthropic báo từng lượt trong `usage.iterations`
 /// (lượt bị từ chối cũng có thể bị tính tiền): cộng từng lượt theo giá model của lượt đó.
 /// Lượt nào không rõ model hoặc chưa có giá xác minh -> lỗi, khoản tạm giữ được giữ nguyên (fail-closed).
+/// Haiku 5.5 tính giá cao hơn (5x) khi prompt vượt 100.000 token
+/// (https://platform.claude.com/docs/en/about-claude/pricing, tra 11/12/2026). Bảng giá chỉ có mức thường,
+/// nên quá ngưỡng thì không tính được -> lỗi (ước tính bị chặn, chi phí thật giữ nguyên khoản tạm giữ).
+pub const NGUONG_PROMPT_DAI: u64 = 100_000;
+
+pub fn kiem_bac_gia(model: &str, token_vao: u64) -> KetQua<()> {
+    if model.starts_with("claude-haiku-5-5") && token_vao > NGUONG_PROMPT_DAI {
+        return Err(Loi::GiaChuaXacMinh(format!(
+            "prompt {token_vao} token vượt {NGUONG_PROMPT_DAI}: {model} tính giá bậc cao chưa có trong bảng giá"
+        )));
+    }
+    Ok(())
+}
+
+fn tong_vao(usage: &Value) -> u64 {
+    [
+        "input_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+    ]
+    .iter()
+    .map(|k| usage[k].as_u64().unwrap_or(0))
+    .sum()
+}
+
 pub fn usd_phan_hoi(nha_cung_cap: &Value, ncc: &str, model: &str, usage: &Value) -> KetQua<f64> {
     match usage["iterations"].as_array() {
         Some(luot) if luot.len() > 1 => luot.iter().try_fold(0.0, |tong, l| {
             let m = l["model"].as_str().ok_or_else(|| {
                 Loi::GiaChuaXacMinh("một lượt trong usage.iterations không ghi model".into())
             })?;
+            kiem_bac_gia(m, tong_vao(l))?;
             Ok(tong + usd_tu_usage(bang_gia(nha_cung_cap, ncc, m)?, l))
         }),
-        _ => Ok(usd_tu_usage(bang_gia(nha_cung_cap, ncc, model)?, usage)),
+        _ => {
+            kiem_bac_gia(model, tong_vao(usage))?;
+            Ok(usd_tu_usage(bang_gia(nha_cung_cap, ncc, model)?, usage))
+        }
     }
 }
 
@@ -134,6 +163,10 @@ mod tests {
         assert_eq!(usd_phan_hoi(&ncc, "a", "m2", &hai).unwrap(), 4.0);
         let la = json!({"iterations": [{"model": "m1"}, {"model": "m9"}]});
         assert!(usd_phan_hoi(&ncc, "a", "m1", &la).is_err());
+        let ncc_h = json!({"nha_cung_cap": {"a": {"bang_gia": {"claude-haiku-5-5": g(0.1, 0.5)}}}});
+        let dai =
+            json!({"input_tokens": 90_000, "cache_read_input_tokens": 20_000, "output_tokens": 0});
+        assert!(usd_phan_hoi(&ncc_h, "a", "claude-haiku-5-5", &dai).is_err());
         let thieu = json!({"iterations": [{"model": "m1"}, {"input_tokens": 1}]});
         assert!(usd_phan_hoi(&ncc, "a", "m1", &thieu).is_err());
     }
