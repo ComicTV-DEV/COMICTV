@@ -68,6 +68,8 @@ impl ClaudeApi {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let mut b = ureq::Agent::config_builder()
             .http_status_as_error(false)
+            // Không theo chuyển hướng: header x-api-key không được gửi sang máy chủ khác.
+            .max_redirects(0)
             .timeout_global(Some(Duration::from_secs(giay)));
         if goc_url != URL_CHINH_THUC {
             b = b.proxy(None);
@@ -99,6 +101,11 @@ pub fn phan_loai(ma: u16, retry_after: Option<String>, than: &str) -> PhanHoi {
         },
         // Bị từ chối trước khi chạy model: không tính tiền -> ghi usage 0 để giải phóng khoản tạm giữ.
         401 | 403 => PhanHoi {
+            usage: khong_tinh_tien(),
+            ..ph(LoaiPhanHoi::LoiCauHinh)
+        },
+        // Chuyển hướng: không theo (giữ khóa), coi là lỗi cấu hình, yêu cầu chưa chạy.
+        300..=399 => PhanHoi {
             usage: khong_tinh_tien(),
             ..ph(LoaiPhanHoi::LoiCauHinh)
         },
@@ -272,6 +279,9 @@ mod tests {
         assert_eq!(ph.loai, LoaiPhanHoi::LoiCauHinh);
         assert_eq!(ph.usage["input_tokens"], 0);
         assert_eq!(phan_loai(429, None, "{}").usage, json!({}));
+        let ph = phan_loai(302, None, "");
+        assert_eq!(ph.loai, LoaiPhanHoi::LoiCauHinh);
+        assert_eq!(ph.usage, json!({"input_tokens": 0, "output_tokens": 0}));
         assert_eq!(phan_loai(500, None, "{}").usage, json!({}));
         let ph = phan_loai(400, None, r#"{"error":{"message":"bad schema"}}"#);
         assert_eq!(

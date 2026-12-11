@@ -231,13 +231,21 @@ impl<'a> BoDieuPhoi<'a> {
         chan.extend(kq.ly_do.into_iter().map(|x| format!("quyền: {x}")));
         if !bcd.la_gia_lap() && bcd.co_phi() {
             let (da_chi, giu) = chi_phi::tong_chi_tu_nhat_ky(gd.su_kien());
-            let kc = cong_chi_phi(
-                &ti["uoc_tinh_usd"],
-                &self.cfg.cong,
-                self.da.ngan_sach_usd(),
-                da_chi + giu,
-            );
-            chan.extend(kc.ly_do.into_iter().map(|x| format!("chi phí: {x}")));
+            match chi_phi::tong_chi_du_an_khac(self.cfg, &self.da.project_id) {
+                Ok((c, g)) => {
+                    let kc = cong_chi_phi(
+                        &ti["uoc_tinh_usd"],
+                        &self.cfg.cong,
+                        self.da.ngan_sach_usd(),
+                        da_chi + giu,
+                        da_chi + giu + c + g,
+                    );
+                    chan.extend(kc.ly_do.into_iter().map(|x| format!("chi phí: {x}")));
+                }
+                Err(e) => chan.push(format!(
+                    "chi phí: không đọc được chi tiêu các dự án khác: {e}"
+                )),
+            }
         }
         chan
     }

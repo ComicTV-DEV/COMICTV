@@ -314,6 +314,11 @@ fn buoc_2_va_4_goi_claude_qua_cong() {
     assert!(kq.get("che_do").is_none());
     assert_eq!(may.yeu_cau.lock().unwrap().len(), truoc);
 
+    // Ngân sách chung: chi tiêu của các dự án khác được cộng vào khi kiểm.
+    let (khac, _) = novelstudio::chi_phi::tong_chi_du_an_khac(&cfg, &a.project_id).unwrap();
+    let (rieng_b, _) = novelstudio::chi_phi::tong_chi_tu_nhat_ky(&b.nhat_ky.doc().unwrap().su_kien);
+    assert!(khac >= rieng_b && rieng_b > 0.0, "{khac} {rieng_b}");
+
     // Khóa không bao giờ bị ghi ra file nào trong thư mục NovelStudio.
     assert!(chua_khoa(goc).is_empty(), "{:?}", chua_khoa(goc));
 }

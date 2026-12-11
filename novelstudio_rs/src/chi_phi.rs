@@ -94,6 +94,22 @@ pub fn uoc_tinh_token(so_ky_tu: usize, ky_tu_moi_token: f64) -> KetQua<u64> {
 }
 
 /// (đã chi thực tế, đang giữ chỗ chưa quyết toán) theo USD.
+/// Tổng (đã chi, đang giữ) của mọi dự án KHÁC dự án `tru_ma`, để áp ngân sách API chung toàn máy.
+/// Dự án không đọc được nhật ký -> lỗi (không đoán là 0).
+pub fn tong_chi_du_an_khac(cfg: &crate::cau_hinh::CauHinh, tru_ma: &str) -> KetQua<(f64, f64)> {
+    let mut tong = (0.0, 0.0);
+    for da in crate::du_an::ds_du_an(cfg) {
+        let da = da?;
+        if da.project_id == tru_ma {
+            continue;
+        }
+        let (c, g) = tong_chi_tu_nhat_ky(&da.nhat_ky.doc()?.su_kien);
+        tong.0 += c;
+        tong.1 += g;
+    }
+    Ok(tong)
+}
+
 pub fn tong_chi_tu_nhat_ky(su_kien: &[Value]) -> (f64, f64) {
     let mut du_kien = BTreeMap::new();
     let mut thuc_te = BTreeMap::new();

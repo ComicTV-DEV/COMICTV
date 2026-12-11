@@ -68,7 +68,12 @@ fn uoc_tinh_usd(cfg: &CauHinh, request: &Value) -> KetQua<f64> {
             .map_or(0, |s| s.chars().count())
         + request["output_config"].to_string().chars().count();
     let vao = chi_phi::uoc_tinh_token(so_ky_tu, k)?;
-    chi_phi::kiem_bac_gia(model, vao)?;
+    // Ngưỡng bậc giá phải dựa trên cận trên chắc chắn: số token không vượt số byte UTF-8
+    // (cộng phần khung tin nhắn), nên không bao giờ lọt bậc cao mà vẫn tưởng giá thường.
+    let so_byte = request["system"].as_str().map_or(0, str::len)
+        + request["messages"].to_string().len()
+        + request["output_config"].to_string().len();
+    chi_phi::kiem_bac_gia(model, (so_byte as u64).max(vao) + 1_000)?;
     let ra = request["max_tokens"].as_u64().unwrap_or(0);
     let mot_luot = chi_phi::usd_token(gia, vao, ra, 0, 0);
     // Có model dự phòng: lượt bị từ chối và lượt chạy lại đều có thể bị tính tiền -> cận trên gấp đôi.
@@ -533,11 +538,13 @@ fn chay_job(
         .or_else(|| (!cung.is_empty()).then(tao_khoa));
     if xong.is_none() && !da_co_phan_hoi {
         let (da_chi, giu) = chi_phi::tong_chi_tu_nhat_ky(&bdp.da.nhat_ky.doc()?.su_kien);
+        let (khac_chi, khac_giu) = chi_phi::tong_chi_du_an_khac(bdp.cfg, &bdp.da.project_id)?;
         let kc = cong_chi_phi(
             &json!(usd),
             &bdp.cfg.cong,
             bdp.da.ngan_sach_usd(),
             da_chi + giu,
+            da_chi + giu + khac_chi + khac_giu,
         );
         if !kc.dat {
             return Err(Loi::DieuPhoi(format!(
