@@ -260,7 +260,8 @@ fn buoc_5_anh_gemini_qua_cong() {
     let cp = su_kien(&a, "chi_phi_thuc_te");
     assert_eq!(cp.len(), so_gui);
     let usd = cp[0]["du_lieu"]["usd"].as_f64().unwrap();
-    assert!((usd - 0.034).abs() < 1e-9, "{usd}");
+    // Một ảnh $0,034 cộng token prompt ($0,5 / 1 triệu; máy giả không báo số token nên tính theo byte).
+    assert!(usd > 0.034 && usd < 0.0345, "{usd}");
 
     // Chạy lại cùng nội dung: dùng lại, không gửi thêm, không tính tiền lần hai.
     quy_trinh::chay_buoc(&cfg, &a, "hinh").unwrap();
@@ -293,10 +294,11 @@ fn buoc_5_anh_gemini_qua_cong() {
         "{loi}"
     );
     assert_eq!(may.yeu_cau.lock().unwrap().len(), so_gui + 1);
-    assert_eq!(
-        su_kien(&a, "chi_phi_thuc_te").last().unwrap()["du_lieu"]["usd"],
-        0.0
-    );
+    // Ảnh bị chặn: không tính tiền ảnh, chỉ token prompt.
+    let usd = su_kien(&a, "chi_phi_thuc_te").last().unwrap()["du_lieu"]["usd"]
+        .as_f64()
+        .unwrap();
+    assert!(usd > 0.0 && usd < 0.001, "{usd}");
     let _ = quy_trinh::chay_buoc(&cfg, &a, "hinh").unwrap_err();
     assert_eq!(may.yeu_cau.lock().unwrap().len(), so_gui + 1);
 

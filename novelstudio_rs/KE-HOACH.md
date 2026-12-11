@@ -1,6 +1,6 @@
 # NovelStudio (bản Rust): hướng dẫn và kế hoạch
 
-Cập nhật: 11/12/2026. Giai đoạn 1 xong: app chạy trọn 9 bước ở chế độ giả lập, 0 đồng. Giai đoạn 2–4 nối Claude, Google TTS, Gemini ảnh qua cổng.
+Cập nhật: 11/12/2026. Giai đoạn 1 xong: app chạy trọn 9 bước ở chế độ giả lập, 0 đồng. Giai đoạn 2–4 nối Claude, Google TTS, Gemini ảnh, Kling clip qua cổng.
 
 ## Cách chạy trên Windows
 
@@ -142,7 +142,24 @@ Khóa: tạo ở https://aistudio.google.com/apikey (dự án Google Cloud phả
 
 Chưa kiểm với máy chủ Google thật: tài liệu REST của Google đang ghi hai tên khác nhau cho phần cấu hình ảnh (`imageConfig` và `responseFormat.image`); app dùng `imageConfig`. Lần chạy thật đầu tiên nên thử với 1 tập nhỏ.
 
-Giai đoạn 4b (tiếp theo): clip Kling cho vài cảnh cao trào.
+### Giai đoạn 4b: clip Kling cho cảnh cao trào
+
+Khi mở thêm cổng `kling`, bước 5 lấy ảnh Gemini của vài shot cao trào rồi nhờ Kling (image-to-video, `kling-v3`, chế độ std 720p, 5 giây, không tiếng) làm thành clip động. Bước Dựng phim dùng clip cho đúng shot đó; lời đọc dài hơn 5 giây thì giữ khung cuối cho đủ.
+
+- Chọn shot: Claude đánh dấu tối đa 1 shot cao trào mỗi chương khi viết kịch bản (bước 4). Muốn tự chọn thì ghi mã shot vào `cau_hinh.json`: `"wf4": {"clip_shot": ["C01S03", "C02S05"]}`. Tối đa `wf4.so_clip_toi_da` clip (mặc định 3). Kịch bản giả lập không có đánh dấu, nên chỉ làm clip khi có danh sách tay.
+- Giá ~$0,084/giây (std 720p) ≈ $0,42 một clip, $0,112/giây cho pro 1080p (`wf4.clip_model`: `kling-v3-pro`). Nguồn bên thứ ba dẫn trang giá chính thức ngày 21/8/2026; anh đối chiếu ở https://kling.ai/dev/pricing trước khi xác minh. Clip Kling báo hỏng vẫn được tính đủ tiền trong ngân sách (cận trên an toàn).
+- Kling làm clip mất vài phút; app chờ tối đa 15 phút mỗi clip. Quá giờ thì việc đó bị đánh dấu "không rõ kết quả" và app không tự gửi lại, để không trả tiền hai lần: xem ở trang Kling trước khi xử lý.
+- Tổng một tập 12 shot, 3 clip: ảnh ≈ $0,41 + clip ≈ $1,26 ≈ $1,7.
+
+Bật chạy thật (sau khi đã bật Gemini ở trên):
+
+```
+NovelStudio.exe xac-minh-gia kling-v3-std --nha-cung-cap kling
+NovelStudio.exe ngan-sach NV001 3
+NovelStudio.exe cong mo-api --nha-cung-cap kling --ngan-sach-usd 3 --tran-moi-viec-usd 1
+```
+
+Khóa: tạo API key ở https://kling.ai/dev/api-key (nạp tiền tài khoản API trước), lưu dòng `KLING_API_KEY=...` vào `C:\NovelStudio_local\bi_mat.env`. Chưa kiểm với máy chủ Kling thật; đường dẫn và trường dữ liệu lấy theo tài liệu bên thứ ba khớp nhau (CometAPI, AI SDK).
 
 ## Việc anh cần làm
 

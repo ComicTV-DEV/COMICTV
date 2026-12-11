@@ -417,6 +417,8 @@ impl<'a> BoDungPhim<'a> {
                 nguon,
             ]
         } else {
+            // Clip ngắn hơn shot (lời đọc dài): giữ khung cuối cho đủ độ dài, không cắt hụt hình.
+            vf.push(format!("tpad=stop_mode=clone:stop_duration={d:.3}"));
             vf.push(format!(
                 "scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={f}"
             ));

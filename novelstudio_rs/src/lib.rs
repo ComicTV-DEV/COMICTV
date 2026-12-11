@@ -15,6 +15,7 @@ pub mod duong_dan;
 pub mod gemini_anh;
 pub mod google_tts;
 pub mod hinh_anh;
+pub mod kling;
 pub mod loi;
 pub mod long_tieng;
 pub mod mau;

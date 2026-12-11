@@ -281,7 +281,8 @@ Chuyển thể trung thành: giữ thứ tự sự kiện, không thêm tình ti
 Mỗi shot là một khung hình kèm một câu đọc thành tiếng: lời dẫn (loai = dan, nguoi_noi để rỗng) hoặc thoại (loai = thoai, nguoi_noi là tên nhân vật). \
 loi tối đa 2 câu, dưới 160 ký tự, viết để đọc to tự nhiên. \
 mo_ta_hinh viết bằng tiếng Anh cho công cụ tạo ảnh: nhân vật (đúng ngoại hình trong Visual Bible), bối cảnh, hành động, góc máy, ánh sáng; không có chữ trên hình. \
-thoi_luong_giay là thời gian đọc câu đó (khoảng 14 ký tự mỗi giây), tối thiểu 2,5 giây.";
+thoi_luong_giay là thời gian đọc câu đó (khoảng 14 ký tự mỗi giây), tối thiểu 2,5 giây. \
+cao_trao = true cho nhiều nhất 1 shot mỗi chương: khoảnh khắc kịch tính, nhiều chuyển động nhất (sẽ làm clip động); các shot khác false.";
 
 fn yeu_cau_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let chuong = chuong_cua_tap(da)?;
@@ -314,6 +315,7 @@ fn yeu_cau_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         "nguoi_noi": chuoi(), "loi": chuoi(), "mo_ta_hinh": chuoi(),
         "chuyen_dong": {"type": "string", "enum": CHUYEN_DONG},
         "thoi_luong_giay": {"type": "number"},
+        "cao_trao": {"type": "boolean"},
     }));
     let schema = doi_tuong(json!({
         "tieu_de_tap": chuoi(),
@@ -453,7 +455,8 @@ fn thanh_shot_list(chuong: &[String], kb: &Value) -> (Vec<Value>, String) {
         shots.push(
             json!({"ma_shot": ma, "chuong": ten, "loai": "anh", "thoi_luong": tl,
             "chuyen_dong": s["chuyen_dong"], "chu": null, "loi_dan": loi, "phu_de": phu_de,
-            "loai_loi": s["loai"], "nguoi_noi": nguoi, "mo_ta_hinh": s["mo_ta_hinh"]}),
+            "loai_loi": s["loai"], "nguoi_noi": nguoi, "mo_ta_hinh": s["mo_ta_hinh"],
+            "cao_trao": s["cao_trao"] == true}),
         );
     }
     (shots, md)

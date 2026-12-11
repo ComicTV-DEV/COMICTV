@@ -4,6 +4,10 @@
 //! trước, cổng quyền/chi phí/kết nối, lưu phản hồi, chạy lại cùng nội dung thì dùng lại, không trả
 //! tiền hai lần). Prompt lấy `mo_ta_hinh` của kịch bản Claude (tiếng Anh, đã tả nhân vật theo
 //! Visual Bible); kịch bản giả lập không có thì dùng lời dẫn.
+//!
+//! Giai đoạn 4b: khi cổng `kling` cũng mở, vài shot cao trào (Claude đánh dấu `cao_trao`, hoặc liệt kê
+//! tay trong `wf4.clip_shot`; tối đa `wf4.so_clip_toi_da`) được Kling biến chính ảnh keyframe thành clip
+//! 5 giây. Clip cần ảnh thật, nên chỉ chạy trong bước 5 thật (cổng Gemini mở).
 
 use crate::adapter::BoChuyenDoi;
 use crate::buoc_claude::chay_job;
@@ -12,10 +16,11 @@ use crate::chi_phi;
 use crate::cong::cong_ket_noi_ngoai;
 use crate::dieu_phoi::{BoDieuPhoi, GiaiDoan};
 use crate::du_an::DuAn;
-use crate::gemini_anh::{GeminiAnh, NCC, model_hop_le};
+use crate::gemini_anh::{GeminiAnh, NCC, model_hop_le, token_prompt_toi_da};
+use crate::kling::{Kling, tach_model};
 use crate::loi::{KetQua, Loi};
 use crate::quy_trinh::{CAC_BUOC, TAP, doc_shots};
-use crate::tien_ich::ghi_json_nguyen_tu;
+use crate::tien_ich::{ghi_json_nguyen_tu, sha256_bytes};
 use crate::trang_thai::Job;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -27,6 +32,8 @@ const MODEL_MAC_DINH: &str = "gemini-3.1-flash-lite-image";
 const PHONG_CACH_MAC_DINH: &str = "Cinematic digital illustration in a polished Chinese web-novel \
 anime style, rich lighting, consistent character designs across shots.";
 const DUOI_ANH: [&str; 3] = ["png", "jpg", "webp"];
+const GIAI_DOAN_CLIP: &str = "clip_kling";
+const CLIP_GIAY: u64 = 5;
 
 /// Cổng đã mở cho Gemini chưa: công tắc DUY NHẤT giữa ảnh giả lập và ảnh thật.
 pub fn dung_gemini(cfg: &CauHinh) -> bool {
@@ -80,10 +87,10 @@ fn yeu_cau(cfg: &CauHinh, shots: &[Value]) -> KetQua<Vec<(String, Value)>> {
     Ok(ds)
 }
 
-/// USD của một ảnh theo giá niêm yết. Giá chưa xác minh -> lỗi.
+/// USD của một ảnh theo giá niêm yết, cộng token prompt (cận trên theo số byte). Giá chưa xác minh -> lỗi.
 fn uoc_tinh_usd(cfg: &CauHinh, rq: &Value) -> KetQua<f64> {
     let gia = chi_phi::bang_gia(&cfg.nha_cung_cap, NCC, rq["model"].as_str().unwrap_or(""))?;
-    Ok(chi_phi::usd_token(gia, 1, 0, 0, 0))
+    Ok(chi_phi::usd_token(gia, 1, token_prompt_toi_da(rq), 0, 0))
 }
 
 fn rel_anh(da: &DuAn, ma_shot: &str, duoi: &str) -> String {
@@ -159,11 +166,24 @@ pub fn buoc_hinh_that(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
             "có shot không có mô tả hình hay lời dẫn nào để vẽ: sửa kịch bản rồi chạy lại".into(),
         ));
     }
+    let chon = if dung_kling(cfg) {
+        chon_shot_clip(cfg, &shots)
+    } else {
+        vec![]
+    };
     let api: Arc<dyn BoChuyenDoi> = Arc::new(GeminiAnh::tu_cau_hinh(cfg)?);
     let mut bdp = BoDieuPhoi::new(cfg, da);
     bdp.bo_chuyen_doi.insert(NCC.into(), api);
     bdp.giai_doan
         .insert(GIAI_DOAN.into(), Arc::new(GiaiDoanAnh));
+    if !chon.is_empty() {
+        // Kiểm khóa và giá Kling TRƯỚC khi vẽ ảnh, để thiếu gì thì biết ngay, chưa tốn đồng nào.
+        uoc_tinh_clip_usd(cfg)?;
+        let k: Arc<dyn BoChuyenDoi> = Arc::new(Kling::tu_cau_hinh(cfg, da.thu_muc.clone())?);
+        bdp.bo_chuyen_doi.insert(crate::kling::NCC.into(), k);
+        bdp.giai_doan
+            .insert(GIAI_DOAN_CLIP.into(), Arc::new(GiaiDoanClip));
+    }
     let (model, _) = cau_hinh_anh(cfg);
     let (mut tong_usd, mut tai_san) = (0.0, vec![]);
     for (ma, rq) in ds {
@@ -177,15 +197,139 @@ pub fn buoc_hinh_that(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         })?;
         tai_san.push(json!({"ma_shot": ma, "anh": anh, "job_id": job_id, "uoc_tinh_usd": usd}));
     }
+    let mut so_clip = 0;
+    for t in tai_san.iter_mut() {
+        let ma = t["ma_shot"].as_str().unwrap_or("").to_string();
+        let Some(shot) = shots.iter().find(|s| s["ma_shot"] == ma.as_str()) else {
+            continue;
+        };
+        if !chon.contains(&ma) {
+            continue;
+        }
+        let rq = yeu_cau_clip(cfg, da, shot, t["anh"].as_str().unwrap_or(""))?;
+        let usd = uoc_tinh_clip_usd(cfg)?;
+        tong_usd += usd;
+        let job_id = chay_job(
+            &bdp,
+            crate::kling::NCC,
+            GIAI_DOAN_CLIP,
+            &ma,
+            "tao_tai_san_noi_bo",
+            rq,
+            usd,
+        )?;
+        t["clip"] = json!(rel_clip(da, &ma));
+        t["clip_job_id"] = json!(job_id);
+        t["clip_uoc_tinh_usd"] = json!(usd);
+        so_clip += 1;
+    }
     ghi_json_nguyen_tu(
         &da.p(CAC_BUOC[4].moc)?,
         &json!({"tap": TAP, "nguon_tao": NCC, "model": model, "tai_san": tai_san,
+            "clip_model": if so_clip > 0 { json!(model_clip(cfg)) } else { Value::Null },
             "uoc_tinh_toi_da_usd": tong_usd,
             "ghi_chu": "Ảnh Gemini, cần người xem lại. Sửa mô tả hình trong kịch bản rồi chạy lại bước này để vẽ lại shot đó."}),
     )?;
     Ok(
-        json!({"che_do": NCC, "model": model, "so_anh": tai_san.len(), "uoc_tinh_toi_da_usd": tong_usd}),
+        json!({"che_do": NCC, "model": model, "so_anh": tai_san.len(), "so_clip": so_clip, "uoc_tinh_toi_da_usd": tong_usd}),
     )
+}
+
+// ------------------------------------------------------------------ Clip Kling (giai đoạn 4b)
+
+/// Cổng Kling đã mở chưa. Chỉ có tác dụng khi bước 5 chạy ảnh thật.
+pub fn dung_kling(cfg: &CauHinh) -> bool {
+    cong_ket_noi_ngoai(&cfg.cong, crate::kling::NCC, true).dat
+}
+
+fn model_clip(cfg: &CauHinh) -> String {
+    cfg.chung["wf4"]["clip_model"]
+        .as_str()
+        .unwrap_or("kling-v3-std")
+        .to_string()
+}
+
+/// Mã các shot làm clip: danh sách tay `wf4.clip_shot` nếu có, không thì các shot Claude đánh dấu
+/// `cao_trao`; giữ thứ tự kịch bản, tối đa `wf4.so_clip_toi_da` (mặc định 3).
+fn chon_shot_clip(cfg: &CauHinh, shots: &[Value]) -> Vec<String> {
+    let c = &cfg.chung["wf4"];
+    let toi_da = c["so_clip_toi_da"].as_u64().unwrap_or(3) as usize;
+    let tay: Vec<&str> = c["clip_shot"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    shots
+        .iter()
+        .filter(|s| {
+            let ma = s["ma_shot"].as_str().unwrap_or("");
+            if tay.is_empty() {
+                s["cao_trao"] == true
+            } else {
+                tay.contains(&ma)
+            }
+        })
+        .filter_map(|s| s["ma_shot"].as_str().map(String::from))
+        .take(toi_da)
+        .collect()
+}
+
+fn yeu_cau_clip(cfg: &CauHinh, da: &DuAn, shot: &Value, anh: &str) -> KetQua<Value> {
+    let model = model_clip(cfg);
+    if tach_model(&model).is_none() {
+        return Err(Loi::CauHinh(format!(
+            "wf4.clip_model '{model}' không hợp lệ (dạng <model>-std hoặc <model>-pro, vd. kling-v3-std)"
+        )));
+    }
+    let byte = std::fs::read(da.p(anh)?)?;
+    let canh: String = mo_ta_shot(shot).chars().take(380).collect();
+    Ok(
+        json!({"model": model, "anh": anh, "anh_sha256": sha256_bytes(&byte), "duration": CLIP_GIAY,
+        "prompt": format!("Subtle cinematic motion that brings this still to life: {canh}"),
+        "negative_prompt": "text, captions, watermark, distorted faces, extra limbs, morphing"}),
+    )
+}
+
+fn uoc_tinh_clip_usd(cfg: &CauHinh) -> KetQua<f64> {
+    let gia = chi_phi::bang_gia(&cfg.nha_cung_cap, crate::kling::NCC, &model_clip(cfg))?;
+    Ok(chi_phi::usd_token(gia, CLIP_GIAY, 0, 0, 0))
+}
+
+fn rel_clip(da: &DuAn, ma_shot: &str) -> String {
+    format!(
+        "09_tai_san_hinh_anh/clip/{}_{ma_shot}_clip.mp4",
+        da.project_id
+    )
+}
+
+fn giai_ma_clip(ph: &Value) -> Result<Vec<u8>, String> {
+    let a = ph["mp4"].as_str().ok_or("thiếu dữ liệu clip")?;
+    let b = B64
+        .decode(a)
+        .map_err(|e| format!("dữ liệu clip không phải base64: {e}"))?;
+    if b.len() < 1000 || b.get(4..8) != Some(b"ftyp") {
+        return Err("clip không phải file MP4".into());
+    }
+    Ok(b)
+}
+
+struct GiaiDoanClip;
+
+impl GiaiDoan for GiaiDoanClip {
+    fn kiem_tra(&self, _da: &DuAn, _job: &Job, ph: &Value) -> Result<Value, Vec<String>> {
+        giai_ma_clip(ph).map(|_| ph.clone()).map_err(|e| vec![e])
+    }
+    fn hop_nhat(&self, da: &DuAn, job: &Job, kq: &Value) -> KetQua<Value> {
+        let rel = rel_clip(da, job.thong_tin["muc"].as_str().unwrap_or("x"));
+        let p = da.p(&rel)?;
+        std::fs::create_dir_all(p.parent().expect("có thư mục cha"))?;
+        let du_lieu = giai_ma_clip(kq).map_err(Loi::DieuPhoi)?;
+        let tam = p.with_extension("mp4.tam");
+        std::fs::write(&tam, du_lieu)?;
+        std::fs::rename(&tam, &p)?;
+        Ok(json!({"tep": rel}))
+    }
 }
 
 /// Ảnh của từng shot theo kết quả bước 5 (ảnh thật hoặc giả lập). Không có mục -> None.
@@ -197,6 +341,17 @@ pub fn anh_theo_shot(da: &DuAn) -> KetQua<std::collections::BTreeMap<String, Str
         .into_iter()
         .flatten()
         .filter_map(|t| Some((t["ma_shot"].as_str()?.into(), t["anh"].as_str()?.into())))
+        .collect())
+}
+
+/// Clip Kling của từng shot theo kết quả bước 5 (chỉ shot có clip).
+pub fn clip_theo_shot(da: &DuAn) -> KetQua<std::collections::BTreeMap<String, String>> {
+    let v = crate::tien_ich::doc_json(&da.p(CAC_BUOC[4].moc)?)?;
+    Ok(v["tai_san"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| Some((t["ma_shot"].as_str()?.into(), t["clip"].as_str()?.into())))
         .collect())
 }
 
@@ -216,6 +371,16 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn) -> Value {
     v["che_do"] = json!(NCC);
     v["model"] = json!(cau_hinh_anh(cfg).0);
     v["co_khoa"] = json!(crate::gemini_anh::co_khoa(cfg));
+    if dung_kling(cfg) {
+        let so = doc_shots(da)
+            .map(|s| chon_shot_clip(cfg, &s).len())
+            .unwrap_or(0);
+        v["clip"] = match uoc_tinh_clip_usd(cfg) {
+            Ok(usd) => json!({"so_clip": so, "usd_toi_da": ((usd * so as f64) * 1e4).ceil() / 1e4,
+                "model": model_clip(cfg), "co_khoa": crate::kling::co_khoa(cfg)}),
+            Err(e) => json!({"so_clip": so, "loi": e.to_string()}),
+        };
+    }
     v["ngan_sach_du_an"] = json!(da.ngan_sach_usd());
     v
 }

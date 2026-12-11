@@ -675,6 +675,7 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let tl_doc = long_tieng::thoi_luong_khop(&lt, &shots)?;
     // Ảnh lấy theo kết quả bước 5 (thật hoặc giả lập); shot thiếu ảnh -> lỗi rõ, không dựng thiếu hình.
     let anh = hinh_anh::anh_theo_shot(da)?;
+    let clip = hinh_anh::clip_theo_shot(da)?;
     let tl_shots: Vec<Value> = shots
         .iter()
         .enumerate()
@@ -686,7 +687,9 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
                 ))
             })?;
             let thoi_luong = tl_doc.as_ref().map_or(s["thoi_luong"].clone(), |d| json!(d[i]));
-            Ok(json!({"ma_shot": ma, "nguon": nguon, "loai": "anh", "thoi_luong": thoi_luong,
+            // Shot cao trào có clip Kling: dựng bằng clip (không chữ chạy Ken Burns).
+            let (nguon, loai) = clip.get(ma).map_or((nguon, "anh"), |c| (c, "video"));
+            Ok(json!({"ma_shot": ma, "nguon": nguon, "loai": loai, "thoi_luong": thoi_luong,
                 "chuyen_dong": s["chuyen_dong"], "chuyen_canh": if i == 0 { "cat" } else { "fade" }, "chu": s["chu"]}))
         })
         .collect::<KetQua<_>>()?;

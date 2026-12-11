@@ -4,10 +4,11 @@
 //! `gemini-2.5-flash-image` $0,039 (bản cũ, Google khuyên chuyển), `gemini-3.1-flash-image` $0,067 (1K),
 //! `gemini-3-pro-image` $0,134 (1K/2K). `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite, chỉ 1K) chưa
 //! có trên trang giá; $0,034/ảnh theo TechCrunch 30/6/2026, nên phải đối chiếu trước khi xác minh.
-//! Phần chữ của prompt (vài trăm token, dưới $0,0002 mỗi ảnh) không được tính riêng.
+//! Google tính riêng token prompt theo giá đầu vào ($0,30–2 / 1 triệu token tùy model).
 //!
-//! Bảng giá dùng chung khuôn token: `input_usd_moi_trieu` = USD mỗi 1 triệu ẢNH; usage ghi
-//! `input_tokens` = số ảnh nhận được, `output_tokens` = 0.
+//! Bảng giá dùng chung khuôn token: `input_usd_moi_trieu` = USD mỗi 1 triệu ẢNH, `output_usd_moi_trieu`
+//! = USD mỗi 1 triệu TOKEN PROMPT. Usage ghi `input_tokens` = số ảnh nhận được, `output_tokens` = số
+//! token prompt (Google báo trong `usageMetadata.promptTokenCount`; thiếu thì lấy số byte prompt, cận trên).
 //!
 //! An toàn giống các bộ chuyển đổi khác: khóa chỉ đọc từ biến môi trường hoặc file bí mật, gửi trong
 //! header `x-goog-api-key` (không nằm trong URL), không theo chuyển hướng, chỉ gửi tới máy chủ Google
@@ -26,9 +27,9 @@ const BIEN_URL_TEST: &str = "NOVELSTUDIO_GEMINI_URL";
 /// Mục bảng giá dùng khi `nha_cung_cap.json` của dự án chưa có `gemini_anh` (bản cấu hình cũ).
 /// Chưa xác minh: chủ dự án phải đối chiếu trang giá rồi chạy `xac-minh-gia` mới gửi được.
 pub fn muc_cau_hinh_mac_dinh() -> Value {
-    let gia = |usd_moi_anh: f64, nguon: &str| {
-        json!({"input_usd_moi_trieu": usd_moi_anh * 1e6, "output_usd_moi_trieu": 0.0,
-        "don_vi": "USD mỗi 1 triệu ảnh (chia 1.000.000 ra giá một ảnh)", "nguon": nguon,
+    let gia = |usd_moi_anh: f64, usd_prompt: f64, nguon: &str| {
+        json!({"input_usd_moi_trieu": usd_moi_anh * 1e6, "output_usd_moi_trieu": usd_prompt,
+        "don_vi": "input: USD mỗi 1 triệu ảnh (chia 1.000.000 ra giá một ảnh); output: USD mỗi 1 triệu token prompt", "nguon": nguon,
         "ngay_kiem_tra": "2026-12-11", "trang_thai_gia": "THAM_KHAO_CHUA_DOI_CHIEU_TRANG_GIA_CHINH_THUC",
         "da_xac_minh": false})
     };
@@ -41,10 +42,10 @@ pub fn muc_cau_hinh_mac_dinh() -> Value {
         "noi_lay_key": "https://aistudio.google.com/apikey",
         "timeout_giay": 180,
         "bang_gia": {
-            "gemini-3.1-flash-lite-image": gia(0.034, "https://techcrunch.com/2026/06/30/google-introduces-a-faster-cheaper-image-generator-with-nano-banana-2-lite/ (bên thứ ba; trang giá chính thức chưa ghi)"),
-            "gemini-2.5-flash-image": gia(0.039, chinh_thuc),
-            "gemini-3.1-flash-image": gia(0.067, chinh_thuc),
-            "gemini-3-pro-image": gia(0.134, chinh_thuc)
+            "gemini-3.1-flash-lite-image": gia(0.034, 0.5, "https://techcrunch.com/2026/06/30/google-introduces-a-faster-cheaper-image-generator-with-nano-banana-2-lite/ (bên thứ ba; trang giá chính thức chưa ghi; giá prompt tạm lấy bằng 3.1 Flash Image)"),
+            "gemini-2.5-flash-image": gia(0.039, 0.3, chinh_thuc),
+            "gemini-3.1-flash-image": gia(0.067, 0.5, chinh_thuc),
+            "gemini-3-pro-image": gia(0.134, 2.0, chinh_thuc)
         }
     })
 }
@@ -139,8 +140,13 @@ fn anh_trong(v: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Cận trên số token prompt khi Google không báo: số byte UTF-8 (một token không ngắn hơn một byte).
+pub fn token_prompt_toi_da(request: &Value) -> u64 {
+    request["prompt"].as_str().map_or(0, |s| s.len() as u64)
+}
+
 /// Phân loại phản hồi HTTP. Tách riêng để test không cần mạng.
-pub fn phan_loai(ma: u16, retry_after: Option<String>, than: &str) -> PhanHoi {
+pub fn phan_loai(ma: u16, retry_after: Option<String>, than: &str, token_toi_da: u64) -> PhanHoi {
     let v: Value = serde_json::from_str(than).unwrap_or(Value::Null);
     let thong_bao = v["error"]["message"]
         .as_str()
@@ -153,8 +159,12 @@ pub fn phan_loai(ma: u16, retry_after: Option<String>, than: &str) -> PhanHoi {
     match ma {
         200 => {
             let anh = anh_trong(&v);
-            // Mỗi ảnh nhận được là một ảnh bị tính tiền, kể cả khi app chỉ dùng ảnh đầu.
-            let usage = json!({"input_tokens": anh.len() as u64, "output_tokens": 0});
+            // Mỗi ảnh nhận được là một ảnh bị tính tiền, kể cả khi app chỉ dùng ảnh đầu; token prompt
+            // bị tính kể cả khi ảnh bị chặn.
+            let token = v["usageMetadata"]["promptTokenCount"]
+                .as_u64()
+                .unwrap_or(token_toi_da);
+            let usage = json!({"input_tokens": anh.len() as u64, "output_tokens": token});
             if let Some((mime, data)) = anh.into_iter().next() {
                 return PhanHoi {
                     du_lieu: Some(json!({"mime": mime, "data": data})),
@@ -255,7 +265,12 @@ impl BoChuyenDoi for GeminiAnh {
             .limit(60 * 1024 * 1024)
             .read_to_string()
             .map_err(|e| LoiGui::KhongRo(format!("đọc phản hồi Gemini lỗi: {e}")))?;
-        Ok(phan_loai(ma, retry_after, &noi_dung))
+        Ok(phan_loai(
+            ma,
+            retry_after,
+            &noi_dung,
+            token_prompt_toi_da(rq),
+        ))
     }
 }
 
@@ -285,37 +300,45 @@ mod tests {
     #[test]
     fn phan_loai_ma_http() {
         let ok = r#"{"candidates":[{"content":{"parts":[{"text":"x"},{"inlineData":{"mimeType":"image/png","data":"AAAA"}}]}}]}"#;
-        let ph = phan_loai(200, None, ok);
+        let ph = phan_loai(200, None, ok, 50);
         assert_eq!(ph.loai, LoaiPhanHoi::ThanhCong);
-        assert_eq!(ph.usage, json!({"input_tokens": 1, "output_tokens": 0}));
+        assert_eq!(ph.usage, json!({"input_tokens": 1, "output_tokens": 50}));
+        let co_dem = r#"{"usageMetadata":{"promptTokenCount":12},"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"AAAA"}}]}}]}"#;
+        assert_eq!(phan_loai(200, None, co_dem, 50).usage["output_tokens"], 12);
         assert_eq!(
             ph.du_lieu.unwrap(),
             json!({"mime": "image/png", "data": "AAAA"})
         );
 
         let chan = r#"{"candidates":[{"finishReason":"IMAGE_SAFETY","content":{"parts":[]}}]}"#;
-        let ph = phan_loai(200, None, chan);
+        let ph = phan_loai(200, None, chan, 50);
         assert_eq!(ph.loai, LoaiPhanHoi::TuChoiAnToan);
-        assert_eq!(ph.usage["input_tokens"], 0);
+        assert_eq!(ph.usage, json!({"input_tokens": 0, "output_tokens": 50}));
         assert!(ph.ghi_chu.contains("IMAGE_SAFETY"));
         let ph = phan_loai(
             200,
             None,
             r#"{"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}"#,
+            50,
         );
         assert_eq!(ph.loai, LoaiPhanHoi::TuChoiAnToan);
-        assert_eq!(phan_loai(200, None, "{}").loai, LoaiPhanHoi::LoiNoiDung);
+        assert_eq!(phan_loai(200, None, "{}", 50).loai, LoaiPhanHoi::LoiNoiDung);
 
-        let ph = phan_loai(403, None, r#"{"error":{"message":"API key not valid"}}"#);
+        let ph = phan_loai(
+            403,
+            None,
+            r#"{"error":{"message":"API key not valid"}}"#,
+            50,
+        );
         assert_eq!(ph.loai, LoaiPhanHoi::LoiCauHinh);
         assert_eq!(ph.ghi_chu, "API key not valid");
-        assert_eq!(phan_loai(400, None, "").loai, LoaiPhanHoi::LoiNoiDung);
-        let ph = phan_loai(429, Some("3".into()), "");
+        assert_eq!(phan_loai(400, None, "", 50).loai, LoaiPhanHoi::LoiNoiDung);
+        let ph = phan_loai(429, Some("3".into()), "", 50);
         assert_eq!(
             (ph.loai, ph.retry_after.as_deref()),
             (LoaiPhanHoi::TuChoi429, Some("3"))
         );
-        let ph = phan_loai(503, None, "");
+        let ph = phan_loai(503, None, "", 50);
         assert_eq!(ph.loai, LoaiPhanHoi::LoiMayChu);
         assert_eq!(ph.usage, json!({}));
     }

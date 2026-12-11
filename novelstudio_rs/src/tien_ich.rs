@@ -125,6 +125,15 @@ mod tests {
     }
 
     #[test]
+    fn so_thuc_doc_lai_giu_nguyen() {
+        // Tổng chi phí kiểu 1.2499449999999999: thiếu float_roundtrip thì đọc lại ra 1.249945,
+        // băm bản ghi nhật ký lệch và nhật ký bị coi là hỏng.
+        let v = json!({"usd": 0.1 + 0.2, "tong": 1.2499449999999999});
+        let doc: Value = serde_json::from_slice(&json_on_dinh(&v)).unwrap();
+        assert_eq!(json_on_dinh(&doc), json_on_dinh(&v));
+    }
+
+    #[test]
     fn json_on_dinh_sap_khoa_va_giu_unicode() {
         let v = json!({"b": 1, "a": "Đèn", "c": [true, null]});
         assert_eq!(
