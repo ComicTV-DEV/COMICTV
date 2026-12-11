@@ -9,6 +9,7 @@ use crate::cong::{cong_phat_hanh, cong_phe_duyet, cong_qc, cong_quyen};
 use crate::dieu_phoi::{BoDieuPhoi, GiaiDoan};
 use crate::du_an::DuAn;
 use crate::dung_phim::{BoDungPhim, CongCu, KyVong, kiem_tra_video, tao_srt, tim_font};
+use crate::hinh_anh;
 use crate::loi::{KetQua, Loi};
 use crate::long_tieng;
 use crate::tien_ich::{
@@ -209,12 +210,15 @@ pub fn chay_buoc(cfg: &CauHinh, da: &DuAn, ma: &str) -> KetQua<Value> {
     let claude = matches!(ma, "bible" | "kich_ban") && buoc_claude::dung_claude(cfg);
     // Bước 6 dùng Google TTS thật khi (và chỉ khi) chủ dự án đã mở cổng google_tts.
     let tts = ma == "long_tieng" && long_tieng::dung_tts(cfg);
+    // Bước 5 dùng Gemini thật khi (và chỉ khi) chủ dự án đã mở cổng gemini_anh.
+    let anh = ma == "hinh" && hinh_anh::dung_gemini(cfg);
     let kq = match ma {
         "bible" if claude => buoc_claude::buoc_bible(cfg, da)?,
         "kich_ban" if claude => buoc_claude::buoc_kich_ban(cfg, da)?,
         "bible" => buoc_bible(cfg, da)?,
         "nhan_vat" => buoc_nhan_vat(cfg, da)?,
         "kich_ban" => buoc_kich_ban(da)?,
+        "hinh" if anh => hinh_anh::buoc_hinh_that(cfg, da)?,
         "hinh" => buoc_hinh(cfg, da)?,
         "long_tieng" if tts => long_tieng::buoc_long_tieng_that(cfg, da)?,
         "long_tieng" => buoc_long_tieng(cfg, da)?,
@@ -230,7 +234,7 @@ pub fn chay_buoc(cfg: &CauHinh, da: &DuAn, ma: &str) -> KetQua<Value> {
     };
     da.nhat_ky.ghi(
         "buoc_xong",
-        json!({"buoc": ma, "che_do": if claude { "claude" } else if tts { "google_tts" } else { "gia_lap" }, "tom_tat": kq}),
+        json!({"buoc": ma, "che_do": if claude { "claude" } else if tts { "google_tts" } else if anh { "gemini_anh" } else { "gia_lap" }, "tom_tat": kq}),
         None,
         None,
     )?;
@@ -669,16 +673,26 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let lt = doc_json(&da.p(CAC_BUOC[5].moc)?)?;
     // Giọng thật dài ngắn khác kịch bản: bước 6 đã tính lại độ dài từng shot cho khớp lời đọc.
     let tl_doc = long_tieng::thoi_luong_khop(&lt, &shots)?;
+    // Ảnh lấy theo kết quả bước 5 (thật hoặc giả lập); shot thiếu ảnh -> lỗi rõ, không dựng thiếu hình.
+    let anh = hinh_anh::anh_theo_shot(da)?;
+    let clip = hinh_anh::clip_theo_shot(da)?;
     let tl_shots: Vec<Value> = shots
         .iter()
         .enumerate()
         .map(|(i, s)| {
             let ma = s["ma_shot"].as_str().unwrap_or("S");
+            let nguon = anh.get(ma).ok_or_else(|| {
+                Loi::DuAn(format!(
+                    "shot {ma} chưa có ảnh (kịch bản đổi sau bước 5?): chạy lại bước 5 \"Hình\""
+                ))
+            })?;
             let thoi_luong = tl_doc.as_ref().map_or(s["thoi_luong"].clone(), |d| json!(d[i]));
-            json!({"ma_shot": ma, "nguon": rel_keyframe(da, ma), "loai": "anh", "thoi_luong": thoi_luong,
-                "chuyen_dong": s["chuyen_dong"], "chuyen_canh": if i == 0 { "cat" } else { "fade" }, "chu": s["chu"]})
+            // Shot cao trào có clip Kling: dựng bằng clip (không chữ chạy Ken Burns).
+            let (nguon, loai) = clip.get(ma).map_or((nguon, "anh"), |c| (c, "video"));
+            Ok(json!({"ma_shot": ma, "nguon": nguon, "loai": loai, "thoi_luong": thoi_luong,
+                "chuyen_dong": s["chuyen_dong"], "chuyen_canh": if i == 0 { "cat" } else { "fade" }, "chu": s["chu"]}))
         })
-        .collect();
+        .collect::<KetQua<_>>()?;
     let tl = json!({"project_id": da.project_id, "ten": TAP, "nguon_tao": "gia_lap",
         "khung": {"rong": 1920, "cao": 1080, "fps": cfg.chung["media"]["fps"].as_u64().unwrap_or(24)}, "shots": tl_shots,
         "am_thanh": {"loi_doc": lt["loi_doc"], "nhac": lt["nhac"], "am_luong_nhac": 0.35},

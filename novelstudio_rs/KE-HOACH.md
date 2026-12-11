@@ -1,6 +1,6 @@
 # NovelStudio (bản Rust): hướng dẫn và kế hoạch
 
-Cập nhật: 11/12/2026. Giai đoạn 1 xong: app chạy trọn 9 bước ở chế độ giả lập, 0 đồng.
+Cập nhật: 11/12/2026. Giai đoạn 1 xong: app chạy trọn 9 bước ở chế độ giả lập, 0 đồng. Giai đoạn 2–4 nối Claude, Google TTS, Gemini ảnh, Kling clip qua cổng.
 
 ## Cách chạy trên Windows
 
@@ -112,6 +112,54 @@ NovelStudio.exe cong mo-api --nha-cung-cap google_tts --ngan-sach-usd 1 --tran-m
 ```
 
 Khóa: trong Google Cloud Console bật "Cloud Text-to-Speech API", tạo API key ở https://console.cloud.google.com/apis/credentials (nên giới hạn key chỉ cho API này), lưu dòng `GOOGLE_TTS_API_KEY=...` vào `C:\NovelStudio_local\bi_mat.env`.
+
+## Giai đoạn 4 (đã làm 11/12/2026): ảnh keyframe thật bằng Gemini
+
+Bước 5 (Hình) vẽ mỗi shot một ảnh 16:9 bằng Gemini khi cổng `gemini_anh` mở; cổng đóng thì vẫn ảnh giả lập, 0 đồng. Prompt lấy "mô tả hình" do Claude viết ở bước 4 (đã tả nhân vật theo Visual Bible) cộng một câu phong cách chung; kịch bản giả lập thì dùng lời dẫn. Bước Dựng phim lấy ảnh theo kết quả bước 5.
+
+Giá mỗi ảnh (https://ai.google.dev/gemini-api/docs/pricing, tra 11/12/2026):
+
+| Model | Giá / ảnh | Ghi chú |
+|---|---|---|
+| `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite) | ~$0,034 | Mặc định. Chỉ ảnh 1K. Trang giá chính thức chưa ghi; số lấy từ TechCrunch 30/6/2026, anh đối chiếu trước khi xác minh |
+| `gemini-2.5-flash-image` | $0,039 | Bản cũ, Google khuyên chuyển sang bản Lite |
+| `gemini-3.1-flash-image` (Nano Banana 2) | $0,067 (1K) | Đẹp hơn, giữ nhân vật tốt hơn |
+| `gemini-3-pro-image` | $0,134 | Chất lượng cao nhất |
+
+Truyện mẫu 3 chương có 12 shot ≈ $0,41 với model mặc định. Chạy lại bước 5 chỉ vẽ lại shot có mô tả đổi; shot cũ dùng lại, không tốn thêm. Ảnh bị Gemini chặn vì an toàn: job dừng chờ người xem, sửa mô tả hình của shot đó rồi chạy lại.
+
+Đổi model hoặc phong cách trong `01_cau_hinh/cau_hinh.json`: `"wf4": {"model": "gemini-3.1-flash-image", "phong_cach": "..."}` (model mới cần `xac-minh-gia` riêng).
+
+Bật chạy thật (PowerShell, trong thư mục NovelStudio):
+
+```
+NovelStudio.exe xac-minh-gia gemini-3.1-flash-lite-image --nha-cung-cap gemini_anh
+NovelStudio.exe ngan-sach NV001 2
+NovelStudio.exe cong mo-api --nha-cung-cap gemini_anh --ngan-sach-usd 2 --tran-moi-viec-usd 0.2
+```
+
+Khóa: tạo ở https://aistudio.google.com/apikey (dự án Google Cloud phải bật thanh toán, gói miễn phí không tạo ảnh), lưu dòng `GEMINI_API_KEY=...` vào `C:\NovelStudio_local\bi_mat.env`.
+
+Chưa kiểm với máy chủ Google thật: tài liệu REST của Google đang ghi hai tên khác nhau cho phần cấu hình ảnh (`imageConfig` và `responseFormat.image`); app dùng `imageConfig`. Lần chạy thật đầu tiên nên thử với 1 tập nhỏ.
+
+### Giai đoạn 4b: clip Kling cho cảnh cao trào
+
+Khi mở thêm cổng `kling`, bước 5 lấy ảnh Gemini của vài shot cao trào rồi nhờ Kling (image-to-video, `kling-v3`, chế độ std 720p, 5 giây, không tiếng) làm thành clip động. Bước Dựng phim dùng clip cho đúng shot đó; lời đọc dài hơn 5 giây thì giữ khung cuối cho đủ.
+
+- Chọn shot: Claude đánh dấu tối đa 1 shot cao trào mỗi chương khi viết kịch bản (bước 4). Muốn tự chọn thì ghi mã shot vào `cau_hinh.json`: `"wf4": {"clip_shot": ["C01S03", "C02S05"]}`. Tối đa `wf4.so_clip_toi_da` clip (mặc định 3). Kịch bản giả lập không có đánh dấu, nên chỉ làm clip khi có danh sách tay.
+- Giá ~$0,084/giây (std 720p) ≈ $0,42 một clip, $0,112/giây cho pro 1080p (`wf4.clip_model`: `kling-v3-pro`). Nguồn bên thứ ba dẫn trang giá chính thức ngày 21/8/2026; anh đối chiếu ở https://kling.ai/dev/pricing trước khi xác minh. Clip Kling báo hỏng vẫn được tính đủ tiền trong ngân sách (cận trên an toàn).
+- Kling làm clip mất vài phút; app chờ tối đa 15 phút mỗi clip. Quá giờ thì việc đó bị đánh dấu "không rõ kết quả" và app không tự gửi lại, để không trả tiền hai lần: xem ở trang Kling trước khi xử lý.
+- Tổng một tập 12 shot, 3 clip: ảnh ≈ $0,41 + clip ≈ $1,26 ≈ $1,7.
+
+Bật chạy thật (sau khi đã bật Gemini ở trên):
+
+```
+NovelStudio.exe xac-minh-gia kling-v3-std --nha-cung-cap kling
+NovelStudio.exe ngan-sach NV001 3
+NovelStudio.exe cong mo-api --nha-cung-cap kling --ngan-sach-usd 3 --tran-moi-viec-usd 1
+```
+
+Khóa: tạo API key ở https://kling.ai/dev/api-key (nạp tiền tài khoản API trước), lưu dòng `KLING_API_KEY=...` vào `C:\NovelStudio_local\bi_mat.env`. Chưa kiểm với máy chủ Kling thật; đường dẫn và trường dữ liệu lấy theo tài liệu bên thứ ba khớp nhau (CometAPI, AI SDK).
 
 ## Việc anh cần làm
 

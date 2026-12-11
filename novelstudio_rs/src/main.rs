@@ -160,10 +160,17 @@ fn chay(l: Lenh) -> KetQua<()> {
         } => {
             let cfg = CauHinh::nap(&goc)?;
             let g = &cfg.nha_cung_cap["nha_cung_cap"][&nha_cung_cap]["bang_gia"][&model];
-            println!(
-                "Giá đang ghi cho {nha_cung_cap}/{model} (USD mỗi 1 triệu token; Google TTS: mỗi 1 triệu ký tự): vào {}, ra {}.",
-                g["input_usd_moi_trieu"], g["output_usd_moi_trieu"]
-            );
+            if nha_cung_cap == novelstudio::gemini_anh::NCC {
+                println!(
+                    "Giá đang ghi cho {nha_cung_cap}/{model}: {} USD mỗi ảnh.",
+                    g["input_usd_moi_trieu"].as_f64().unwrap_or(f64::NAN) / 1e6
+                );
+            } else {
+                println!(
+                    "Giá đang ghi cho {nha_cung_cap}/{model} (USD mỗi 1 triệu token; Google TTS: mỗi 1 triệu ký tự): vào {}, ra {}.",
+                    g["input_usd_moi_trieu"], g["output_usd_moi_trieu"]
+                );
+            }
             println!("Đối chiếu ở trang giá chính thức trước khi xác nhận.");
             let nguoi = hoi("Tên chủ dự án (người thật) đã đối chiếu: ")?;
             if hoi("Giá trên khớp trang chính thức - gõ CO để xác nhận: ")? != "CO" {
