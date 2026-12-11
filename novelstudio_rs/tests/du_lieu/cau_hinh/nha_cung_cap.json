@@ -1,0 +1,68 @@
+{
+  "_ghi_chu": "Danh mục nhà cung cấp. KHÔNG chứa key - chỉ chứa TÊN biến môi trường. Giá phải có nguồn + ngày; da_xac_minh=false => cổng chi phí chặn. Đối chiếu lại trang giá chính thức trước khi mở API.",
+  "nha_cung_cap": {
+    "anthropic": {
+      "mo_ta": "Claude API - phân tích chương (WF1), kịch bản/shot list (WF3), QC nội dung.",
+      "trang_thai_adapter": "DA_VIET_CHUA_CHAY_THAT",
+      "co_phi": true,
+      "bien_moi_truong_key": "ANTHROPIC_API_KEY",
+      "noi_lay_key": "https://console.anthropic.com/settings/keys",
+      "model_mac_dinh": "claude-opus-5-5",
+      "effort": "medium",
+      "max_tokens": 16000,
+      "timeout_giay": 600,
+      "fallback_tu_choi": "default",
+      "bang_gia": {
+        "claude-opus-5-5": {"input_usd_moi_trieu": 4.0, "output_usd_moi_trieu": 20.0, "cache_ghi_usd_moi_trieu": 5.0, "cache_doc_usd_moi_trieu": 0.2, "nguon": "Bảng giá trong skill claude-api (cache 2026-10-06); cache ghi = 1.25x input", "ngay_kiem_tra": "2026-10-28", "ngay_cache_nguon": "2026-10-06", "trang_thai_gia": "THAM_KHAO_CHUA_DOI_CHIEU_TRANG_GIA_CHINH_THUC", "da_xac_minh": false},
+        "claude-sonnet-5-5": {"input_usd_moi_trieu": 2.0, "output_usd_moi_trieu": 10.0, "cache_ghi_usd_moi_trieu": 2.5, "cache_doc_usd_moi_trieu": 0.2, "nguon": "Bảng giá trong skill claude-api (cache 2026-10-06); cache ghi = 1.25x input", "ngay_kiem_tra": "2026-10-28", "ngay_cache_nguon": "2026-10-06", "trang_thai_gia": "THAM_KHAO_CHUA_DOI_CHIEU_TRANG_GIA_CHINH_THUC", "da_xac_minh": false},
+        "claude-haiku-5-5": {"input_usd_moi_trieu": 0.1, "output_usd_moi_trieu": 0.5, "cache_ghi_usd_moi_trieu": null, "cache_doc_usd_moi_trieu": null, "nguon": "Bảng giá trong skill claude-api (cache 2026-10-06), prompt <=100K token; giá cache chưa có -> tính theo input (cận trên)", "ngay_kiem_tra": "2026-10-28", "ngay_cache_nguon": "2026-10-06", "trang_thai_gia": "THAM_KHAO_CHUA_DOI_CHIEU_TRANG_GIA_CHINH_THUC", "da_xac_minh": false}
+      },
+      "giam_gia_batch": "50% (Message Batches API, xử lý không gấp)"
+    },
+    "google_gemini": {
+      "mo_ta": "Sinh/sửa ảnh (Nano Banana) + QC hình ảnh. Ứng viên ưu tiên theo sơ đồ kiến trúc V1.1.",
+      "trang_thai_adapter": "CHUA_VIET",
+      "co_phi": true,
+      "bien_moi_truong_key": "GEMINI_API_KEY",
+      "noi_lay_key": "https://aistudio.google.com/apikey",
+      "bang_gia": {}
+    },
+    "elevenlabs": {
+      "mo_ta": "Thoại nhân vật quan trọng (Spec V2: ngân sách ~15.000đ/tập).",
+      "trang_thai_adapter": "CHUA_VIET",
+      "co_phi": true,
+      "bien_moi_truong_key": "ELEVENLABS_API_KEY",
+      "noi_lay_key": "https://elevenlabs.io/app/settings/api-keys",
+      "bang_gia": {}
+    },
+    "openai": {
+      "mo_ta": "Whisper phụ đề; TTS tiếng Anh khi bật đa ngôn ngữ.",
+      "trang_thai_adapter": "CHUA_VIET",
+      "co_phi": true,
+      "bien_moi_truong_key": "OPENAI_API_KEY",
+      "noi_lay_key": "https://platform.openai.com/api-keys",
+      "bang_gia": {}
+    },
+    "fal": {
+      "mo_ta": "Preset khan_cap_api (Flux + Wan tự động) và LoRA fallback giữ nhất quán nhân vật.",
+      "trang_thai_adapter": "CHUA_VIET",
+      "co_phi": true,
+      "bien_moi_truong_key": "FAL_KEY",
+      "noi_lay_key": "https://fal.ai/dashboard/keys",
+      "bang_gia": {}
+    },
+    "wikipedia": {
+      "mo_ta": "Tra cứu tham khảo truyền thuyết / nhân vật / hiện vật / danh lam (miễn phí, không key).",
+      "trang_thai_adapter": "DA_VIET_CHUA_CHAY_THAT",
+      "co_phi": false,
+      "bien_moi_truong_key": null,
+      "timeout_giay": 20
+    },
+    "freepik_thu_cong": {
+      "mo_ta": "Nguồn sinh ảnh/video chủ lực theo Spec V2 - THAO TÁC TAY theo Generation Kit. Không có adapter tự động (Fair Use cấm automation trên web UI).",
+      "trang_thai_adapter": "KHONG_AP_DUNG",
+      "co_phi": true,
+      "bien_moi_truong_key": null
+    }
+  }
+}

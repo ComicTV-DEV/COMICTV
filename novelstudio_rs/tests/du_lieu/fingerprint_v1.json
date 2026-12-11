@@ -1,0 +1,16 @@
+{
+  "_ghi_chu": "Test vector ns-canon-v1, CỐ ĐỊNH TRƯỚC khi triển khai. 'chuan_hoa' là chuỗi chuẩn hóa mong đợi (viết tay). fingerprint = 'ns-canon-v1:sha256:' + sha256(b'ns-canon-v1\\n' + utf8(chuan_hoa)). Không sửa vector để test PASS; đổi quy tắc -> tạo v2.",
+  "vectors": [
+    {"ten": "sap_xep_khoa", "dau_vao": {"b": 1, "a": "x"}, "chuan_hoa": "{\"a\":\"x\",\"b\":1}"},
+    {"ten": "long_nhau", "dau_vao": {"z": [3, {"y": null, "x": true}], "a": []}, "chuan_hoa": "{\"a\":[],\"z\":[3,{\"x\":true,\"y\":null}]}"},
+    {"ten": "unicode_khong_escape", "dau_vao": {"ten": "Tô Bình"}, "chuan_hoa": "{\"ten\":\"Tô Bình\"}"},
+    {"ten": "nfc_dang_to_hop", "dau_vao_nfd": {"ten": "Tô Bình"}, "chuan_hoa": "{\"ten\":\"Tô Bình\"}"},
+    {"ten": "chuoi_rong_va_so_am", "dau_vao": {"a": "", "b": -7}, "chuan_hoa": "{\"a\":\"\",\"b\":-7}"},
+    {"ten": "ky_tu_dac_biet", "dau_vao": {"q": "a\"b\\c\n"}, "chuan_hoa": "{\"q\":\"a\\\"b\\\\c\\n\"}"}
+  ],
+  "phai_tu_choi": [
+    {"ten": "float", "dau_vao": {"gia": 1.5}},
+    {"ten": "nan", "dau_vao": {"gia": "NaN_FLOAT"}},
+    {"ten": "khoa_khong_phai_chuoi", "dau_vao": "KHOA_SO"}
+  ]
+}

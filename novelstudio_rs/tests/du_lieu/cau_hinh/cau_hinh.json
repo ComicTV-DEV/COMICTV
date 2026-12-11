@@ -1,0 +1,73 @@
+{
+  "_ghi_chu": "Cấu hình chung NOVEL STUDIO V2. Không chứa key (key ở biến môi trường hoặc C:/NovelStudio_local/bi_mat.env). Preset kế thừa V1.0 config/settings.json v10 + FINAL SPEC V2.",
+  "phien_ban_cau_hinh": 1,
+  "duong_dan": {
+    "du_an": "04_du_an_truyen",
+    "thu_vien": "05_thu_vien_dung_chung",
+    "kho_tri_thuc": "06_kho_tri_thuc",
+    "nhat_ky_he_thong": "08_nhat_ky_he_thong",
+    "dau_ra_tam": "09_dau_ra_tam"
+  },
+  "bi_mat": {
+    "tep_ngoai_onedrive": "C:/NovelStudio_local/bi_mat.env",
+    "_ghi_chu": "File này nằm NGOÀI OneDrive để key không bao giờ lên mây. Tạo bằng 07_cong_cu/nap_khoa_api.ps1 (chủ dự án tự chạy)."
+  },
+  "media": {
+    "ffmpeg": "ffmpeg",
+    "ffprobe": "ffprobe",
+    "video_16_9": [1920, 1080],
+    "video_9_16": [1080, 1920],
+    "fps": 24,
+    "font": "C:/Windows/Fonts/arial.ttf",
+    "loudnorm": {"I": -14, "TP": -1.5, "LRA": 11, "_ghi_chu": "Đề xuất theo chuẩn YouTube; chủ dự án có thể đổi."}
+  },
+  "wf1": {
+    "nha_cung_cap": "anthropic",
+    "ky_tu_moi_token_uoc_tinh": 2.3,
+    "token_ra_uoc_tinh_moi_chuong": 4000,
+    "_ghi_chu": "token_ra gồm cả token suy nghĩ (adaptive thinking). Chỉ để ƯỚC TÍNH; chi phí thật lấy từ usage."
+  },
+  "preset_dang_dung": "tiet_kiem",
+  "presets": {
+    "chu_luc": {
+      "_mo_ta": "Sản xuất chính: Freepik Pro, tập 8-10 phút, draft-first, shot đinh tier A render credits 1080p",
+      "nguon_sinh": "freepik_thu_cong",
+      "do_dai_tap_giay": [480, 600],
+      "shot_moi_phut": [6, 10],
+      "ty_le_tier": {"A": 0.25, "B": 0.45, "C": 0.3},
+      "model_keyframe": "Nano Banana 2 (1K/2K) + reference",
+      "model_draft": "Kling 2.5 720p (unlimited)",
+      "model_draft_thay_the": "MiniMax Hailuo 2.3 Fast 768p (unlimited)",
+      "model_final_tier_a": "Wan 2.7 1080p",
+      "model_final_tier_a_thay_the": "Kling 3.0 Turbo 1080p",
+      "tier_a_dung_credits": true
+    },
+    "tiet_kiem": {
+      "_mo_ta": "Pilot/tập thường: chỉ tầng unlimited, 5-6 phút, 0 credits, tier A hạ xuống B",
+      "nguon_sinh": "freepik_thu_cong",
+      "do_dai_tap_giay": [300, 360],
+      "shot_moi_phut": [6, 8],
+      "ty_le_tier": {"A": 0.0, "B": 0.55, "C": 0.45},
+      "model_keyframe": "Nano Banana 2 (1K/2K) + reference",
+      "model_draft": "Kling 2.5 720p (unlimited)",
+      "model_final_tier_a": null,
+      "tier_a_dung_credits": false
+    },
+    "khan_cap_api": {
+      "_mo_ta": "Khi không thao tác tay được: fal.ai tự động, không draft-first (adapter fal CHƯA VIẾT)",
+      "nguon_sinh": "fal_api",
+      "do_dai_tap_giay": [300, 480],
+      "shot_moi_phut": [6, 8],
+      "ty_le_tier": {"A": 0.2, "B": 0.3, "C": 0.5},
+      "model_keyframe": "fal-ai/flux-2/lora",
+      "model_draft": "fal-ai/wan (xác nhận endpoint khi nạp API)",
+      "model_final_tier_a": "fal-ai/wan (xác nhận endpoint khi nạp API)",
+      "tier_a_dung_credits": false
+    }
+  },
+  "tinh_nang": {"draft_first": true, "asset_library": true, "da_ngon_ngu": false, "ngon_ngu_phu": ["en"]},
+  "san_xuat": {
+    "san_luong_muc_tieu_tap_thang": [10, 12],
+    "ty_gia_usd_vnd_tham_khao": 26000
+  }
+}
