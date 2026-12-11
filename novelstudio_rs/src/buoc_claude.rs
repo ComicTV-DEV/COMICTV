@@ -8,7 +8,7 @@
 use crate::adapter::BoChuyenDoi;
 use crate::cau_hinh::CauHinh;
 use crate::chi_phi;
-use crate::chong_trung::fingerprint;
+use crate::chong_trung::{fingerprint, tao_khoa};
 use crate::claude::{ClaudeApi, NCC};
 use crate::cong::{cong_chi_phi, cong_ket_noi_ngoai};
 use crate::dieu_phoi::{BoDieuPhoi, GiaiDoan};
@@ -22,14 +22,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub const CHUYEN_DONG: [&str; 4] = ["zoom_in", "pan_phai", "zoom_out", "pan_trai"];
-/// Model có tham số `fallbacks` phía máy chủ (khi bị bộ lọc an toàn từ chối thì chạy lại trên model dự phòng).
-const MODEL_CO_DU_PHONG: [&str; 5] = [
-    "claude-sonnet-5-5",
-    "claude-opus-5-5",
-    "claude-opus-5",
-    "claude-fable-5-2",
-    "claude-fable-5-1",
-];
+// Không bật `fallbacks` phía máy chủ: model dự phòng mặc định có thể là model chưa có giá trong
+// bảng giá, khi đó ngân sách không tính đúng được. Bị từ chối thì job dừng chờ người duyệt.
 
 /// Cổng đã mở cho Claude chưa. Đây là công tắc DUY NHẤT giữa giả lập và chạy thật.
 pub fn dung_claude(cfg: &CauHinh) -> bool {
@@ -54,12 +48,9 @@ fn cau_hinh_buoc(cfg: &CauHinh, khoa: &str, model: &str, effort: &str) -> CauHin
 }
 
 fn tao_request(c: &CauHinhBuoc, he_thong: &str, nguoi_dung: String, schema: Value) -> Value {
-    let mut r = json!({"model": c.model, "max_tokens": c.max_tokens, "system": he_thong,
+    let r = json!({"model": c.model, "max_tokens": c.max_tokens, "system": he_thong,
         "messages": [{"role": "user", "content": nguoi_dung}],
         "output_config": {"effort": c.effort, "format": {"type": "json_schema", "schema": schema}}});
-    if MODEL_CO_DU_PHONG.contains(&c.model.as_str()) {
-        r["fallbacks"] = json!("default");
-    }
     r
 }
 
@@ -478,11 +469,28 @@ fn chay_job(
     let fp = fingerprint(
         &json!({"operation": format!("{giai_doan}:{NCC}"), "muc": muc, "model": model, "payload": payload}),
     )?;
+    // Chọn job: đã xong -> dùng lại; đang dở (chờ duyệt, không rõ kết quả...) -> giữ nguyên, không gửi lại mù;
+    // chỉ còn lần hỏng nội dung (failed_content) -> chủ dự án bấm chạy lại là một lần thử MỚI, có kiểm ngân sách.
     let jobs = bdp.jobs()?;
-    let da_xong = jobs
+    let cung: Vec<_> = jobs
         .values()
-        .any(|j| j.thong_tin["fingerprint"] == fp.as_str() && j.trang_thai == "accepted");
-    if !da_xong {
+        .filter(|j| j.thong_tin["fingerprint"] == fp.as_str())
+        .collect();
+    let khoa_cua =
+        |j: &&crate::trang_thai::Job| j.thong_tin["idempotency_key"].as_str().map(String::from);
+    let xong = cung
+        .iter()
+        .find(|j| j.trang_thai == "accepted")
+        .and_then(khoa_cua);
+    let dang_do = cung
+        .iter()
+        .find(|j| j.trang_thai != "failed_content")
+        .and_then(khoa_cua);
+    let khoa = xong
+        .clone()
+        .or(dang_do)
+        .or_else(|| (!cung.is_empty()).then(tao_khoa));
+    if xong.is_none() {
         let (da_chi, giu) = chi_phi::tong_chi_tu_nhat_ky(&bdp.da.nhat_ky.doc()?.su_kien);
         let kc = cong_chi_phi(
             &json!(usd),
@@ -498,8 +506,16 @@ fn chay_job(
             )));
         }
     }
-    let (job_id, _) =
-        bdp.tao_cong_viec(giai_doan, muc, &payload, NCC, &model, hanh_dong, usd, None)?;
+    let (job_id, _) = bdp.tao_cong_viec(
+        giai_doan,
+        muc,
+        &payload,
+        NCC,
+        &model,
+        hanh_dong,
+        usd,
+        khoa.as_deref(),
+    )?;
     let tt = bdp.chay(&job_id)?;
     if tt != "accepted" {
         return Err(Loi::DieuPhoi(format!(
@@ -625,21 +641,13 @@ mod tests {
             max_tokens: 16000,
         };
         let r = tao_request(&c, "hệ thống", "nội dung".into(), schema_bible());
-        assert_eq!(r["fallbacks"], "default");
+        assert!(r.get("fallbacks").is_none());
         assert_eq!(r["output_config"]["format"]["type"], "json_schema");
+        assert_eq!(r["output_config"]["effort"], "medium");
         assert_eq!(
             r["output_config"]["format"]["schema"]["additionalProperties"],
             false
         );
         assert!(r.get("thinking").is_none() && r.get("temperature").is_none());
-        let c2 = CauHinhBuoc {
-            model: "claude-haiku-5-5".into(),
-            ..c
-        };
-        assert!(
-            tao_request(&c2, "", String::new(), json!({}))
-                .get("fallbacks")
-                .is_none()
-        );
     }
 }

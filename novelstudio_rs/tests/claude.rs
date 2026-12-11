@@ -256,11 +256,8 @@ fn buoc_2_va_4_goi_claude_qua_cong() {
         let yc = may.yeu_cau.lock().unwrap();
         let (dau, rq) = &yc[3];
         assert_eq!(rq["model"], "claude-sonnet-5-5");
-        assert_eq!(rq["fallbacks"], "default");
-        assert!(
-            dau.to_lowercase()
-                .contains("anthropic-beta: server-side-fallback-2026-07-01")
-        );
+        assert!(rq.get("fallbacks").is_none());
+        assert!(!dau.to_lowercase().contains("anthropic-beta"));
     }
     assert!(quy_trinh::chay_buoc(&cfg, &a, "kich_ban").is_err());
     assert_eq!(may.yeu_cau.lock().unwrap().len(), 4);
@@ -295,7 +292,13 @@ fn buoc_2_va_4_goi_claude_qua_cong() {
         "{loi}"
     );
     assert!(!c.p(quy_trinh::CAC_BUOC[3].moc).unwrap().exists());
+    // Bấm chạy lại sau lỗi nội dung: một lần thử mới (có kiểm ngân sách), lần sau nữa thì dùng lại.
     *may.ngan.lock().unwrap() = false;
+    let truoc = may.yeu_cau.lock().unwrap().len();
+    quy_trinh::chay_buoc(&cfg, &c, "kich_ban").unwrap();
+    assert_eq!(may.yeu_cau.lock().unwrap().len(), truoc + 1);
+    quy_trinh::chay_buoc(&cfg, &c, "kich_ban").unwrap();
+    assert_eq!(may.yeu_cau.lock().unwrap().len(), truoc + 1);
 
     // 6. Đóng cổng: quay về giả lập, không gửi gì thêm.
     let truoc = may.yeu_cau.lock().unwrap().len();
