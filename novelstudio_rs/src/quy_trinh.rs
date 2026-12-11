@@ -172,8 +172,37 @@ fn chuong_cua_tap(da: &DuAn) -> KetQua<Vec<(String, String)>> {
         .collect()
 }
 
+/// Cổng chung cho mọi bước dùng nội dung truyện (fail-closed), chạy lại ở MỖI bước
+/// vì quyền có thể bị thu hồi hoặc nguồn bị sửa sau bước trước:
+/// 1. nguồn trong 01_tai_lieu_goc phải khớp manifest lúc nhập;
+/// 2. hồ sơ quyền phải còn cho phép hành động của bước.
+fn kiem_dau_vao(da: &DuAn, ma: &str) -> KetQua<()> {
+    let (khop, lech, thieu, thua) = crate::du_an::kiem_manifest_nguon(da)?;
+    if !khop {
+        return Err(Loi::DuAn(format!(
+            "nguồn truyện trong 01_tai_lieu_goc đã đổi so với lúc nhập (sửa: {lech:?}, mất: {thieu:?}, thêm: {thua:?}). Khôi phục file gốc rồi chạy lại."
+        )));
+    }
+    let hanh_dong = if ma == "bible" {
+        "phan_tich_noi_bo"
+    } else {
+        "tao_tai_san_noi_bo"
+    };
+    let q = cong_quyen(da.ho_so_quyen().as_ref(), &da.project_id, hanh_dong, None);
+    if !q.dat {
+        return Err(Loi::DuAn(format!(
+            "chưa đủ hồ sơ quyền cho bước này ({hanh_dong}): {}. Điền ở mục Quyền sử dụng.",
+            q.ly_do.join("; ")
+        )));
+    }
+    Ok(())
+}
+
 /// Chạy một bước theo mã. Trả tóm tắt để hiện cho người dùng.
 pub fn chay_buoc(cfg: &CauHinh, da: &DuAn, ma: &str) -> KetQua<Value> {
+    if ma != "nhap" && CAC_BUOC.iter().any(|b| b.ma == ma) {
+        kiem_dau_vao(da, ma)?;
+    }
     let kq = match ma {
         "bible" => buoc_bible(cfg, da)?,
         "nhan_vat" => buoc_nhan_vat(cfg, da)?,
@@ -257,19 +286,7 @@ impl GiaiDoan for GiaiDoanBible {
 
 fn buoc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let chuong = chuong_cua_tap(da)?;
-    // Kiểm quyền trước khi tạo job: job đã bị chặn chỉ rời được khi người duyệt gỡ chặn.
-    let q = cong_quyen(
-        da.ho_so_quyen().as_ref(),
-        &da.project_id,
-        "phan_tich_noi_bo",
-        None,
-    );
-    if !q.dat {
-        return Err(Loi::DuAn(format!(
-            "chưa đủ hồ sơ quyền để phân tích truyện: {}. Điền ở mục Quyền sử dụng.",
-            q.ly_do.join("; ")
-        )));
-    }
+    // Quyền đã kiểm ở kiem_dau_vao, TRƯỚC khi tạo job: job bị chặn chỉ rời được khi người duyệt gỡ.
     let van_ban: BTreeMap<String, String> = chuong.iter().cloned().collect();
     // Adapter giả lập "trả lời" bằng phép đếm tên riêng ngay trên máy: không gửi gì ra ngoài.
     let bcd = Arc::new(GiaLap::new(move |yc| {

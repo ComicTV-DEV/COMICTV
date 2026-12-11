@@ -270,3 +270,40 @@ fn phuc_hoi_job_dang_gui_thanh_khong_ro() {
         "không bao giờ tự gửi lại khi không rõ kết quả"
     );
 }
+
+#[test]
+fn phe_duyet_retry_phai_dung_job() {
+    for dung_job in [false, true] {
+        let mut mt = moi_truong("DA_UY_QUYEN");
+        mt.cfg.chinh_sach["retry"] =
+            json!({"trang_thai": "DA_CHOT", "so_lan_toi_da": 3, "han_chot_giay": 600});
+        let bcd = Arc::new(
+            GiaLap::new(|_| json!({"ok": true}))
+                .voi_kich_ban(&["het_gio_sau_gui"], &["ABSENT_FINAL"]),
+        );
+        let b = bdp(&mt, bcd.clone(), Arc::default());
+        let (jid, _) = tao(&b, "m1", None, None).unwrap();
+        assert_eq!(b.chay(&jid).unwrap(), "outcome_unknown");
+        let doi_tuong = if dung_job {
+            jid.clone()
+        } else {
+            "job_khac".into()
+        };
+        let pd = b
+            .ghi_phe_duyet(&doi_tuong, &"a".repeat(64), "retry", "Chu Du An", "")
+            .unwrap();
+        let tt = b
+            .doi_soat(&jid, Some(pd["ma_phe_duyet"].as_str().unwrap()))
+            .unwrap();
+        assert_eq!(
+            tt,
+            if dung_job {
+                "retry_wait"
+            } else {
+                "blocked_review"
+            },
+            "phê duyệt cho job khác không được mở retry"
+        );
+        assert_eq!(bcd.dem_gui(), 1);
+    }
+}

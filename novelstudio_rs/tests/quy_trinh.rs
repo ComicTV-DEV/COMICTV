@@ -47,8 +47,11 @@ fn chay_tron_9_buoc_gia_lap_tu_docx() {
         bc2.lech_voi_ban_co
     );
 
-    // Hồ sơ quyền mặc định CHUA_RO -> bước phân tích bị chặn trước khi gửi.
-    assert!(quy_trinh::chay_buoc(&cfg, &da, "bible").is_err());
+    // Hồ sơ quyền mặc định CHUA_RO -> mọi bước dùng nội dung truyện đều bị chặn, kể cả chạy lẻ.
+    for b in ["bible", "kich_ban", "long_tieng"] {
+        let loi = quy_trinh::chay_buoc(&cfg, &da, b).unwrap_err().to_string();
+        assert!(loi.contains("quyền"), "{b}: {loi}");
+    }
     mau::ghi_quyen_truyen_mau(&da).unwrap();
 
     quy_trinh::chay_tat_ca(&cfg, &da, |b, kq| {
@@ -102,6 +105,38 @@ fn chay_tron_9_buoc_gia_lap_tu_docx() {
     std::thread::sleep(std::time::Duration::from_millis(1100));
     quy_trinh::chay_buoc(&cfg, &da, "kich_ban").unwrap();
     assert_eq!(quy_trinh::trang_thai(&da)[4].trang_thai, "can_chay_lai");
+    // Nhập lại bản sửa giữ nguyên tiêu đề: phải báo nội dung khác, vẫn không ghi đè.
+    let txt = goc.join("ban_sua.txt");
+    let mut nd = String::new();
+    for (i, (td, cac_doan)) in mau::CHUONG.iter().enumerate() {
+        nd += &format!("{td}\n\n");
+        for d in cac_doan.iter() {
+            nd += &format!("{d}\n\n");
+        }
+        if i == 1 {
+            nd += "Đoạn tác giả mới thêm vào bản sửa.\n\n";
+        }
+    }
+    std::fs::write(&txt, nd).unwrap();
+    let bc3 = nhap_truyen::nhap(&da, &txt).unwrap();
+    assert!(!bc3.da_ghi);
+    assert_eq!(bc3.lech_voi_ban_co.len(), 1, "{:?}", bc3.lech_voi_ban_co);
+    assert!(
+        bc3.lech_voi_ban_co[0].contains("chuong_00002")
+            && bc3.lech_voi_ban_co[0].contains("nội dung khác")
+    );
+    // Nguồn bị sửa sau khi nhập -> mọi bước dừng; khôi phục thì chạy lại được.
+    let la = da.p("01_tai_lieu_goc/la.txt").unwrap();
+    std::fs::write(&la, "x").unwrap();
+    let loi = quy_trinh::chay_buoc(&cfg, &da, "kich_ban")
+        .unwrap_err()
+        .to_string();
+    assert!(loi.contains("đã đổi"), "{loi}");
+    std::fs::remove_file(&la).unwrap();
+    quy_trinh::chay_buoc(&cfg, &da, "kich_ban").unwrap();
+    // Thu hồi quyền sau khi đã chạy -> bước sau bị chặn.
+    std::fs::remove_file(da.p(du_an::TEP_QUYEN).unwrap()).unwrap();
+    assert!(quy_trinh::chay_buoc(&cfg, &da, "hinh").is_err());
     // Nhật ký vẫn nguyên vẹn sau toàn bộ quy trình.
     assert!(!da.nhat_ky.doc().unwrap().hong);
 }

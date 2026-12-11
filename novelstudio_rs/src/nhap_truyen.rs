@@ -338,9 +338,13 @@ pub struct BaoCaoNhap {
     pub so_chuong: usize,
     pub da_ghi: bool,
     pub tieu_de_lap_da_gop: Vec<String>,
-    /// Khi dự án đã có chương: các vị trí có tiêu đề khác bản đang có.
+    /// Khi dự án đã có chương: các vị trí có tiêu đề hoặc nội dung khác bản đang có.
     pub lech_voi_ban_co: Vec<String>,
     pub ghi_chu: String,
+}
+
+fn bo_khoang_trang(s: &str) -> String {
+    s.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 /// Nhập truyện vào dự án. Nếu dự án đã có chương thì chỉ đối chiếu, không ghi đè.
@@ -354,7 +358,13 @@ pub fn nhap(da: &DuAn, nguon: &Path) -> KetQua<BaoCaoNhap> {
         for (i, c) in t.chuong.iter().enumerate() {
             let ten = ten_tep_chuong(i + 1);
             match da.doc_chuong(&ten) {
-                Ok((s, _)) if s.lines().next().unwrap_or("").trim() == c.tieu_de => {}
+                Ok((s, _)) if s.lines().next().unwrap_or("").trim() == c.tieu_de => {
+                    // Cùng tiêu đề vẫn có thể khác thân bài (bản sửa của tác giả): so cả nội dung,
+                    // bỏ qua khác biệt khoảng trắng/xuống dòng do cách trình bày.
+                    if bo_khoang_trang(&s) != bo_khoang_trang(&c.van_ban()) {
+                        lech.push(format!("{ten}: cùng tiêu đề nhưng nội dung khác"));
+                    }
+                }
                 Ok((s, _)) => lech.push(format!(
                     "{ten}: có '{}' / mới '{}'",
                     s.lines().next().unwrap_or("").trim(),

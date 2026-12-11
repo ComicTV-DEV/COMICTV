@@ -525,7 +525,7 @@ impl<'a> BoDieuPhoi<'a> {
                 let (hop_le, _) = chinh_sach_retry_hop_le(&self.cfg.chinh_sach);
                 let pd = ma_phe_duyet_retry.filter(|m| {
                     self.tim_phe_duyet(gd.su_kien(), m)
-                        .is_some_and(|p| p["pham_vi"] == "retry")
+                        .is_some_and(|p| p["pham_vi"] == "retry" && p["doi_tuong"] == job_id)
                 });
                 let (hd, ma) = quyet_dinh_retry(&kq, pd, &self.cfg.chinh_sach, lan);
                 if hd == "retry_wait" {

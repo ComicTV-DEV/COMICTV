@@ -58,13 +58,17 @@ pub fn tong_chi_tu_nhat_ky(su_kien: &[Value]) -> (f64, f64) {
             e["job_id"].as_str().unwrap_or_default().to_string(),
             e["du_lieu"]["lan_thu"].as_i64().unwrap_or(0),
         );
-        let usd = e["du_lieu"]["usd"].as_f64().unwrap_or(0.0);
+        let usd = e["du_lieu"]["usd"].as_f64();
         match e["loai"].as_str() {
             Some("chi_phi_du_kien") => {
-                du_kien.insert(khoa, usd);
+                du_kien.insert(khoa, usd.unwrap_or(0.0));
             }
+            // Chi phí thực tế chưa tính được (usd = null, vd. giá chưa xác minh) KHÔNG giải phóng
+            // khoản tạm giữ: ngân sách vẫn tính số dự kiến cho tới khi đối soát xong (fail-closed).
             Some("chi_phi_thuc_te") => {
-                thuc_te.insert(khoa, usd);
+                if let Some(v) = usd {
+                    thuc_te.insert(khoa, v);
+                }
             }
             _ => {}
         }
@@ -100,5 +104,14 @@ mod tests {
             json!({"loai": "chi_phi_thuc_te", "job_id": "j", "du_lieu": {"lan_thu": 1, "usd": 0.3}}),
         ];
         assert_eq!(tong_chi_tu_nhat_ky(&sk), (0.3, 0.5));
+    }
+
+    #[test]
+    fn chi_phi_chua_ro_van_giu_cho() {
+        let sk = vec![
+            json!({"loai": "chi_phi_du_kien", "job_id": "j", "du_lieu": {"lan_thu": 1, "usd": 0.5}}),
+            json!({"loai": "chi_phi_thuc_te", "job_id": "j", "du_lieu": {"lan_thu": 1, "usd": null}}),
+        ];
+        assert_eq!(tong_chi_tu_nhat_ky(&sk), (0.0, 0.5));
     }
 }
