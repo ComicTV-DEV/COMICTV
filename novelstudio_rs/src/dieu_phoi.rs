@@ -135,7 +135,32 @@ impl<'a> BoDieuPhoi<'a> {
         kiem_khoa(&khoa)?;
         let job_moi = format!("job_{}", &uuid::Uuid::new_v4().simple().to_string()[..16]);
         let (job_id, la_moi) = dat_cho(&mut gd, &self.da.project_id, &op, &khoa, &goi, &job_moi)?;
-        if la_moi {
+        let co_job = gd
+            .su_kien()
+            .iter()
+            .any(|e| e["loai"] == "tao_cong_viec" && e["job_id"] == job_id.as_str());
+        if !la_moi && co_job {
+            // Dùng lại chỗ đặt: chính sách (quyền, ước tính) phải khớp lần đầu, không âm thầm dùng giá trị cũ.
+            let jobs = tai_dung_jobs(gd.su_kien());
+            if let Some(j) = jobs.get(&job_id) {
+                if j.thong_tin["hanh_dong_quyen"] != hanh_dong_quyen {
+                    return Err(Loi::XungDotChongTrung(format!(
+                        "job {job_id} đã tạo với hành động quyền {} khác {hanh_dong_quyen}",
+                        j.thong_tin["hanh_dong_quyen"]
+                    )));
+                }
+                let cu = j.thong_tin["uoc_tinh_usd"].as_f64().unwrap_or(0.0);
+                let con_gui =
+                    ["queued", "preparing", "retry_wait"].contains(&j.trang_thai.as_str());
+                if con_gui && uoc_tinh_usd > cu {
+                    return Err(Loi::XungDotChongTrung(format!(
+                        "job {job_id} chưa gửi mà ước tính tăng ({cu} -> {uoc_tinh_usd}): hủy job cũ rồi tạo lại"
+                    )));
+                }
+            }
+        }
+        // Chỗ đặt mới, hoặc chỗ đặt cũ chưa kịp ghi job (crash giữa hai bước): ghi đủ yêu cầu + job.
+        if la_moi || !co_job {
             let rel = format!("15_nhat_ky_phien_ban/yeu_cau/{job_id}.json");
             let p = self.da.p(&rel)?;
             ghi_json_nguyen_tu(&p, payload)?;
@@ -150,6 +175,7 @@ impl<'a> BoDieuPhoi<'a> {
 
     /// Chạy một job tới khi dừng ở trạng thái cần chờ. Trả trạng thái cuối.
     pub fn chay(&self, job_id: &str) -> KetQua<String> {
+        let khac = self.chi_du_an_khac();
         let (can_gui, ti, lan) = {
             let mut gd = self.da.nhat_ky.giao_dich()?;
             let mut job = job_trong(&gd, job_id)?;
@@ -159,7 +185,7 @@ impl<'a> BoDieuPhoi<'a> {
                     if job.trang_thai == "queued" {
                         chuyen(&mut gd, &mut job, "preparing", json!({}), "")?;
                     }
-                    let chan = self.danh_gia_cong(&gd, &job);
+                    let chan = self.danh_gia_cong(&gd, &job, &khac);
                     if !chan.is_empty() {
                         gd.ghi("cong_chan", json!({"ly_do": chan}), Some(job_id), None)?;
                         chuyen(
@@ -176,8 +202,51 @@ impl<'a> BoDieuPhoi<'a> {
                     let nc = json!({"intent_seq_da_ghi": job.intent_seq});
                     chuyen(&mut gd, &mut job, "dispatching", nc, "")?;
                 }
+                "retry_wait" => {
+                    // Chỉ gửi lại khi đã qua mốc Retry-After; chưa tới thì giữ nguyên để lần chạy sau.
+                    let moc = gd
+                        .su_kien()
+                        .iter()
+                        .rev()
+                        .find(|e| {
+                            e["loai"] == "chuyen_trang_thai"
+                                && e["job_id"] == job_id
+                                && e["du_lieu"]["den"] == "retry_wait"
+                        })
+                        .and_then(|e| e["du_lieu"]["ngu_canh"]["gui_lai_sau"].as_str())
+                        .and_then(crate::tien_ich::doc_thoi_gian);
+                    if moc.is_some_and(|m| m <= chrono::Utc::now()) {
+                        drop(gd);
+                        return self.gui_lai_sau_retry_wait(job_id);
+                    }
+                    return Ok(job.trang_thai);
+                }
                 "dispatch_intent" => {
-                    // Crash sau khi ghi intent nhưng trước dispatching: chắc chắn chưa gửi -> tiếp tục.
+                    // Crash sau khi ghi intent nhưng trước dispatching: chắc chắn chưa gửi -> tiếp tục,
+                    // nhưng kiểm lại quyền (có thể đã bị thu hồi trong lúc dừng). Chi phí đã tạm giữ từ intent.
+                    let q = self.da.ho_so_quyen();
+                    let kq = cong_quyen(
+                        q.as_ref(),
+                        &self.da.project_id,
+                        job.thong_tin["hanh_dong_quyen"].as_str().unwrap_or(""),
+                        None,
+                    );
+                    if !kq.dat {
+                        let chan: Vec<String> = kq
+                            .ly_do
+                            .into_iter()
+                            .map(|x| format!("quyền: {x}"))
+                            .collect();
+                        gd.ghi("cong_chan", json!({"ly_do": chan}), Some(job_id), None)?;
+                        chuyen(
+                            &mut gd,
+                            &mut job,
+                            "blocked_review",
+                            json!({}),
+                            &format!("tiếp tục gửi bị chặn: {}", chan.join("; ")),
+                        )?;
+                        return Ok(job.trang_thai);
+                    }
                     let nc = json!({"intent_seq_da_ghi": job.intent_seq});
                     chuyen(&mut gd, &mut job, "dispatching", nc, "")?;
                 }
@@ -195,7 +264,14 @@ impl<'a> BoDieuPhoi<'a> {
         self.xu_ly_phan_hoi(job_id)
     }
 
-    fn danh_gia_cong(&self, gd: &GiaoDich, job: &Job) -> Vec<String> {
+    /// `khac`: chi tiêu của các dự án khác, đọc TRƯỚC khi mở giao dịch của dự án này
+    /// (không giữ khóa nhật ký hai dự án cùng lúc -> không khóa chéo).
+    fn danh_gia_cong(
+        &self,
+        gd: &GiaoDich,
+        job: &Job,
+        khac: &Result<(f64, f64), String>,
+    ) -> Vec<String> {
         let ti = &job.thong_tin;
         let bcd = match self.adapter(ti["nha_cung_cap"].as_str().unwrap_or("")) {
             Ok(b) => b,
@@ -212,15 +288,27 @@ impl<'a> BoDieuPhoi<'a> {
         chan.extend(kq.ly_do.into_iter().map(|x| format!("quyền: {x}")));
         if !bcd.la_gia_lap() && bcd.co_phi() {
             let (da_chi, giu) = chi_phi::tong_chi_tu_nhat_ky(gd.su_kien());
-            let kc = cong_chi_phi(
-                &ti["uoc_tinh_usd"],
-                &self.cfg.cong,
-                self.da.ngan_sach_usd(),
-                da_chi + giu,
-            );
-            chan.extend(kc.ly_do.into_iter().map(|x| format!("chi phí: {x}")));
+            match khac {
+                Ok((c, g)) => {
+                    let kc = cong_chi_phi(
+                        &ti["uoc_tinh_usd"],
+                        &self.cfg.cong,
+                        self.da.ngan_sach_usd(),
+                        da_chi + giu,
+                        da_chi + giu + c + g,
+                    );
+                    chan.extend(kc.ly_do.into_iter().map(|x| format!("chi phí: {x}")));
+                }
+                Err(e) => chan.push(format!(
+                    "chi phí: không đọc được chi tiêu các dự án khác: {e}"
+                )),
+            }
         }
         chan
+    }
+
+    fn chi_du_an_khac(&self) -> Result<(f64, f64), String> {
+        chi_phi::tong_chi_du_an_khac(self.cfg, &self.da.project_id).map_err(|e| e.to_string())
     }
 
     fn ghi_intent(&self, gd: &mut GiaoDich, job: &mut Job) -> KetQua<()> {
@@ -287,10 +375,16 @@ impl<'a> BoDieuPhoi<'a> {
             "ma_yeu_cau": ph.ma_yeu_cau, "retry_after": ph.retry_after, "ghi_chu": ph.ghi_chu.chars().take(500).collect::<String>()}),
             Some(job_id), Some(format!("ph:{job_id}:{lan}")))?;
         if !bcd.la_gia_lap() && ph.usage.as_object().is_some_and(|m| !m.is_empty()) {
-            let model = ti["model"].as_str().unwrap_or("");
-            let du_lieu = match chi_phi::bang_gia(&self.cfg.nha_cung_cap, ncc, model) {
-                Ok(g) => {
-                    json!({"lan_thu": lan, "usd": chi_phi::usd_tu_usage(g, &ph.usage), "usage": ph.usage, "nguon_gia": g["nguon"], "ngay_gia": g["ngay_kiem_tra"]})
+            // Có thể khác model đã đặt khi Claude chuyển sang model dự phòng: tính theo model thật đã phục vụ.
+            let model = ph.usage["model_phuc_vu"]
+                .as_str()
+                .unwrap_or(ti["model"].as_str().unwrap_or(""));
+            let du_lieu = match chi_phi::usd_phan_hoi(&self.cfg.nha_cung_cap, ncc, model, &ph.usage)
+            {
+                Ok(usd) => {
+                    let g = chi_phi::bang_gia(&self.cfg.nha_cung_cap, ncc, model).ok();
+                    json!({"lan_thu": lan, "usd": usd, "usage": ph.usage,
+                        "nguon_gia": g.map(|g| g["nguon"].clone()), "ngay_gia": g.map(|g| g["ngay_kiem_tra"].clone())})
                 }
                 Err(e) => {
                     json!({"lan_thu": lan, "usd": null, "usage": ph.usage, "loi": e.to_string()})
@@ -309,14 +403,40 @@ impl<'a> BoDieuPhoi<'a> {
                 chuyen(&mut gd, &mut job, "response_saved", json!({}), "")?;
             }
             LoaiPhanHoi::TuChoi429 => {
-                let (_, ma, giay) = quyet_dinh_429(ph.retry_after.as_deref(), &self.cfg.chinh_sach);
-                chuyen(
-                    &mut gd,
-                    &mut job,
-                    "blocked_review",
-                    json!({}),
-                    &format!("HTTP 429: {ma} (retry_after={giay:?})"),
-                )?;
+                let (hd, ma, giay) =
+                    quyet_dinh_429(ph.retry_after.as_deref(), &self.cfg.chinh_sach);
+                let toi_da = self.cfg.chinh_sach["retry"]["so_lan_toi_da"]
+                    .as_i64()
+                    .unwrap_or(0);
+                let (hd, ma) = if hd == "retry_wait" && lan >= toi_da {
+                    (
+                        "blocked_review",
+                        format!("HET_SO_LAN_RETRY ({lan}/{toi_da})"),
+                    )
+                } else {
+                    (hd, ma)
+                };
+                match giay.filter(|_| hd == "retry_wait") {
+                    Some(g) => {
+                        let gui_lai_sau = (chrono::Utc::now() + chrono::Duration::seconds(g))
+                            .format("%Y-%m-%dT%H:%M:%SZ")
+                            .to_string();
+                        chuyen(
+                            &mut gd,
+                            &mut job,
+                            "retry_wait",
+                            json!({"ma_429": ma, "chinh_sach_retry_hop_le": true, "retry_after_giay": g, "gui_lai_sau": gui_lai_sau}),
+                            &format!("HTTP 429: chờ {g} giây rồi gửi lại cùng khóa"),
+                        )?;
+                    }
+                    None => chuyen(
+                        &mut gd,
+                        &mut job,
+                        "blocked_review",
+                        json!({}),
+                        &format!("HTTP 429: {ma} (retry_after={giay:?})"),
+                    )?,
+                }
             }
             LoaiPhanHoi::LoiNoiDung => chuyen(
                 &mut gd,
@@ -483,14 +603,30 @@ impl<'a> BoDieuPhoi<'a> {
         let (truoc, ti, lan) = {
             let mut gd = self.da.nhat_ky.giao_dich()?;
             let mut job = job_trong(&gd, job_id)?;
-            if !["outcome_unknown", "cancel_requested"].contains(&job.trang_thai.as_str()) {
+            let truoc = if job.trang_thai == "reconciling" {
+                // Lần đối soát trước bị ngắt giữa chừng: tra cứu lại (chỉ hỏi, không gửi lại),
+                // giữ nguyên trạng thái gốc trước khi vào reconciling.
+                gd.su_kien()
+                    .iter()
+                    .rev()
+                    .find(|e| {
+                        e["loai"] == "chuyen_trang_thai"
+                            && e["job_id"] == job_id
+                            && e["du_lieu"]["den"] == "reconciling"
+                    })
+                    .and_then(|e| e["du_lieu"]["tu"].as_str())
+                    .unwrap_or("outcome_unknown")
+                    .to_string()
+            } else if ["outcome_unknown", "cancel_requested"].contains(&job.trang_thai.as_str()) {
+                let t = job.trang_thai.clone();
+                chuyen(&mut gd, &mut job, "reconciling", json!({}), "")?;
+                t
+            } else {
                 return Err(Loi::DieuPhoi(format!(
-                    "chỉ đối soát job ở outcome_unknown/cancel_requested (đang {})",
+                    "chỉ đối soát job ở outcome_unknown/cancel_requested/reconciling (đang {})",
                     job.trang_thai
                 )));
-            }
-            let truoc = job.trang_thai.clone();
-            chuyen(&mut gd, &mut job, "reconciling", json!({}), "")?;
+            };
             (truoc, job.thong_tin.clone(), job.lan_thu)
         };
         let ncc = ti["nha_cung_cap"].as_str().unwrap_or("");
@@ -562,6 +698,7 @@ impl<'a> BoDieuPhoi<'a> {
 
     /// retry_wait -> dispatch_intent mới (cùng khóa). Đánh giá lại cổng như lần gửi đầu.
     pub fn gui_lai_sau_retry_wait(&self, job_id: &str) -> KetQua<String> {
+        let khac = self.chi_du_an_khac();
         {
             let mut gd = self.da.nhat_ky.giao_dich()?;
             let mut job = job_trong(&gd, job_id)?;
@@ -572,7 +709,7 @@ impl<'a> BoDieuPhoi<'a> {
             if !ok {
                 return Err(Loi::DieuPhoi(format!("chính sách retry chưa chốt: {ma}")));
             }
-            let chan = self.danh_gia_cong(&gd, &job);
+            let chan = self.danh_gia_cong(&gd, &job, &khac);
             if !chan.is_empty() {
                 gd.ghi("cong_chan", json!({"ly_do": chan}), Some(job_id), None)?;
                 chuyen(

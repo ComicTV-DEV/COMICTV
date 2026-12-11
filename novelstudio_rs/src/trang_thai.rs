@@ -27,6 +27,7 @@ pub fn cac_canh(tu: &str) -> Option<&'static [&'static str]> {
         ],
         "dispatching" => &[
             "response_saved",
+            "retry_wait",
             "outcome_unknown",
             "failed_service",
             "failed_content",
@@ -98,6 +99,15 @@ pub fn kiem_chuyen(tu: &str, den: &str, nc: &Value) -> KetQua<()> {
         {
             return e("retry_wait cần phê duyệt retry + chính sách retry đã chốt".into());
         }
+    }
+    // Chỉ HTTP 429 có Retry-After hợp lệ (máy chủ xác nhận CHƯA xử lý) mới đi thẳng sang chờ gửi lại.
+    if tu == "dispatching"
+        && den == "retry_wait"
+        && !(nc.get("ma_429").and_then(Value::as_str) == Some("RETRY_AFTER_HOP_LE")
+            && co(nc, "chinh_sach_retry_hop_le")
+            && co(nc, "gui_lai_sau"))
+    {
+        return e("dispatching -> retry_wait chỉ cho 429 có Retry-After hợp lệ + chính sách retry đã chốt".into());
     }
     if tu == "retry_wait" && den == "dispatch_intent" && !co(nc, "chinh_sach_retry_hop_le") {
         return e("gửi lại cần chính sách retry đã chốt".into());

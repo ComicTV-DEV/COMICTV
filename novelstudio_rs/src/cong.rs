@@ -213,6 +213,7 @@ pub fn cong_chi_phi(
     cong: &Value,
     ngan_sach_du_an: f64,
     da_dung: f64,
+    da_dung_toan_cuc: f64,
 ) -> KetQuaCong {
     let c = "chi_phi";
     if !la_so_khong_am(uoc_tinh) {
@@ -236,7 +237,8 @@ pub fn cong_chi_phi(
             "vượt trần mỗi công việc (ước {u:.4} > trần {tran})"
         ));
     }
-    let con_lai = toan_cuc.min(ngan_sach_du_an) - da_dung;
+    // Ngân sách chung tính trên mọi dự án; ngân sách dự án tính trên riêng dự án này.
+    let con_lai = (toan_cuc - da_dung_toan_cuc).min(ngan_sach_du_an - da_dung);
     if u > con_lai {
         ly_do.push(format!(
             "vượt ngân sách còn lại (ước {u:.4} > còn {con_lai:.4})"
@@ -365,8 +367,25 @@ mod tests {
     fn cong_dong_chan_ket_noi_va_chi_phi() {
         let c = cong_dong_hoan_toan();
         assert!(!cong_ket_noi_ngoai(&c, "anthropic", true).dat);
-        assert!(!cong_chi_phi(&json!(0.01), &c, 5.0, 0.0).dat);
-        assert!(!cong_chi_phi(&json!(f64::NAN), &c, 5.0, 0.0).dat);
+        assert!(!cong_chi_phi(&json!(0.01), &c, 5.0, 0.0, 0.0).dat);
+        assert!(!cong_chi_phi(&json!(f64::NAN), &c, 5.0, 0.0, 0.0).dat);
+    }
+
+    #[test]
+    fn ngan_sach_chung_tinh_ca_du_an_khac() {
+        let mut c = cong_dong_hoan_toan();
+        c["EXTERNAL_API"] = json!("CONNECTED");
+        c["nha_cung_cap_duoc_phep"] = json!(["anthropic"]);
+        c["MVP_EXTERNAL_API_BUDGET_USD"] = json!(1.0);
+        c["tran_chi_phi_moi_cong_viec_usd"] = json!(0.5);
+        c["lich_su"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"viec": "mo-api", "nguoi": "Chu Du An",
+            "nha_cung_cap": "anthropic", "ngan_sach_usd": 1.0, "tran_moi_job_usd": 0.5}));
+        assert!(cong_hong(&c).is_empty(), "{:?}", cong_hong(&c));
+        assert!(cong_chi_phi(&json!(0.3), &c, 5.0, 0.0, 0.6).dat);
+        assert!(!cong_chi_phi(&json!(0.3), &c, 5.0, 0.0, 0.8).dat);
     }
 
     #[test]

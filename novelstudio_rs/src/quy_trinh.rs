@@ -3,6 +3,7 @@
 //! Đầu ra giả lập luôn mang `nguon_tao = "gia_lap"` nên cổng xuất bản LUÔN chặn.
 
 use crate::adapter::GiaLap;
+use crate::buoc_claude;
 use crate::cau_hinh::CauHinh;
 use crate::cong::{cong_phat_hanh, cong_phe_duyet, cong_qc, cong_quyen};
 use crate::dieu_phoi::{BoDieuPhoi, GiaiDoan};
@@ -45,7 +46,7 @@ pub const CAC_BUOC: [Buoc; 9] = [
         so: 2,
         ma: "bible",
         ten: "Visual Bible",
-        mo_ta: "Phân tích chương: nhân vật, bối cảnh (giả lập: đếm tên riêng).",
+        mo_ta: "Claude đọc từng chương: nhân vật, ngoại hình, bối cảnh, đạo cụ. Cổng Claude đóng thì giả lập (đếm tên riêng).",
         moc: "03_so_tay_the_gioi/visual_bible_gia_lap.json",
     },
     Buoc {
@@ -59,7 +60,7 @@ pub const CAC_BUOC: [Buoc; 9] = [
         so: 4,
         ma: "kich_ban",
         ten: "Kịch bản",
-        mo_ta: "Chia chương thành shot, lời dẫn, phụ đề.",
+        mo_ta: "Claude viết kịch bản: shot, lời dẫn, thoại, mô tả hình. Cổng Claude đóng thì giả lập (cắt câu trong truyện).",
         moc: "08_storyboard_va_shot_list/tap01_shot_list.json",
     },
     Buoc {
@@ -159,7 +160,7 @@ fn can_xong(da: &DuAn, ma: &str) -> KetQua<()> {
     Ok(())
 }
 
-fn chuong_cua_tap(da: &DuAn) -> KetQua<Vec<(String, String)>> {
+pub(crate) fn chuong_cua_tap(da: &DuAn) -> KetQua<Vec<(String, String)>> {
     let ds = da.chuong_nguon();
     if ds.is_empty() {
         return Err(Loi::DuAn(
@@ -203,7 +204,11 @@ pub fn chay_buoc(cfg: &CauHinh, da: &DuAn, ma: &str) -> KetQua<Value> {
     if ma != "nhap" && CAC_BUOC.iter().any(|b| b.ma == ma) {
         kiem_dau_vao(da, ma)?;
     }
+    // Bước 2 và 4 dùng Claude thật khi (và chỉ khi) chủ dự án đã mở cổng anthropic.
+    let claude = matches!(ma, "bible" | "kich_ban") && buoc_claude::dung_claude(cfg);
     let kq = match ma {
+        "bible" if claude => buoc_claude::buoc_bible(cfg, da)?,
+        "kich_ban" if claude => buoc_claude::buoc_kich_ban(cfg, da)?,
         "bible" => buoc_bible(cfg, da)?,
         "nhan_vat" => buoc_nhan_vat(cfg, da)?,
         "kich_ban" => buoc_kich_ban(da)?,
@@ -221,7 +226,7 @@ pub fn chay_buoc(cfg: &CauHinh, da: &DuAn, ma: &str) -> KetQua<Value> {
     };
     da.nhat_ky.ghi(
         "buoc_xong",
-        json!({"buoc": ma, "che_do": "gia_lap", "tom_tat": kq}),
+        json!({"buoc": ma, "che_do": if claude { "claude" } else { "gia_lap" }, "tom_tat": kq}),
         None,
         None,
     )?;
@@ -416,9 +421,12 @@ fn buoc_nhan_vat(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
             1024,
             &format!("{ten} (giả lập)"),
         )?;
-        let ho_so = json!({"id": id, "ten": ten, "nguon_tao": "gia_lap", "xuat_hien_dau": nv["xuat_hien_dau"],
-            "ngoai_hinh": null, "anh_tham_chieu": rel_anh,
-            "ghi_chu": "Chưa có mô tả ngoại hình: giai đoạn 2 dùng Claude đọc truyện để điền, rồi người duyệt."});
+        let co_mo_ta = bible["nguon_tao"] == "claude";
+        let ho_so = json!({"id": id, "ten": ten, "nguon_tao": "gia_lap", "nguon_mo_ta": bible["nguon_tao"],
+            "xuat_hien_dau": nv["xuat_hien_dau"], "vai_tro": nv.get("vai_tro"), "ngoai_hinh": nv.get("ngoai_hinh"),
+            "trang_phuc": nv.get("trang_phuc"), "tinh_cach": nv.get("tinh_cach"), "anh_tham_chieu": rel_anh,
+            "ghi_chu": if co_mo_ta { "Mô tả do Claude đọc truyện, cần người duyệt. Ảnh mốc vẫn giả lập (giai đoạn 4)." }
+                else { "Chưa có mô tả ngoại hình: mở cổng Claude rồi chạy lại bước 2 để điền." }});
         ghi_json_nguyen_tu(
             &da.p(&format!("04_ho_so_nhan_vat/ho_so/{id}.json"))?,
             &ho_so,

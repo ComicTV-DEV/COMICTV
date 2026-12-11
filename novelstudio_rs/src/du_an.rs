@@ -320,6 +320,21 @@ pub fn tao_du_an(
     }) {
         return Err(Loi::DuAn(format!("mã {ma} đã tồn tại")));
     }
+    // Giữ mã nguyên tử: hai lần tạo cùng lúc (bấm đúp) chỉ một lần lấy được mã.
+    // Tệp giữ chỗ ở lại vĩnh viễn để mã không bị cấp lại, kể cả khi lần tạo hỏng giữa chừng.
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(goc.join(format!("{ma}.giu_ma")))
+    {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(Loi::DuAn(format!(
+                "mã {ma} đã được dùng hoặc đang được tạo"
+            )));
+        }
+        Err(e) => return Err(e.into()),
+    }
     let slug: String = tao_slug(tieu_de).chars().take(60).collect();
     let thu_muc = goc.join(format!(
         "{ma}_{}",
@@ -329,6 +344,7 @@ pub fn tao_du_an(
             slug
         }
     ));
+    fs::create_dir(&thu_muc)?;
     for (rel, mo_ta) in CAY_THU_MUC {
         ghi_van_ban_nguyen_tu(
             &thu_muc.join(rel).join("README.md"),
@@ -413,4 +429,34 @@ pub fn kiem_manifest_nguon(da: &DuAn) -> KetQua<DoiChieuNguon> {
         thieu,
         thua,
     ))
+}
+
+/// Đặt ngân sách API (USD) cho MỘT dự án. Chỉ chủ dự án, qua dòng lệnh có hỏi xác nhận; ghi nhật ký.
+/// Chi thật vẫn bị chặn bởi số nhỏ hơn giữa ngân sách này và ngân sách chung của cổng.
+pub fn dat_ngan_sach(da: &DuAn, usd: f64, nguoi: &str) -> KetQua<()> {
+    if !crate::cong::nguoi_hop_le(nguoi) {
+        return Err(Loi::DuAn(
+            "tên người thực hiện không hợp lệ (phải là người thật)".into(),
+        ));
+    }
+    if !usd.is_finite() || usd < 0.0 {
+        return Err(Loi::DuAn("ngân sách phải là số >= 0".into()));
+    }
+    let p = da.thu_muc.join(TEP_DU_AN);
+    let mut h = doc_json(&p)?;
+    let cu = h["ngan_sach_usd"].clone();
+    h["ngan_sach_usd"] = json!(usd);
+    h["ghi_chu"] = json!(format!(
+        "ngan_sach_usd do {} đặt lúc {}",
+        nguoi.trim(),
+        bay_gio_utc()
+    ));
+    ghi_json_nguyen_tu(&p, &h)?;
+    da.nhat_ky.ghi(
+        "doi_ngan_sach_du_an",
+        json!({"tu": cu, "den": usd, "nguoi": nguoi.trim()}),
+        None,
+        None,
+    )?;
+    Ok(())
 }

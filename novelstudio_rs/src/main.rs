@@ -1,7 +1,7 @@
 //! NovelStudio.exe: bấm đúp để mở app (giao diện trên trình duyệt); thêm lệnh để dùng dòng lệnh.
 
 use clap::{Parser, Subcommand};
-use novelstudio::cau_hinh::{CauHinh, doi_trang_thai_cong, tim_goc};
+use novelstudio::cau_hinh::{CauHinh, doi_trang_thai_cong, tim_goc, xac_minh_gia};
 use novelstudio::loi::{KetQua, Loi};
 use novelstudio::{du_an, nhap_truyen, quy_trinh, ui};
 use std::io::{BufRead, Write};
@@ -35,6 +35,14 @@ enum Viec {
     Nhap { ma: String, tep: PathBuf },
     /// Chạy một bước (bible, nhan_vat, kich_ban, hinh, long_tieng, dung_phim, kiem_dinh, xuat_ban) hoặc tat_ca.
     Chay { ma: String, buoc: String },
+    /// Đặt ngân sách API (USD) cho một dự án. Chỉ chủ dự án, có hỏi xác nhận.
+    NganSach { ma: String, usd: f64 },
+    /// Xác nhận đã đối chiếu giá một model với trang giá chính thức (chưa xác nhận thì không gọi được).
+    XacMinhGia {
+        model: String,
+        #[arg(long, default_value = "anthropic")]
+        nha_cung_cap: String,
+    },
     /// Mở/đóng cổng API trả phí. Chỉ chủ dự án, chạy tay, có hỏi xác nhận.
     Cong {
         #[command(subcommand)]
@@ -130,6 +138,41 @@ fn chay(l: Lenh) -> KetQua<()> {
                 println!("{}", quy_trinh::chay_buoc(&cfg, &da, &buoc)?);
                 Ok(())
             }
+        }
+        Viec::NganSach { ma, usd } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let nguoi = hoi("Tên chủ dự án (người thật) thực hiện thay đổi: ")?;
+            if hoi(&format!(
+                "Đặt ngân sách {ma} = {usd} USD - gõ CO để tiếp tục: "
+            ))? != "CO"
+            {
+                println!("Đã hủy, không đổi gì.");
+                return Ok(());
+            }
+            du_an::dat_ngan_sach(&da, usd, &nguoi)?;
+            println!("Đã ghi ngân sách {ma} = {usd} USD.");
+            Ok(())
+        }
+        Viec::XacMinhGia {
+            model,
+            nha_cung_cap,
+        } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let g = &cfg.nha_cung_cap["nha_cung_cap"][&nha_cung_cap]["bang_gia"][&model];
+            println!(
+                "Giá đang ghi cho {nha_cung_cap}/{model} (USD mỗi 1 triệu token): vào {}, ra {}.",
+                g["input_usd_moi_trieu"], g["output_usd_moi_trieu"]
+            );
+            println!("Đối chiếu ở trang giá chính thức trước khi xác nhận.");
+            let nguoi = hoi("Tên chủ dự án (người thật) đã đối chiếu: ")?;
+            if hoi("Giá trên khớp trang chính thức - gõ CO để xác nhận: ")? != "CO" {
+                println!("Đã hủy, không đổi gì.");
+                return Ok(());
+            }
+            xac_minh_gia(&goc, &nha_cung_cap, &model, &nguoi)?;
+            println!("Đã xác nhận giá {model}.");
+            Ok(())
         }
         Viec::Cong { viec } => {
             let nguoi = hoi("Tên chủ dự án (người thật) thực hiện thay đổi: ")?;
