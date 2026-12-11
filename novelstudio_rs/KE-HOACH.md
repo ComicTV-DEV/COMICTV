@@ -80,6 +80,21 @@ Một tập 10 shot: ảnh tĩnh + hiệu ứng Ken Burns (app đã làm sẵn) 
 
 Đề xuất tiết kiệm nhất mà vẫn đẹp: ảnh tĩnh Gemini cho hầu hết shot, clip Kling chỉ cho cảnh cao trào. Tổng một tập ước ≈ $0,5–2.
 
+## Giai đoạn 2 (đã làm 11/12/2026): bật Claude cho bước 2 và 4
+
+Bước 2 (Visual Bible) dùng Claude Haiku 5.5, bước 4 (Kịch bản) dùng Claude Sonnet 5.5. Cổng đóng thì vẫn giả lập, 0 đồng. Giá đã đối chiếu trang chính thức ngày 11/12/2026: Haiku 5.5 $0,10/$0,50, Sonnet 5.5 $2/$10 mỗi 1 triệu token.
+
+Bật chạy thật (PowerShell, trong thư mục NovelStudio):
+
+```
+NovelStudio.exe xac-minh-gia claude-haiku-5-5
+NovelStudio.exe xac-minh-gia claude-sonnet-5-5
+NovelStudio.exe ngan-sach NV001 2
+NovelStudio.exe cong mo-api --nha-cung-cap anthropic --ngan-sach-usd 5 --tran-moi-viec-usd 0.5
+```
+
+Khóa: tạo ở https://console.anthropic.com/settings/keys, lưu dòng `ANTHROPIC_API_KEY=...` vào `C:\NovelStudio_local\bi_mat.env`. Truyện mẫu 3 chương ước tối đa khoảng $0,02 (bước 2) và $0,2 (bước 4); thực tế thường thấp hơn vì đó là cận trên. Đổi model trong `01_cau_hinh/cau_hinh.json`: `wf1.model`, `wf3.model`.
+
 ## Việc anh cần làm
 
 - Tự khai quyền NV001 trong app (thẻ "Quyền sử dụng"): tên anh, bằng chứng xin phép (email, hợp đồng). App không tự điền.
