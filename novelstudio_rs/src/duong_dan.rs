@@ -14,10 +14,12 @@ const DO_DAI_TOI_DA: usize = 400;
 
 fn la_ten_thiet_bi(ten: &str) -> bool {
     let goc = ten.split('.').next().unwrap_or("").to_ascii_uppercase();
-    matches!(goc.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        || ((goc.starts_with("COM") || goc.starts_with("LPT"))
-            && goc.len() == 4
-            && goc.as_bytes()[3].is_ascii_digit())
+    matches!(
+        goc.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ((goc.starts_with("COM") || goc.starts_with("LPT"))
+        && goc.len() == 4
+        && goc.as_bytes()[3].is_ascii_digit())
 }
 
 /// Kiểm tra từ vựng. Trả danh sách lỗi (rỗng = hợp lệ).
@@ -38,7 +40,10 @@ pub fn loi_tuong_doi(rel: &str) -> Vec<String> {
     if rel.contains(':') {
         loi.push("chứa ':' (ổ đĩa / luồng dữ liệu ẩn)".into());
     }
-    if rel.chars().any(|c| (c as u32) < 0x20 || "<>\"|?*".contains(c)) {
+    if rel
+        .chars()
+        .any(|c| (c as u32) < 0x20 || "<>\"|?*".contains(c))
+    {
         loi.push("chứa ký tự điều khiển hoặc ký tự cấm".into());
     }
     for phan in rel.split('/') {
@@ -47,7 +52,9 @@ pub fn loi_tuong_doi(rel: &str) -> Vec<String> {
             break;
         }
         if phan.ends_with('.') || phan.ends_with(' ') {
-            loi.push(format!("thành phần '{phan}' kết thúc bằng dấu chấm/khoảng trắng"));
+            loi.push(format!(
+                "thành phần '{phan}' kết thúc bằng dấu chấm/khoảng trắng"
+            ));
         }
         if la_ten_thiet_bi(phan) {
             loi.push(format!("tên thiết bị Windows '{phan}'"));
@@ -57,11 +64,14 @@ pub fn loi_tuong_doi(rel: &str) -> Vec<String> {
 }
 
 fn la_lien_ket(p: &Path) -> bool {
-    fs::symlink_metadata(p).map(|m| m.file_type().is_symlink()).unwrap_or(false)
+    fs::symlink_metadata(p)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
 }
 
 fn chuan_goc(goc: &Path) -> KetQua<PathBuf> {
-    dunce_canon(goc).map_err(|e| Loi::DuongDan(format!("không mở được thư mục gốc {}: {e}", goc.display())))
+    dunce_canon(goc)
+        .map_err(|e| Loi::DuongDan(format!("không mở được thư mục gốc {}: {e}", goc.display())))
 }
 
 /// canonicalize nhưng bỏ tiền tố \\?\ trên Windows để so sánh và hiển thị dễ đọc.
@@ -111,7 +121,10 @@ pub fn tuong_doi_hoa(goc: &Path, tuyet_doi: &Path) -> KetQua<String> {
     let r = that
         .strip_prefix(&goc_that)
         .map_err(|_| Loi::DuongDan(format!("nằm ngoài thư mục gốc: {}", tuyet_doi.display())))?;
-    Ok(r.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
+    Ok(r.components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/"))
 }
 
 pub struct BamTep {
@@ -144,9 +157,15 @@ pub fn bam_tep(goc: &Path, rel: &str, giu_noi_dung: bool) -> KetQua<BamTep> {
         }
     }
     if !dunce_canon(&p)?.starts_with(chuan_goc(goc)?) {
-        return Err(Loi::DuongDan(format!("đường dẫn thoát khỏi gốc sau khi đọc: {rel}")));
+        return Err(Loi::DuongDan(format!(
+            "đường dẫn thoát khỏi gốc sau khi đọc: {rel}"
+        )));
     }
-    Ok(BamTep { sha256: hex::encode(h.finalize()), size: n, noi_dung: giu_noi_dung.then_some(giu) })
+    Ok(BamTep {
+        sha256: hex::encode(h.finalize()),
+        size: n,
+        noi_dung: giu_noi_dung.then_some(giu),
+    })
 }
 
 pub fn doc_tep(goc: &Path, rel: &str) -> KetQua<(Vec<u8>, String, u64)> {
@@ -166,7 +185,18 @@ mod tests {
 
     #[test]
     fn tu_choi_duong_dan_nguy_hiem() {
-        for xau in ["../a", "/etc/x", "C:/x", "a\\b", "a/../b", "CON", "a/nul.txt", "a:b", "a/", "x/ten. "] {
+        for xau in [
+            "../a",
+            "/etc/x",
+            "C:/x",
+            "a\\b",
+            "a/../b",
+            "CON",
+            "a/nul.txt",
+            "a:b",
+            "a/",
+            "x/ten. ",
+        ] {
             assert!(!loi_tuong_doi(xau).is_empty(), "phải từ chối {xau}");
         }
         assert!(loi_tuong_doi("01_tai_lieu_goc/chuong/chuong_00001.txt").is_empty());

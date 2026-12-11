@@ -13,15 +13,39 @@ const CAN_NGUOI_DUYET: [&str; 2] = ["blocked_review", "recovery_review"];
 pub fn cac_canh(tu: &str) -> Option<&'static [&'static str]> {
     Some(match tu {
         "queued" => &["preparing", "cancelled", "blocked_review"],
-        "preparing" => &["dispatch_intent", "failed_content", "blocked_review", "cancelled"],
-        "dispatch_intent" => &["dispatching", "cancel_requested", "blocked_review", "recovery_review"],
-        "dispatching" => &["response_saved", "outcome_unknown", "failed_service", "failed_content", "blocked_review", "recovery_review"],
+        "preparing" => &[
+            "dispatch_intent",
+            "failed_content",
+            "blocked_review",
+            "cancelled",
+        ],
+        "dispatch_intent" => &[
+            "dispatching",
+            "cancel_requested",
+            "blocked_review",
+            "recovery_review",
+        ],
+        "dispatching" => &[
+            "response_saved",
+            "outcome_unknown",
+            "failed_service",
+            "failed_content",
+            "blocked_review",
+            "recovery_review",
+        ],
         "response_saved" => &["validating", "blocked_review", "recovery_review"],
         "validating" => &["merged", "failed_content", "blocked_review"],
         "merged" => &["qa_pending", "accepted", "blocked_review"],
         "qa_pending" => &["accepted", "failed_content", "blocked_review"],
         "outcome_unknown" => &["reconciling", "blocked_review", "recovery_review"],
-        "reconciling" => &["response_saved", "retry_wait", "outcome_unknown", "blocked_review", "cancelled", "recovery_review"],
+        "reconciling" => &[
+            "response_saved",
+            "retry_wait",
+            "outcome_unknown",
+            "blocked_review",
+            "cancelled",
+            "recovery_review",
+        ],
         "retry_wait" => &["dispatch_intent", "blocked_review", "cancelled"],
         "cancel_requested" => &["reconciling", "recovery_review"],
         "blocked_review" => &["queued", "reconciling", "cancelled"],
@@ -41,7 +65,9 @@ fn co(nc: &Value, k: &str) -> bool {
 
 pub fn kiem_chuyen(tu: &str, den: &str, nc: &Value) -> KetQua<()> {
     let e = |m: String| Err(Loi::ChuyenTrangThai(m));
-    let Some(canh) = cac_canh(tu) else { return e(format!("trạng thái lạ: {tu}")) };
+    let Some(canh) = cac_canh(tu) else {
+        return e(format!("trạng thái lạ: {tu}"));
+    };
     if cac_canh(den).is_none() {
         return e(format!("trạng thái lạ: {den}"));
     }
@@ -63,9 +89,13 @@ pub fn kiem_chuyen(tu: &str, den: &str, nc: &Value) -> KetQua<()> {
             return e("reconciling -> response_saved cần kết quả PRESENT".into());
         }
         if (den == "retry_wait" || den == "cancelled") && kq != Some("ABSENT_FINAL") {
-            return e(format!("reconciling -> {den} cần ABSENT_FINAL có bằng chứng"));
+            return e(format!(
+                "reconciling -> {den} cần ABSENT_FINAL có bằng chứng"
+            ));
         }
-        if den == "retry_wait" && !(co(nc, "ma_phe_duyet_retry") && co(nc, "chinh_sach_retry_hop_le")) {
+        if den == "retry_wait"
+            && !(co(nc, "ma_phe_duyet_retry") && co(nc, "chinh_sach_retry_hop_le"))
+        {
             return e("retry_wait cần phê duyệt retry + chính sách retry đã chốt".into());
         }
     }
@@ -90,7 +120,9 @@ pub struct Job {
 pub fn tai_dung_jobs(su_kien: &[Value]) -> BTreeMap<String, Job> {
     let mut jobs: BTreeMap<String, Job> = BTreeMap::new();
     for e in su_kien {
-        let Some(jid) = e["job_id"].as_str() else { continue };
+        let Some(jid) = e["job_id"].as_str() else {
+            continue;
+        };
         let d = &e["du_lieu"];
         let seq = e["seq"].as_u64().unwrap_or_default();
         match e["loai"].as_str().unwrap_or_default() {
@@ -108,7 +140,10 @@ pub fn tai_dung_jobs(su_kien: &[Value]) -> BTreeMap<String, Job> {
                         let tu = d["tu"].as_str().unwrap_or_default();
                         let den = d["den"].as_str().unwrap_or_default();
                         if tu != j.trang_thai {
-                            j.van_de.push(format!("seq {seq}: ghi tu={tu} nhưng trạng thái đang là {}", j.trang_thai));
+                            j.van_de.push(format!(
+                                "seq {seq}: ghi tu={tu} nhưng trạng thái đang là {}",
+                                j.trang_thai
+                            ));
                             j.trang_thai = "recovery_review".into();
                             continue;
                         }
@@ -147,13 +182,27 @@ mod tests {
     #[test]
     fn khong_co_canh_gui_lai_tu_unknown() {
         assert!(kiem_chuyen("outcome_unknown", "dispatch_intent", &json!({})).is_err());
-        assert!(kiem_chuyen("outcome_unknown", "dispatching", &json!({"intent_seq_da_ghi": 1})).is_err());
+        assert!(
+            kiem_chuyen(
+                "outcome_unknown",
+                "dispatching",
+                &json!({"intent_seq_da_ghi": 1})
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn dispatching_can_intent_va_ket_thuc_khong_hoi_sinh() {
         assert!(kiem_chuyen("dispatch_intent", "dispatching", &json!({})).is_err());
-        assert!(kiem_chuyen("dispatch_intent", "dispatching", &json!({"intent_seq_da_ghi": 3})).is_ok());
+        assert!(
+            kiem_chuyen(
+                "dispatch_intent",
+                "dispatching",
+                &json!({"intent_seq_da_ghi": 3})
+            )
+            .is_ok()
+        );
         assert!(kiem_chuyen("accepted", "queued", &json!({})).is_err());
     }
 
@@ -161,8 +210,22 @@ mod tests {
     fn roi_review_can_phe_duyet_va_retry_can_chinh_sach() {
         assert!(kiem_chuyen("blocked_review", "queued", &json!({})).is_err());
         assert!(kiem_chuyen("blocked_review", "queued", &json!({"ma_phe_duyet": "pd_1"})).is_ok());
-        assert!(kiem_chuyen("reconciling", "retry_wait", &json!({"ket_qua_doi_soat": "ABSENT_FINAL"})).is_err());
-        assert!(kiem_chuyen("reconciling", "response_saved", &json!({"ket_qua_doi_soat": "UNKNOWN"})).is_err());
+        assert!(
+            kiem_chuyen(
+                "reconciling",
+                "retry_wait",
+                &json!({"ket_qua_doi_soat": "ABSENT_FINAL"})
+            )
+            .is_err()
+        );
+        assert!(
+            kiem_chuyen(
+                "reconciling",
+                "response_saved",
+                &json!({"ket_qua_doi_soat": "UNKNOWN"})
+            )
+            .is_err()
+        );
         assert!(kiem_chuyen("retry_wait", "dispatch_intent", &json!({})).is_err());
     }
 }

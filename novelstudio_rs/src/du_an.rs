@@ -16,37 +16,103 @@ pub const TEP_MANIFEST_NGUON: &str = "00_quan_ly/manifest_nguon.json";
 pub const TEP_NHAT_KY: &str = "15_nhat_ky_phien_ban/nhat_ky.jsonl";
 
 pub const CAY_THU_MUC: [(&str, &str); 31] = [
-    ("00_quan_ly", "Hồ sơ dự án, quyền sử dụng, ngân sách, manifest nguồn."),
-    ("01_tai_lieu_goc", "Nguồn BẤT BIẾN (chỉ đọc): PDF gốc + chương đã tách. Không sửa, không ghi đè."),
+    (
+        "00_quan_ly",
+        "Hồ sơ dự án, quyền sử dụng, ngân sách, manifest nguồn.",
+    ),
+    (
+        "01_tai_lieu_goc",
+        "Nguồn BẤT BIẾN (chỉ đọc): PDF gốc + chương đã tách. Không sửa, không ghi đè.",
+    ),
     ("01_tai_lieu_goc/nguon_pdf", "File truyện gốc."),
-    ("01_tai_lieu_goc/chuong", "Chương đã tách (chuong_00001.txt ...)."),
-    ("02_danh_gia_truyen", "Báo cáo chấm rubric 11 tiêu chí, có dẫn chứng."),
-    ("03_so_tay_the_gioi", "Visual Bible (JSON chuẩn), canon ledger, timeline, mâu thuẫn chờ duyệt."),
-    ("04_ho_so_nhan_vat", "Hồ sơ hình ảnh nhân vật theo ID (không dùng tên làm khóa)."),
+    (
+        "01_tai_lieu_goc/chuong",
+        "Chương đã tách (chuong_00001.txt ...).",
+    ),
+    (
+        "02_danh_gia_truyen",
+        "Báo cáo chấm rubric 11 tiêu chí, có dẫn chứng.",
+    ),
+    (
+        "03_so_tay_the_gioi",
+        "Visual Bible (JSON chuẩn), canon ledger, timeline, mâu thuẫn chờ duyệt.",
+    ),
+    (
+        "04_ho_so_nhan_vat",
+        "Hồ sơ hình ảnh nhân vật theo ID (không dùng tên làm khóa).",
+    ),
     ("04_ho_so_nhan_vat/ho_so", "Mô tả nhân vật dạng văn bản."),
     ("04_ho_so_nhan_vat/tham_chieu_goc", "Ảnh tham chiếu gốc."),
-    ("04_ho_so_nhan_vat/model_sheet", "Bảng thiết kế nhiều góc (trước, 3/4, nghiêng, sau)."),
+    (
+        "04_ho_so_nhan_vat/model_sheet",
+        "Bảng thiết kế nhiều góc (trước, 3/4, nghiêng, sau).",
+    ),
     ("04_ho_so_nhan_vat/bieu_cam", "Bảng biểu cảm."),
     ("04_ho_so_nhan_vat/tu_the", "Tư thế."),
     ("04_ho_so_nhan_vat/trang_phuc", "Trang phục theo giai đoạn."),
-    ("04_ho_so_nhan_vat/da_duyet", "Bản đã duyệt - CHỈ thư mục này được dùng tự động khi render."),
-    ("04_ho_so_nhan_vat/bi_loai", "Bản bị loại (giữ để so sánh, không xóa)."),
-    ("05_ho_so_boi_canh", "Bối cảnh: sơ đồ không gian, palette, giờ/thời tiết, điểm continuity."),
-    ("06_ho_so_vat_the", "Đạo cụ, vật phẩm, sủng thú: góc chuẩn, kích thước, trạng thái."),
-    ("07_kich_ban", "Kịch bản văn học + kịch bản hình ảnh (screenplay 3 hồi)."),
-    ("08_storyboard_va_shot_list", "Shot list JSON có continuity metadata, tier A/B/C."),
+    (
+        "04_ho_so_nhan_vat/da_duyet",
+        "Bản đã duyệt - CHỈ thư mục này được dùng tự động khi render.",
+    ),
+    (
+        "04_ho_so_nhan_vat/bi_loai",
+        "Bản bị loại (giữ để so sánh, không xóa).",
+    ),
+    (
+        "05_ho_so_boi_canh",
+        "Bối cảnh: sơ đồ không gian, palette, giờ/thời tiết, điểm continuity.",
+    ),
+    (
+        "06_ho_so_vat_the",
+        "Đạo cụ, vật phẩm, sủng thú: góc chuẩn, kích thước, trạng thái.",
+    ),
+    (
+        "07_kich_ban",
+        "Kịch bản văn học + kịch bản hình ảnh (screenplay 3 hồi).",
+    ),
+    (
+        "08_storyboard_va_shot_list",
+        "Shot list JSON có continuity metadata, tier A/B/C.",
+    ),
     ("09_tai_san_hinh_anh", "Keyframe/ảnh."),
-    ("09_tai_san_hinh_anh/raw", "Ảnh thô (đặt đúng tên file theo Generation Kit)."),
+    (
+        "09_tai_san_hinh_anh/raw",
+        "Ảnh thô (đặt đúng tên file theo Generation Kit).",
+    ),
     ("09_tai_san_hinh_anh/da_duyet", "Ảnh đã qua QC."),
-    ("10_am_thanh_va_long_tieng", "Giọng đọc, thoại, nhạc, SFX, phụ đề, audio manifest."),
+    (
+        "10_am_thanh_va_long_tieng",
+        "Giọng đọc, thoại, nhạc, SFX, phụ đề, audio manifest.",
+    ),
     ("11_video_theo_canh", "Clip theo shot."),
-    ("11_video_theo_canh/raw", "Clip thô (tên file theo Generation Kit)."),
-    ("11_video_theo_canh/clips", "Clip đã chuẩn hóa, sẵn sàng dựng."),
-    ("12_dung_phim_va_render", "Timeline, bản dựng 16:9 / 9:16, render manifest."),
-    ("13_kiem_dinh_video", "Phiếu lỗi QC, frame bằng chứng, báo cáo đạt/trượt."),
-    ("14_ban_xuat_ban", "Gói phát hành (chỉ tạo khi cổng phát hành đạt; không tự đăng)."),
-    ("15_nhat_ky_phien_ban", "Nhật ký sự kiện append-only, snapshot, yêu cầu/phản hồi nhà cung cấp."),
-    ("16_bo_sinh_tao", "Generation Kit (HTML + CSV) để thao tác tay theo đúng điều khoản."),
+    (
+        "11_video_theo_canh/raw",
+        "Clip thô (tên file theo Generation Kit).",
+    ),
+    (
+        "11_video_theo_canh/clips",
+        "Clip đã chuẩn hóa, sẵn sàng dựng.",
+    ),
+    (
+        "12_dung_phim_va_render",
+        "Timeline, bản dựng 16:9 / 9:16, render manifest.",
+    ),
+    (
+        "13_kiem_dinh_video",
+        "Phiếu lỗi QC, frame bằng chứng, báo cáo đạt/trượt.",
+    ),
+    (
+        "14_ban_xuat_ban",
+        "Gói phát hành (chỉ tạo khi cổng phát hành đạt; không tự đăng).",
+    ),
+    (
+        "15_nhat_ky_phien_ban",
+        "Nhật ký sự kiện append-only, snapshot, yêu cầu/phản hồi nhà cung cấp.",
+    ),
+    (
+        "16_bo_sinh_tao",
+        "Generation Kit (HTML + CSV) để thao tác tay theo đúng điều khoản.",
+    ),
 ];
 
 pub fn la_ma_du_an(s: &str) -> bool {
@@ -55,7 +121,18 @@ pub fn la_ma_du_an(s: &str) -> bool {
 
 fn loi_ho_so_du_an(h: &Value) -> Option<String> {
     let m = h.as_object()?;
-    let truong = ["phien_ban_hop_dong", "project_id", "tieu_de", "tac_gia", "ngon_ngu", "the_loai", "preset", "ngan_sach_usd", "tao_luc", "ghi_chu"];
+    let truong = [
+        "phien_ban_hop_dong",
+        "project_id",
+        "tieu_de",
+        "tac_gia",
+        "ngon_ngu",
+        "the_loai",
+        "preset",
+        "ngan_sach_usd",
+        "tao_luc",
+        "ghi_chu",
+    ];
     if let Some(k) = truong.iter().find(|k| !m.contains_key(**k)) {
         return Some(format!("thiếu '{k}'"));
     }
@@ -81,19 +158,35 @@ impl DuAn {
     pub fn mo(thu_muc: &Path) -> KetQua<Self> {
         let p = thu_muc.join(TEP_DU_AN);
         if !p.is_file() {
-            return Err(Loi::DuAn(format!("không phải thư mục dự án (thiếu {TEP_DU_AN}): {}", thu_muc.display())));
+            return Err(Loi::DuAn(format!(
+                "không phải thư mục dự án (thiếu {TEP_DU_AN}): {}",
+                thu_muc.display()
+            )));
         }
         let ho_so = doc_json(&p)?;
-        if let Some(l) = loi_ho_so_du_an(&ho_so).or_else(|| (!ho_so.is_object()).then(|| "không phải object".into())) {
+        if let Some(l) = loi_ho_so_du_an(&ho_so)
+            .or_else(|| (!ho_so.is_object()).then(|| "không phải object".into()))
+        {
             return Err(Loi::DuAn(format!("du_an.json sai hợp đồng: {l}")));
         }
         let project_id = ho_so["project_id"].as_str().unwrap_or_default().to_string();
-        let ten = thu_muc.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let ten = thu_muc
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
         if !ten.starts_with(&format!("{project_id}_")) {
-            return Err(Loi::DuAn(format!("tên thư mục {ten} không khớp project_id {project_id}")));
+            return Err(Loi::DuAn(format!(
+                "tên thư mục {ten} không khớp project_id {project_id}"
+            )));
         }
         let nhat_ky = NhatKy::new(thu_muc.join(TEP_NHAT_KY), &project_id);
-        Ok(Self { thu_muc: thu_muc.to_path_buf(), ho_so, project_id, nhat_ky })
+        Ok(Self {
+            thu_muc: thu_muc.to_path_buf(),
+            ho_so,
+            project_id,
+            nhat_ky,
+        })
     }
 
     pub fn p(&self, rel: &str) -> KetQua<PathBuf> {
@@ -117,13 +210,17 @@ impl DuAn {
     }
 
     pub fn chuong_nguon(&self) -> Vec<String> {
-        let Ok(rd) = fs::read_dir(self.thu_muc.join("01_tai_lieu_goc/chuong")) else { return vec![] };
+        let Ok(rd) = fs::read_dir(self.thu_muc.join("01_tai_lieu_goc/chuong")) else {
+            return vec![];
+        };
         let mut v: Vec<String> = rd
             .flatten()
             .map(|e| e.file_name().to_string_lossy().to_string())
             .filter(|f| {
                 let l = f.to_lowercase();
-                (l.ends_with(".txt") || l.ends_with(".md")) && !f.to_uppercase().starts_with("README") && !f.starts_with('.')
+                (l.ends_with(".txt") || l.ends_with(".md"))
+                    && !f.to_uppercase().starts_with("README")
+                    && !f.starts_with('.')
             })
             .collect();
         v.sort();
@@ -142,18 +239,32 @@ pub fn tim_du_an(cfg: &CauHinh, ma: &str) -> KetQua<DuAn> {
     let khop: Vec<PathBuf> = fs::read_dir(&goc)
         .map_err(|_| Loi::DuAn(format!("chưa có thư mục dự án: {}", goc.display())))?
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with(&format!("{ma}_")) && e.path().is_dir())
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with(&format!("{ma}_"))
+                && e.path().is_dir()
+        })
         .map(|e| e.path())
         .collect();
     if khop.len() != 1 {
-        return Err(Loi::DuAn(format!("tìm thấy {} thư mục cho mã {ma} (cần đúng 1)", khop.len())));
+        return Err(Loi::DuAn(format!(
+            "tìm thấy {} thư mục cho mã {ma} (cần đúng 1)",
+            khop.len()
+        )));
     }
     DuAn::mo(&khop[0])
 }
 
 pub fn ds_du_an(cfg: &CauHinh) -> Vec<KetQua<DuAn>> {
-    let Ok(rd) = fs::read_dir(cfg.thu_muc_du_an()) else { return vec![] };
-    let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.join(TEP_DU_AN).is_file()).collect();
+    let Ok(rd) = fs::read_dir(cfg.thu_muc_du_an()) else {
+        return vec![];
+    };
+    let mut v: Vec<PathBuf> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join(TEP_DU_AN).is_file())
+        .collect();
     v.sort();
     v.iter().map(|p| DuAn::mo(p)).collect()
 }
@@ -168,35 +279,79 @@ pub fn ho_so_quyen_mac_dinh(project_id: &str) -> Value {
 /// Mã kế tiếp chưa dùng (NV002, NV003...).
 pub fn ma_ke_tiep(cfg: &CauHinh) -> String {
     let dung: Vec<u32> = fs::read_dir(cfg.thu_muc_du_an())
-        .map(|rd| rd.flatten().filter_map(|e| e.file_name().to_string_lossy().get(2..5).and_then(|s| s.parse().ok())).collect())
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| {
+                    e.file_name()
+                        .to_string_lossy()
+                        .get(2..5)
+                        .and_then(|s| s.parse().ok())
+                })
+                .collect()
+        })
         .unwrap_or_default();
-    format!("NV{:03}", (1..1000).find(|n| !dung.contains(n)).unwrap_or(999))
+    format!(
+        "NV{:03}",
+        (1..1000).find(|n| !dung.contains(n)).unwrap_or(999)
+    )
 }
 
-pub fn tao_du_an(cfg: &CauHinh, ma: &str, tieu_de: &str, tac_gia: &str, the_loai: &str) -> KetQua<DuAn> {
+pub fn tao_du_an(
+    cfg: &CauHinh,
+    ma: &str,
+    tieu_de: &str,
+    tac_gia: &str,
+    the_loai: &str,
+) -> KetQua<DuAn> {
     if !la_ma_du_an(ma) {
-        return Err(Loi::DuAn("mã dự án phải dạng NV + 3 chữ số (vd NV002)".into()));
+        return Err(Loi::DuAn(
+            "mã dự án phải dạng NV + 3 chữ số (vd NV002)".into(),
+        ));
     }
     if tieu_de.trim().is_empty() {
         return Err(Loi::DuAn("thiếu tiêu đề truyện".into()));
     }
     let goc = cfg.thu_muc_du_an();
     fs::create_dir_all(&goc)?;
-    if fs::read_dir(&goc)?.flatten().any(|e| e.file_name().to_string_lossy().starts_with(&format!("{ma}_"))) {
+    if fs::read_dir(&goc)?.flatten().any(|e| {
+        e.file_name()
+            .to_string_lossy()
+            .starts_with(&format!("{ma}_"))
+    }) {
         return Err(Loi::DuAn(format!("mã {ma} đã tồn tại")));
     }
     let slug: String = tao_slug(tieu_de).chars().take(60).collect();
-    let thu_muc = goc.join(format!("{ma}_{}", if slug.is_empty() { "truyen".into() } else { slug }));
+    let thu_muc = goc.join(format!(
+        "{ma}_{}",
+        if slug.is_empty() {
+            "truyen".into()
+        } else {
+            slug
+        }
+    ));
     for (rel, mo_ta) in CAY_THU_MUC {
-        ghi_van_ban_nguyen_tu(&thu_muc.join(rel).join("README.md"), &format!("# {rel}\n\n{mo_ta}\n"))?;
+        ghi_van_ban_nguyen_tu(
+            &thu_muc.join(rel).join("README.md"),
+            &format!("# {rel}\n\n{mo_ta}\n"),
+        )?;
     }
-    let preset = cfg.chung["preset_dang_dung"].as_str().unwrap_or("tiet_kiem");
-    ghi_json_nguyen_tu(&thu_muc.join(TEP_DU_AN), &json!({"phien_ban_hop_dong": PHIEN_BAN_HOP_DONG, "project_id": ma,
+    let preset = cfg.chung["preset_dang_dung"]
+        .as_str()
+        .unwrap_or("tiet_kiem");
+    ghi_json_nguyen_tu(
+        &thu_muc.join(TEP_DU_AN),
+        &json!({"phien_ban_hop_dong": PHIEN_BAN_HOP_DONG, "project_id": ma,
         "tieu_de": tieu_de.trim(), "tac_gia": tac_gia, "ngon_ngu": "vi", "the_loai": the_loai, "preset": preset,
-        "ngan_sach_usd": 0, "tao_luc": bay_gio_utc(), "ghi_chu": "ngan_sach_usd = 0: chưa duyệt chi phí cho dự án này."}))?;
+        "ngan_sach_usd": 0, "tao_luc": bay_gio_utc(), "ghi_chu": "ngan_sach_usd = 0: chưa duyệt chi phí cho dự án này."}),
+    )?;
     ghi_json_nguyen_tu(&thu_muc.join(TEP_QUYEN), &ho_so_quyen_mac_dinh(ma))?;
     let da = DuAn::mo(&thu_muc)?;
-    da.nhat_ky.ghi("tao_du_an", json!({"tieu_de": tieu_de, "preset": preset}), None, Some(format!("tao_du_an:{ma}")))?;
+    da.nhat_ky.ghi(
+        "tao_du_an",
+        json!({"tieu_de": tieu_de, "preset": preset}),
+        None,
+        Some(format!("tao_du_an:{ma}")),
+    )?;
     Ok(da)
 }
 
@@ -230,9 +385,13 @@ fn liet_ke_nguon(da: &DuAn) -> KetQua<Vec<String>> {
     Ok(kq)
 }
 
-/// So nguồn hiện tại với manifest. Trả (khớp, lệch, thiếu, thừa).
-pub fn kiem_manifest_nguon(da: &DuAn) -> KetQua<(bool, Vec<String>, Vec<String>, Vec<String>)> {
-    let man = doc_json(&da.p(TEP_MANIFEST_NGUON)?).map_err(|_| Loi::DuAn("chưa lập manifest nguồn".into()))?;
+/// (khớp, lệch, thiếu, thừa)
+pub type DoiChieuNguon = (bool, Vec<String>, Vec<String>, Vec<String>);
+
+/// So nguồn hiện tại với manifest.
+pub fn kiem_manifest_nguon(da: &DuAn) -> KetQua<DoiChieuNguon> {
+    let man = doc_json(&da.p(TEP_MANIFEST_NGUON)?)
+        .map_err(|_| Loi::DuAn("chưa lập manifest nguồn".into()))?;
     let (mut lech, mut thieu) = (vec![], vec![]);
     let mut cu = vec![];
     for f in man["files"].as_array().into_iter().flatten() {
@@ -244,6 +403,14 @@ pub fn kiem_manifest_nguon(da: &DuAn) -> KetQua<(bool, Vec<String>, Vec<String>,
         }
         cu.push(rel);
     }
-    let thua: Vec<String> = liet_ke_nguon(da)?.into_iter().filter(|r| !cu.contains(r)).collect();
-    Ok((lech.is_empty() && thieu.is_empty() && thua.is_empty(), lech, thieu, thua))
+    let thua: Vec<String> = liet_ke_nguon(da)?
+        .into_iter()
+        .filter(|r| !cu.contains(r))
+        .collect();
+    Ok((
+        lech.is_empty() && thieu.is_empty() && thua.is_empty(),
+        lech,
+        thieu,
+        thua,
+    ))
 }

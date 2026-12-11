@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NovelStudio</title>
+<style>
+:root{
+  --dem:#1d2540; --dem-2:#2a3456; --muc:#1a1f2b; --giay:#eef1f5; --trang:#ffffff;
+  --vien:#cfd6e2; --nhat:#5d6880; --den:#e8b04b; --xong:#2f8f5b; --lai:#b7791f; --chan:#b83a3a;
+  --serif:Cambria,"Noto Serif","Times New Roman",serif;
+  --sans:"Segoe UI",system-ui,"Noto Sans",Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:15px/1.55 var(--sans);color:var(--muc);background:var(--giay);display:grid;grid-template-columns:270px 1fr;min-height:100vh}
+button,input,select,textarea{font:inherit}
+:focus-visible{outline:3px solid var(--den);outline-offset:2px}
+aside{background:var(--dem);color:#dfe4f0;display:flex;flex-direction:column;padding:22px 16px;gap:18px}
+aside h1{font:600 26px/1.1 var(--serif);margin:0 6px;color:#fff;letter-spacing:.2px}
+aside h1 small{display:block;font:13px var(--sans);color:#9aa6c2;margin-top:6px}
+.ds{display:flex;flex-direction:column;gap:4px;overflow:auto;flex:1}
+.ds button{all:unset;cursor:pointer;padding:10px 10px;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:2px 8px}
+.ds button:hover{background:var(--dem-2)}
+.ds button[aria-current=true]{background:#36426b;box-shadow:inset 3px 0 0 var(--den)}
+.ds .ten{color:#fff;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds .ma{font-size:12px;color:#9aa6c2}
+.ds .tien{grid-row:1/3;grid-column:2;align-self:center;font-size:12px;color:#c9d1e4}
+.nut-phu{display:flex;flex-direction:column;gap:8px}
+.nut{cursor:pointer;border:1px solid transparent;border-radius:8px;padding:8px 14px;background:var(--dem);color:#fff;font-weight:600}
+.nut:hover{background:#334069}
+.nut:disabled{opacity:.45;cursor:not-allowed}
+.nut.vang{background:var(--den);color:#2b2108}
+.nut.vang:hover{background:#f0c066}
+.nut.vien{background:transparent;color:inherit;border-color:currentColor}
+aside .nut.vien{color:#dfe4f0;border-color:#4a5681}
+.he-thong{font-size:12.5px;color:#aab4cc;border-top:1px solid #39446a;padding-top:12px;display:grid;gap:4px}
+.cham{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+main{padding:28px 36px 60px;max-width:1180px;width:100%}
+.dau{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.dau h2{font:600 32px/1.15 var(--serif);margin:0}
+.dau p{margin:6px 0 0;color:var(--nhat)}
+.trong{margin:80px auto;max-width:520px;text-align:center;color:var(--nhat)}
+.trong h2{font:600 28px var(--serif);color:var(--muc)}
+/* dải phim: chuỗi 9 bước */
+.phim{margin:26px 0 0;background:var(--muc);border-radius:10px;padding:16px 12px;position:relative;overflow-x:auto}
+.phim::before,.phim::after{content:"";position:absolute;left:12px;right:12px;height:8px;background:radial-gradient(circle,#3b4258 2.6px,transparent 3px) 0 0/18px 8px repeat-x}
+.phim::before{top:4px}.phim::after{bottom:4px}
+.khung-ds{display:grid;grid-template-columns:repeat(9,minmax(104px,1fr));gap:8px;margin:6px 0}
+.khung{all:unset;cursor:pointer;background:#2c3346;color:#e6e9f2;border-radius:4px;padding:10px 10px 9px;min-height:84px;display:flex;flex-direction:column;justify-content:space-between;border-top:4px solid #555e78}
+.khung:hover{background:#353d55}
+.khung[aria-selected=true]{background:#f3f5f9;color:var(--muc)}
+.khung .so{font:600 22px/1 var(--serif);opacity:.85}
+.khung .tn{font-weight:600;font-size:14px;line-height:1.25}
+.khung .tt{font-size:12px;opacity:.8}
+.khung.xong{border-top-color:var(--xong)}
+.khung.can_chay_lai{border-top-color:var(--lai)}
+.khung.dang{border-top-color:var(--den);animation:nhip 1.2s ease-in-out infinite}
+@keyframes nhip{50%{border-top-color:#fff3d6}}
+@media (prefers-reduced-motion:reduce){.khung.dang{animation:none}}
+.thanh-chay{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:14px 0 0;flex-wrap:wrap}
+.tac-vu{color:var(--nhat);font-size:14px}
+.tac-vu b{color:var(--muc)}
+section.the{background:var(--trang);border:1px solid var(--vien);border-radius:10px;padding:20px 22px;margin-top:20px}
+section.the h3{font:600 20px var(--serif);margin:0 0 4px}
+section.the > p.mo{margin:0 0 14px;color:var(--nhat);max-width:72ch}
+.loi{background:#fbeaea;border-left:4px solid var(--chan);padding:10px 14px;border-radius:6px;white-space:pre-wrap;max-height:220px;overflow:auto}
+.on{background:#e7f4ec;border-left:4px solid var(--xong);padding:10px 14px;border-radius:6px}
+.canh{background:#fdf3e1;border-left:4px solid var(--lai);padding:10px 14px;border-radius:6px}
+.video{display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:start}
+.video figure{margin:0}
+.video video{width:100%;background:#000;border-radius:6px;max-height:520px}
+.video figcaption{font-size:13px;color:var(--nhat);margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e3e7ee;vertical-align:top}
+th{font-weight:600;color:var(--nhat)}
+.anh-ds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.anh-ds img{width:100%;border-radius:4px;display:block}
+.the-tag{display:inline-block;background:#e9edf4;border-radius:20px;padding:3px 10px;margin:3px 4px 0 0;font-size:13.5px}
+form.quyen{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;max-width:820px}
+form.quyen label{display:grid;gap:4px;font-weight:600;font-size:14px}
+form.quyen .rong{grid-column:1/-1}
+form.quyen input,form.quyen select,form.quyen textarea{font-weight:400;padding:8px 10px;border:1px solid var(--vien);border-radius:6px;background:#fff}
+fieldset{border:1px solid var(--vien);border-radius:6px;padding:8px 12px}
+fieldset label{display:flex!important;font-weight:400!important;align-items:center;gap:8px}
+.nk{max-height:360px;overflow:auto;font-size:13.5px}
+.nk td:first-child{color:var(--nhat);white-space:nowrap}
+dialog{border:none;border-radius:10px;padding:22px;max-width:460px;width:90%}
+dialog::backdrop{background:rgba(20,26,45,.5)}
+dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
+dialog input{padding:8px 10px;border:1px solid var(--vien);border-radius:6px;font-weight:400}
+.hang{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+@media (max-width:820px){body{grid-template-columns:1fr}aside{flex-direction:row;flex-wrap:wrap}.ds{flex-basis:100%}main{padding:20px 16px}.video,form.quyen{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>NovelStudio<small>Biến truyện thành phim</small></h1>
+  <nav class="ds" id="ds" aria-label="Danh sách truyện"></nav>
+  <div class="nut-phu">
+    <button class="nut vang" id="nut-moi">Thêm truyện mới</button>
+    <button class="nut vien" id="nut-mau">Tạo truyện mẫu để chạy thử</button>
+  </div>
+  <div class="he-thong" id="he-thong"></div>
+</aside>
+<main id="chinh"><div class="trong"><h2>Đang mở…</h2></div></main>
+
+<dialog id="hop-moi">
+  <form method="dialog" id="form-moi">
+    <h3 style="font:600 22px var(--serif);margin:0 0 14px">Thêm truyện mới</h3>
+    <label>Tên truyện<input name="tieu_de" required></label>
+    <label>Tác giả<input name="tac_gia"></label>
+    <label>Thể loại<input name="the_loai"></label>
+    <div class="hang"><button class="nut vien" value="huy" formnovalidate>Hủy</button><button class="nut" value="ok">Tạo truyện</button></div>
+  </form>
+</dialog>
+
+<script>
+const H = {"X-NovelStudio": "1"};
+let tq = null, ma = null, ct = null, buocChon = null, hen = null;
+const $ = s => document.querySelector(s);
+const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TQ = {DA_UY_QUYEN: "đã được phép", HAN_CHE: "được phép có giới hạn", CHUA_RO: "chưa rõ", TU_CHOI: "bị từ chối", HET_HAN: "hết hạn"};
+const TT = {xong: "Xong", chua_chay: "Chưa chạy", can_chay_lai: "Cần chạy lại"};
+const HD = {phan_tich_noi_bo: "Phân tích truyện nội bộ", tao_tai_san_noi_bo: "Tạo hình, giọng, video nội bộ", dung_giong: "Dùng giọng đọc AI", dung_anh_tham_chieu: "Dùng ảnh tham chiếu", phat_hanh_cong_khai: "Đăng công khai", kiem_tien: "Kiếm tiền"};
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, {...opt, headers: {...H, ...(opt.headers || {})}});
+  const j = await r.json().catch(() => ({loi: "phản hồi lạ từ app"}));
+  if (!r.ok) throw new Error(j.loi || r.statusText);
+  return j;
+}
+
+async function taiTongQuan() {
+  tq = await api("/api/tong_quan");
+  const ds = $("#ds");
+  ds.innerHTML = tq.du_an.length ? "" : '<p style="color:#9aa6c2;margin:6px">Chưa có truyện nào.</p>';
+  for (const d of tq.du_an) {
+    if (d.loi) { ds.insertAdjacentHTML("beforeend", `<p class="loi" style="font-size:12px">${e(d.loi)}</p>`); continue; }
+    const b = document.createElement("button");
+    b.innerHTML = `<span class="ten">${e(d.tieu_de)}</span><span class="ma">${e(d.ma)}</span><span class="tien">${d.so_buoc_xong}/9</span>`;
+    b.setAttribute("aria-current", d.ma === ma);
+    b.onclick = () => chon(d.ma);
+    ds.append(b);
+  }
+  const api_ok = tq.cong.EXTERNAL_API === "CONNECTED";
+  $("#he-thong").innerHTML =
+    `<div><span class="cham" style="background:${api_ok ? "var(--den)" : "#7f8aa6"}"></span>API trả phí: ${api_ok ? "đã mở, ngân sách " + e(tq.cong.ngan_sach_usd) + " USD" : "đang tắt (0 đồng)"}</div>` +
+    `<div><span class="cham" style="background:${tq.ffmpeg.ok ? "var(--xong)" : "var(--chan)"}"></span>FFmpeg: ${tq.ffmpeg.ok ? "sẵn sàng" : "chưa có"}</div>` +
+    (tq.ffmpeg.ok ? "" : `<div style="color:#f3b4b4">${e(tq.ffmpeg.loi)}</div>`) +
+    (tq.cong.loi.length ? `<div style="color:#f3b4b4">Cổng an toàn lỗi, coi như đóng: ${e(tq.cong.loi.join("; "))}</div>` : "");
+  if (!ma && tq.du_an.length) chon(tq.du_an.find(d => d.ma)?.ma);
+  if (!tq.du_an.length) $("#chinh").innerHTML = `<div class="trong"><h2>Chưa có truyện nào</h2><p>Bấm <b>Tạo truyện mẫu để chạy thử</b> để xem cả quy trình trong vài phút, hoặc <b>Thêm truyện mới</b> rồi nhập file PDF, Word hay TXT.</p></div>`;
+}
+
+async function chon(m) { ma = m; buocChon = null; document.querySelectorAll("#ds button").forEach(b => b.setAttribute("aria-current", b.querySelector(".ma").textContent === m)); await taiChiTiet(); }
+
+async function taiChiTiet() {
+  if (!ma) return;
+  ct = await api("/api/du_an/" + ma);
+  const tv = ct.tac_vu;
+  const dangChay = tv && !tv.xong;
+  if (!buocChon) buocChon = (ct.buoc.find(b => b.trang_thai !== "xong") || ct.buoc[8]).ma;
+  const quyenOk = ct.quyen_phan_tich.dat;
+  let h = `<div class="dau"><div><h2>${e(ct.tieu_de)}</h2><p>Mã ${e(ct.ma)}, ${ct.so_chuong.toLocaleString("vi")} chương, tác giả ${e(ct.ho_so.tac_gia || "chưa ghi")}</p></div>
+    <button class="nut vien" onclick="api('/api/du_an/${ma}/mo_thu_muc',{method:'POST'})">Mở thư mục dự án</button></div>`;
+  h += `<div class="phim" role="tablist" aria-label="Các bước làm phim"><div class="khung-ds">` + ct.buoc.map(b => {
+    const dang = dangChay && (tv.viec === b.ma || (tv.viec === "tat_ca" && b.trang_thai !== "xong"));
+    return `<button class="khung ${dang ? "dang" : b.trang_thai}" role="tab" aria-selected="${b.ma === buocChon}" onclick="buocChon='${b.ma}';taiChiTiet()">
+      <span class="so">${b.so}</span><span class="tn">${e(b.ten)}</span><span class="tt">${dang ? "Đang chạy…" : TT[b.trang_thai]}</span></button>`;
+  }).join("") + `</div></div>`;
+  h += `<div class="thanh-chay"><div class="tac-vu">${trangThaiTacVu(tv)}</div>
+    <button class="nut vang" ${dangChay || !ct.so_chuong ? "disabled" : ""} onclick="chay('tat_ca')">Chạy cả quy trình (giả lập, 0 đồng)</button></div>`;
+  if (tv && tv.xong && tv.loi) h += `<div class="loi" style="margin-top:12px">${e(tv.loi)}</div>`;
+  h += theBuoc(ct.buoc.find(b => b.ma === buocChon), dangChay, quyenOk);
+  h += theQuyen();
+  h += theNhatKy();
+  $("#chinh").innerHTML = h;
+  clearTimeout(hen);
+  if (dangChay) hen = setTimeout(() => taiChiTiet().catch(baoLoi), 1500);
+  else if (tv && tv.xong && !tv.daBao) { tv.daBao = true; taiTongQuan(); }
+}
+
+function trangThaiTacVu(tv) {
+  if (!tv) return "Bấm từng khung phim để xem và chạy từng bước.";
+  const ten = tv.viec === "tat_ca" ? "Cả quy trình" : (ct.buoc.find(b => b.ma === tv.viec)?.ten || tv.viec);
+  const cuoi = tv.nhat_ky.length ? " · " + e(tv.nhat_ky[tv.nhat_ky.length - 1]) : "";
+  if (!tv.xong) return `<b>Đang chạy ${e(ten)}</b>${cuoi}. Bước dựng phim mất vài phút.`;
+  return tv.loi ? `<b>${e(ten)}</b> dừng vì lỗi (xem bên dưới).` : `<b>${e(ten)}</b> đã xong.`;
+}
+
+function theBuoc(b, dangChay, quyenOk) {
+  const r = ct.ket_qua;
+  let h = `<section class="the"><h3>${b.so}. ${e(b.ten)}</h3><p class="mo">${e(b.mo_ta)}</p>`;
+  if (b.ma === "nhap") {
+    h += `<p>${ct.so_chuong ? `Đã có <b>${ct.so_chuong.toLocaleString("vi")}</b> chương. Nhập lại sẽ chỉ đối chiếu, không ghi đè bản gốc.` : "Chọn file truyện (PDF, Word .docx hoặc .txt). Chương cần có dòng tiêu đề dạng “Chương 1: Tên chương”."}</p>
+      <input type="file" id="tep" accept=".pdf,.docx,.txt" ${dangChay ? "disabled" : ""}> <button class="nut" ${dangChay ? "disabled" : ""} onclick="nhap()">Nhập truyện</button>`;
+    if (ct.tac_vu && ct.tac_vu.viec === "nhap" && ct.tac_vu.ket_qua) {
+      const k = ct.tac_vu.ket_qua;
+      h += `<div class="${k.lech_voi_ban_co.length ? "canh" : "on"}" style="margin-top:12px">Tách được ${k.so_chuong} chương. ${k.da_ghi ? "Đã lưu vào dự án." : e(k.ghi_chu)}
+        ${k.tieu_de_lap_da_gop.length ? "<br>Gộp tiêu đề bị lặp trong file: " + e(k.tieu_de_lap_da_gop.join(", ")) : ""}
+        ${k.lech_voi_ban_co.length ? "<br>Khác bản đang có: " + e(k.lech_voi_ban_co.slice(0, 10).join("; ")) : ""}</div>`;
+    }
+  } else {
+    if (b.ma === "bible" && !quyenOk) h += `<div class="canh" style="margin-bottom:12px">Cần khai <b>Quyền sử dụng</b> ở mục bên dưới trước khi phân tích truyện: ${e(ct.quyen_phan_tich.ly_do.join("; "))}</div>`;
+    h += `<button class="nut" ${dangChay || !ct.so_chuong ? "disabled" : ""} onclick="chay('${b.ma}')">${b.trang_thai === "chua_chay" ? "Chạy bước này" : "Chạy lại bước này"}</button>`;
+    h += ketQuaBuoc(b.ma, r);
+  }
+  return h + `</section>`;
+}
+
+function tep(rel) { return `/tep/${ma}/${rel.split("/").map(encodeURIComponent).join("/")}`; }
+
+function ketQuaBuoc(m, r) {
+  if (m === "bible" && r.bible) return `<p style="margin-top:14px">Nhân vật tìm thấy trong ${r.bible.chuong.length} chương đầu:</p>` +
+    (r.bible.nhan_vat.map(n => `<span class="the-tag">${e(n.ten)} · ${n.so_lan_xuat_hien} lần</span>`).join("") || "<p>Chưa thấy tên riêng nào lặp lại.</p>") +
+    `<p class="mo" style="margin-top:10px">${e(r.bible.ghi_chu)}</p>`;
+  if (m === "nhan_vat" && r.bible) return `<div class="anh-ds" style="margin-top:14px">` + r.bible.nhan_vat.map(n => `<figure style="margin:0"><img alt="${e(n.ten)}" src="${tep("04_ho_so_nhan_vat/tham_chieu_goc/" + n.id + "_gia_lap.png")}" onerror="this.remove()"><figcaption>${e(n.ten)}</figcaption></figure>`).join("") + `</div>`;
+  if (m === "kich_ban" && r.shot) return `<table style="margin-top:14px"><thead><tr><th>Shot</th><th>Giây</th><th>Lời dẫn / phụ đề</th></tr></thead><tbody>` +
+    r.shot.shots.map(s => `<tr><td>${e(s.ma_shot)}</td><td>${s.thoi_luong}</td><td>${e(s.loi_dan)}</td></tr>`).join("") + `</tbody></table>`;
+  if (m === "hinh" && r.shot) return `<div class="anh-ds" style="margin-top:14px">` + r.shot.shots.map(s => `<img loading="lazy" alt="${e(s.ma_shot)}" src="${tep("09_tai_san_hinh_anh/da_duyet/" + ma + "_" + s.ma_shot + "_keyframe_gia_lap.png")}" onerror="this.remove()">`).join("") + `</div>`;
+  if (m === "long_tieng") return `<p style="margin-top:14px">Giọng giả lập là tín hiệu thử, chưa phải giọng người. Giai đoạn sau sẽ nối Edge TTS (miễn phí) hoặc ElevenLabs.</p><audio controls src="${tep("10_am_thanh_va_long_tieng/tap01_giong_gia_lap.wav")}"></audio>`;
+  if ((m === "dung_phim" || m === "kiem_dinh") && r.render) {
+    const v = r.render.dau_ra.filter(x => x.duong_dan.endsWith(".mp4"));
+    let h = `<div class="video" style="margin-top:14px">` + v.map(x => `<figure><video controls preload="metadata" src="${tep(x.duong_dan)}"></video><figcaption>${e(x.duong_dan.split("/").pop())} · ${x.thong_so.rong}×${x.thong_so.cao} · ${x.thong_so.thoi_luong.toFixed(1)} giây · ${(x.size / 1e6).toFixed(1)} MB</figcaption></figure>`).join("") + `</div>`;
+    if (m === "kiem_dinh" && r.qc) h = (r.qc.length ? `<table style="margin-top:14px"><thead><tr><th>Mức</th><th>Video</th><th>Phát hiện</th></tr></thead><tbody>` + r.qc.map(p => `<tr><td>${e(p.muc_do)}</td><td>${e(p.doi_tuong.split("/").pop())}</td><td>${e(p.mo_ta)}</td></tr>`).join("") + `</tbody></table>` : `<div class="on" style="margin-top:14px">Không có phát hiện kỹ thuật nào (khung đen, đứng hình, im lặng, độ to đều trong ngưỡng đề xuất).</div>`) ;
+    return h;
+  }
+  if (m === "xuat_ban" && r.xuat_ban) {
+    const k = r.xuat_ban.ket_luan;
+    return `<div class="${k.dat ? "on" : "canh"}" style="margin-top:14px"><b>${k.dat ? "Đủ điều kiện phát hành" : "Chưa được phát hành"}</b>. App không bao giờ tự đăng lên mạng.<ul>${k.ly_do.map(l => `<li>${e(l)}</li>`).join("")}</ul></div>`;
+  }
+  return "";
+}
+
+function theQuyen() {
+  const q = ct.quyen || {};
+  const ok = ct.quyen_phan_tich.dat;
+  const pv = q.pham_vi || [];
+  return `<section class="the"><h3>Quyền sử dụng truyện</h3>
+    <p class="mo">Anh tự khai. App chỉ dùng thông tin này để chặn những việc chưa được phép, không tự quyết thay anh. Hiện tại: <b>${e(TQ[q.trang_thai] || "chưa khai")}</b>${q.nguoi_xac_nhan ? ", xác nhận bởi " + e(q.nguoi_xac_nhan) : ""}.</p>
+    ${ok ? "" : `<div class="canh" style="margin-bottom:12px">${e(ct.quyen_phan_tich.ly_do.join("; "))}</div>`}
+    <form class="quyen" onsubmit="luuQuyen(event)">
+      <label>Tình trạng quyền<select name="trang_thai">${["DA_UY_QUYEN","HAN_CHE","CHUA_RO","TU_CHOI","HET_HAN"].map(t => `<option ${q.trang_thai === t ? "selected" : ""} value="${t}">${{DA_UY_QUYEN:"Đã được phép",HAN_CHE:"Được phép có giới hạn",CHUA_RO:"Chưa rõ",TU_CHOI:"Bị từ chối",HET_HAN:"Hết hạn"}[t]}</option>`).join("")}</select></label>
+      <label>Người xác nhận (tên anh)<input name="nguoi" required value="${e(q.nguoi_xac_nhan && !q.nguoi_xac_nhan.startsWith("du_lieu") ? q.nguoi_xac_nhan : "")}"></label>
+      <fieldset class="rong"><legend>Được phép làm gì</legend>${Object.entries(HD).map(([k, v]) => `<label><input type="checkbox" name="pv" value="${k}" ${pv.includes(k) ? "checked" : ""}>${v}</label>`).join("")}</fieldset>
+      <label class="rong">Bằng chứng (đã xin phép ai, khi nào, bằng cách nào)<textarea name="bc" rows="3" required></textarea></label>
+      <label>Hết hạn (nếu có)<input type="date" name="het_han"></label>
+      <div class="hang" style="align-items:end"><button class="nut">Lưu quyền sử dụng</button></div>
+    </form></section>`;
+}
+
+function theNhatKy() {
+  const n = ct.nhat_ky;
+  return `<section class="the"><h3>Nhật ký</h3><p class="mo">Mọi việc đã làm trên truyện này, ghi nối tiếp và có mã băm chống sửa. ${n.hong ? "" : "Nhật ký nguyên vẹn."}</p>
+    ${n.hong ? `<div class="loi">Nhật ký có dấu hiệu bị sửa hoặc hỏng: ${e(n.van_de.join("; "))}</div>` : ""}
+    <div class="nk"><table><tbody>${n.gan_day.map(x => `<tr><td>${e((x.luc || "").replace("T", " ").replace("Z", ""))}</td><td>${e(x.loai)}</td><td>${e(tomTat(x))}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
+
+function tomTat(x) {
+  const d = x.du_lieu || {};
+  if (x.loai === "chuyen_trang_thai") return `${d.tu} → ${d.den}${d.ly_do ? " (" + d.ly_do + ")" : ""}`;
+  if (x.loai === "buoc_xong") return `bước ${d.buoc}`;
+  if (x.loai === "nhap_truyen") return `${d.so_chuong} chương từ ${d.nguon}`;
+  if (x.loai === "danh_gia_phat_hanh") return d.dat ? "đạt" : "bị chặn";
+  return JSON.stringify(d).slice(0, 140);
+}
+
+async function chay(b) { try { await api(`/api/du_an/${ma}/chay/${b}`, {method: "POST"}); await taiChiTiet(); } catch (x) { baoLoi(x); } }
+
+async function nhap() {
+  const f = $("#tep").files[0];
+  if (!f) return baoLoi(new Error("Chưa chọn file truyện."));
+  try { await api(`/api/du_an/${ma}/nhap?ten=${encodeURIComponent(f.name)}`, {method: "POST", body: f}); await taiChiTiet(); } catch (x) { baoLoi(x); }
+}
+
+async function luuQuyen(ev) {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  try {
+    await api(`/api/du_an/${ma}/quyen`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+      trang_thai: f.get("trang_thai"), pham_vi: f.getAll("pv"), nguoi_xac_nhan: f.get("nguoi"), mo_ta_bang_chung: f.get("bc"), het_han: f.get("het_han") || null})});
+    await taiChiTiet();
+  } catch (x) { baoLoi(x); }
+}
+
+function baoLoi(x) {
+  const d = document.createElement("div");
+  d.className = "loi"; d.setAttribute("role", "alert");
+  d.style.cssText = "position:fixed;right:20px;bottom:20px;max-width:460px;z-index:9";
+  d.textContent = x.message; document.body.append(d); setTimeout(() => d.remove(), 9000);
+}
+
+$("#nut-moi").onclick = () => $("#hop-moi").showModal();
+$("#form-moi").onsubmit = async ev => {
+  if (ev.submitter?.value !== "ok") return;
+  const f = new FormData(ev.target);
+  try { const r = await api("/api/du_an", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(Object.fromEntries(f))}); ev.target.reset(); ma = r.ma; buocChon = "nhap"; await taiTongQuan(); await taiChiTiet(); } catch (x) { baoLoi(x); }
+};
+$("#nut-mau").onclick = async () => { try { const r = await api("/api/du_an_mau", {method: "POST"}); ma = r.ma; buocChon = null; await taiTongQuan(); await taiChiTiet(); } catch (x) { baoLoi(x); } };
+taiTongQuan().catch(baoLoi);
+</script>
+</body>
+</html>

@@ -62,9 +62,13 @@ pub fn doc_json(p: &Path) -> KetQua<Value> {
 
 /// Ghi file tạm cùng thư mục -> fsync -> đổi tên. Không bao giờ để file đích dở dang.
 pub fn ghi_byte_nguyen_tu(p: &Path, du_lieu: &[u8]) -> KetQua<()> {
-    let thu_muc = p.parent().ok_or_else(|| Loi::DuongDan(format!("không có thư mục cha: {}", p.display())))?;
+    let thu_muc = p
+        .parent()
+        .ok_or_else(|| Loi::DuongDan(format!("không có thư mục cha: {}", p.display())))?;
     fs::create_dir_all(thu_muc)?;
-    let mut tam = tempfile::Builder::new().prefix(".tam_").tempfile_in(thu_muc)?;
+    let mut tam = tempfile::Builder::new()
+        .prefix(".tam_")
+        .tempfile_in(thu_muc)?;
     tam.write_all(du_lieu)?;
     tam.as_file().sync_all()?;
     tam.persist(p).map_err(|e| Loi::Io(e.error))?;
@@ -76,7 +80,10 @@ pub fn ghi_json_nguyen_tu(p: &Path, v: &Value) -> KetQua<()> {
     let du_lieu = serde_json::to_vec_pretty(v)?;
     ghi_byte_nguyen_tu(p, &du_lieu)?;
     if fs::read(p)? != du_lieu {
-        return Err(Loi::Io(std::io::Error::other(format!("ghi xong nhưng đọc lại không khớp: {}", p.display()))));
+        return Err(Loi::Io(std::io::Error::other(format!(
+            "ghi xong nhưng đọc lại không khớp: {}",
+            p.display()
+        ))));
     }
     Ok(())
 }
@@ -120,7 +127,10 @@ mod tests {
     #[test]
     fn json_on_dinh_sap_khoa_va_giu_unicode() {
         let v = json!({"b": 1, "a": "Đèn", "c": [true, null]});
-        assert_eq!(String::from_utf8(json_on_dinh(&v)).unwrap(), r#"{"a":"Đèn","b":1,"c":[true,null]}"#);
+        assert_eq!(
+            String::from_utf8(json_on_dinh(&v)).unwrap(),
+            r#"{"a":"Đèn","b":1,"c":[true,null]}"#
+        );
     }
 
     #[test]

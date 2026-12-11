@@ -48,18 +48,37 @@ fn la_tieu_de(dong: &str) -> bool {
 
 /// Đọc file truyện thành danh sách đoạn theo đuôi file.
 pub fn doc_doan(p: &Path) -> KetQua<Vec<String>> {
-    let duoi = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let duoi = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     let doan = match duoi.as_str() {
         "pdf" => noi_dong_pdf(&doc_dong_pdf(p)?),
         "docx" => doc_docx(p)?,
         "txt" | "md" => {
             let b = std::fs::read(p)?;
             let s = String::from_utf8(b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&b).to_vec())
-                .map_err(|_| Loi::NhapTruyen(format!("{} không phải UTF-8. Hãy lưu lại file dạng UTF-8.", p.display())))?;
-            s.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+                .map_err(|_| {
+                    Loi::NhapTruyen(format!(
+                        "{} không phải UTF-8. Hãy lưu lại file dạng UTF-8.",
+                        p.display()
+                    ))
+                })?;
+            s.lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect()
         }
-        "doc" => return Err(Loi::NhapTruyen("file .doc (Word cũ) chưa hỗ trợ: mở bằng Word rồi Lưu thành .docx".into())),
-        _ => return Err(Loi::NhapTruyen(format!("không hỗ trợ đuôi '.{duoi}' (chỉ nhận .pdf, .docx, .txt)"))),
+        "doc" => {
+            return Err(Loi::NhapTruyen(
+                "file .doc (Word cũ) chưa hỗ trợ: mở bằng Word rồi Lưu thành .docx".into(),
+            ));
+        }
+        _ => {
+            return Err(Loi::NhapTruyen(format!(
+                "không hỗ trợ đuôi '.{duoi}' (chỉ nhận .pdf, .docx, .txt)"
+            )));
+        }
     };
     if doan.iter().map(|d| d.chars().count()).sum::<usize>() < 50 {
         return Err(Loi::NhapTruyen(format!(
@@ -77,20 +96,27 @@ fn nap_pdfium() -> KetQua<pdfium_render::prelude::Pdfium> {
     if let Ok(p) = std::env::var("NOVELSTUDIO_PDFIUM") {
         thu.push(PathBuf::from(p));
     }
-    if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+    if let Some(d) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    {
         thu.push(Pdfium::pdfium_platform_library_name_at_path(&d));
     }
     thu.push(Pdfium::pdfium_platform_library_name_at_path("./"));
     for p in &thu {
-        if p.is_file() {
-            if let Ok(b) = Pdfium::bind_to_library(p) {
-                return Ok(Pdfium::new(b));
-            }
+        if p.is_file()
+            && let Ok(b) = Pdfium::bind_to_library(p)
+        {
+            return Ok(Pdfium::new(b));
         }
     }
-    Pdfium::bind_to_system_library().map(Pdfium::new).map_err(|e| {
-        Loi::NhapTruyen(format!("không nạp được PDFium ({e}). Đặt pdfium.dll cạnh NovelStudio.exe."))
-    })
+    Pdfium::bind_to_system_library()
+        .map(Pdfium::new)
+        .map_err(|e| {
+            Loi::NhapTruyen(format!(
+                "không nạp được PDFium ({e}). Đặt pdfium.dll cạnh NovelStudio.exe."
+            ))
+        })
 }
 
 /// Một dòng chữ trong PDF kèm cỡ chữ lớn nhất của dòng (để nhận ra tiêu đề in to).
@@ -102,16 +128,30 @@ pub struct DongPdf {
 
 fn doc_dong_pdf(p: &Path) -> KetQua<Vec<DongPdf>> {
     let pdfium = nap_pdfium()?;
-    let tl = pdfium
-        .load_pdf_from_file(p, None)
-        .map_err(|e| Loi::NhapTruyen(format!("không mở được PDF {} ({e}). File có mật khẩu hoặc bị hỏng?", p.display())))?;
+    let tl = pdfium.load_pdf_from_file(p, None).map_err(|e| {
+        Loi::NhapTruyen(format!(
+            "không mở được PDF {} ({e}). File có mật khẩu hoặc bị hỏng?",
+            p.display()
+        ))
+    })?;
     let mut dong = vec![];
     for trang in tl.pages().iter() {
-        let text = trang.text().map_err(|e| Loi::NhapTruyen(format!("lỗi đọc chữ trong PDF: {e}")))?;
-        let mut d = DongPdf { chu: String::new(), co_chu: 0.0 };
+        let text = trang
+            .text()
+            .map_err(|e| Loi::NhapTruyen(format!("lỗi đọc chữ trong PDF: {e}")))?;
+        let mut d = DongPdf {
+            chu: String::new(),
+            co_chu: 0.0,
+        };
         for c in text.chars().iter() {
             match c.unicode_char() {
-                Some('\n') => dong.push(std::mem::replace(&mut d, DongPdf { chu: String::new(), co_chu: 0.0 })),
+                Some('\n') => dong.push(std::mem::replace(
+                    &mut d,
+                    DongPdf {
+                        chu: String::new(),
+                        co_chu: 0.0,
+                    },
+                )),
                 Some('\r') | None => {}
                 Some(ch) => {
                     if !ch.is_whitespace() {
@@ -144,7 +184,10 @@ fn co_chu_than(dong: &[DongPdf]) -> f32 {
     for d in dong.iter().filter(|d| d.co_chu > 0.0) {
         *dem.entry((d.co_chu * 2.0).round() as i32).or_default() += 1;
     }
-    dem.into_iter().max_by_key(|(k, n)| (*n, -*k)).map(|(k, _)| k as f32 / 2.0).unwrap_or(0.0)
+    dem.into_iter()
+        .max_by_key(|(k, n)| (*n, -*k))
+        .map(|(k, _)| k as f32 / 2.0)
+        .unwrap_or(0.0)
 }
 
 /// Nối các dòng PDF bị ngắt theo khổ trang thành đoạn văn.
@@ -203,7 +246,8 @@ pub fn noi_dong_pdf(dong: &[DongPdf]) -> Vec<String> {
 
 fn doc_docx(p: &Path) -> KetQua<Vec<String>> {
     let f = std::fs::File::open(p)?;
-    let mut z = zip::ZipArchive::new(f).map_err(|e| Loi::NhapTruyen(format!("{} không phải DOCX hợp lệ ({e})", p.display())))?;
+    let mut z = zip::ZipArchive::new(f)
+        .map_err(|e| Loi::NhapTruyen(format!("{} không phải DOCX hợp lệ ({e})", p.display())))?;
     let mut xml = String::new();
     z.by_name("word/document.xml")
         .map_err(|_| Loi::NhapTruyen("DOCX thiếu word/document.xml".into()))?
@@ -211,7 +255,10 @@ fn doc_docx(p: &Path) -> KetQua<Vec<String>> {
     let mut r = quick_xml::Reader::from_str(&xml);
     let (mut doan, mut dang, mut trong_t) = (vec![], String::new(), false);
     loop {
-        match r.read_event().map_err(|e| Loi::NhapTruyen(format!("DOCX hỏng XML: {e}")))? {
+        match r
+            .read_event()
+            .map_err(|e| Loi::NhapTruyen(format!("DOCX hỏng XML: {e}")))?
+        {
             Event::Start(e) if e.local_name().as_ref() == "t" => trong_t = true,
             Event::End(e) if e.local_name().as_ref() == "t" => trong_t = false,
             Event::Empty(e) if matches!(e.local_name().as_ref(), "tab") => dang.push(' '),
@@ -232,7 +279,12 @@ fn doc_docx(p: &Path) -> KetQua<Vec<String>> {
                 dang.extend(c);
             }
             Event::End(e) if e.local_name().as_ref() == "p" => {
-                doan.extend(dang.split('\n').map(str::trim).filter(|s| !s.is_empty()).map(String::from));
+                doan.extend(
+                    dang.split('\n')
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from),
+                );
                 dang.clear();
             }
             Event::Eof => break,
@@ -244,17 +296,25 @@ fn doc_docx(p: &Path) -> KetQua<Vec<String>> {
 
 /// Tách danh sách đoạn thành chương theo thứ tự xuất hiện tiêu đề.
 pub fn tach_chuong(doan: &[String]) -> KetQua<KetQuaTach> {
-    let mut kq = KetQuaTach { phan_dau: vec![], chuong: vec![], tieu_de_lap_da_gop: vec![] };
+    let mut kq = KetQuaTach {
+        phan_dau: vec![],
+        chuong: vec![],
+        tieu_de_lap_da_gop: vec![],
+    };
     for d in doan {
         if la_tieu_de(d) {
             // Tiêu đề lặp liền nhau (chưa có nội dung) là lỗi trình bày: gộp.
-            if let Some(c) = kq.chuong.last() {
-                if c.tieu_de == *d && c.doan.is_empty() {
-                    kq.tieu_de_lap_da_gop.push(d.clone());
-                    continue;
-                }
+            if let Some(c) = kq.chuong.last()
+                && c.tieu_de == *d
+                && c.doan.is_empty()
+            {
+                kq.tieu_de_lap_da_gop.push(d.clone());
+                continue;
             }
-            kq.chuong.push(Chuong { tieu_de: d.clone(), doan: vec![] });
+            kq.chuong.push(Chuong {
+                tieu_de: d.clone(),
+                doan: vec![],
+            });
         } else if let Some(c) = kq.chuong.last_mut() {
             c.doan.push(d.clone());
         } else {
@@ -294,24 +354,39 @@ pub fn nhap(da: &DuAn, nguon: &Path) -> KetQua<BaoCaoNhap> {
         for (i, c) in t.chuong.iter().enumerate() {
             let ten = ten_tep_chuong(i + 1);
             match da.doc_chuong(&ten) {
-                Ok((tieu_de, _)) if tieu_de.trim() == c.tieu_de => {}
-                Ok((tieu_de, _)) => lech.push(format!("{ten}: có '{}' / mới '{}'", tieu_de.trim(), c.tieu_de)),
+                Ok((s, _)) if s.lines().next().unwrap_or("").trim() == c.tieu_de => {}
+                Ok((s, _)) => lech.push(format!(
+                    "{ten}: có '{}' / mới '{}'",
+                    s.lines().next().unwrap_or("").trim(),
+                    c.tieu_de
+                )),
                 Err(_) => lech.push(format!("{ten}: chưa có trong dự án")),
             }
         }
         if co_san.len() != t.chuong.len() {
-            lech.push(format!("số chương: có {} / mới {}", co_san.len(), t.chuong.len()));
+            lech.push(format!(
+                "số chương: có {} / mới {}",
+                co_san.len(),
+                t.chuong.len()
+            ));
         }
         return Ok(BaoCaoNhap {
             so_chuong: t.chuong.len(),
             da_ghi: false,
             tieu_de_lap_da_gop: t.tieu_de_lap_da_gop,
             lech_voi_ban_co: lech,
-            ghi_chu: "dự án đã có chương: chỉ đối chiếu, không ghi đè (01_tai_lieu_goc bất biến)".into(),
+            ghi_chu: "dự án đã có chương: chỉ đối chiếu, không ghi đè (01_tai_lieu_goc bất biến)"
+                .into(),
         });
     }
-    let ten_nguon = nguon.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "nguon".into());
-    let duoi = nguon.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ten_nguon = nguon
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "nguon".into());
+    let duoi = nguon
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     let rel_nguon = format!("01_tai_lieu_goc/nguon_{duoi}/{ten_nguon}");
     let p_nguon = da.p(&rel_nguon)?;
     let byte_nguon = std::fs::read(nguon)?;
@@ -322,12 +397,18 @@ pub fn nhap(da: &DuAn, nguon: &Path) -> KetQua<BaoCaoNhap> {
     for (i, c) in t.chuong.iter().enumerate() {
         let p = thu_muc.join(ten_tep_chuong(i + 1));
         if p.exists() {
-            return Err(Loi::NhapTruyen(format!("{} đã tồn tại: dừng để không ghi đè", p.display())));
+            return Err(Loi::NhapTruyen(format!(
+                "{} đã tồn tại: dừng để không ghi đè",
+                p.display()
+            )));
         }
         ghi_van_ban_nguyen_tu(&p, &c.van_ban())?;
     }
     if !t.phan_dau.is_empty() {
-        ghi_van_ban_nguyen_tu(&da.p("01_tai_lieu_goc/phan_dau.txt")?, &(t.phan_dau.join("\n") + "\n"))?;
+        ghi_van_ban_nguyen_tu(
+            &da.p("01_tai_lieu_goc/phan_dau.txt")?,
+            &(t.phan_dau.join("\n") + "\n"),
+        )?;
     }
     da.nhat_ky.ghi(
         "nhap_truyen",
@@ -372,7 +453,10 @@ mod tests {
             ("Một dòng thân bài", 11.0),
         ]
         .iter()
-        .map(|(c, s)| DongPdf { chu: c.to_string(), co_chu: *s })
+        .map(|(c, s)| DongPdf {
+            chu: c.to_string(),
+            co_chu: *s,
+        })
         .collect();
         assert_eq!(
             noi_dong_pdf(&d),
@@ -390,10 +474,23 @@ mod tests {
 
     #[test]
     fn tach_chuong_gop_tieu_de_lap_va_giu_so_trung() {
-        let d = v(&["Tên truyện", "Chương 1: A", "x", "Chương 2: B", "Chương 2: B", "y", "Chương 2: B", "z"]);
+        let d = v(&[
+            "Tên truyện",
+            "Chương 1: A",
+            "x",
+            "Chương 2: B",
+            "Chương 2: B",
+            "y",
+            "Chương 2: B",
+            "z",
+        ]);
         let t = tach_chuong(&d).unwrap();
         assert_eq!(t.phan_dau, v(&["Tên truyện"]));
-        assert_eq!(t.chuong.len(), 3, "trùng số nhưng có nội dung riêng vẫn là chương riêng");
+        assert_eq!(
+            t.chuong.len(),
+            3,
+            "trùng số nhưng có nội dung riêng vẫn là chương riêng"
+        );
         assert_eq!(t.tieu_de_lap_da_gop, v(&["Chương 2: B"]));
         assert_eq!(t.chuong[1].van_ban(), "Chương 2: B\n\ny\n");
         assert!(tach_chuong(&v(&["không có chương"])).is_err());
@@ -406,7 +503,11 @@ mod tests {
         let p = d.path().join("truyện mẫu.docx");
         {
             let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
-            z.start_file("word/document.xml", zip::write::SimpleFileOptions::default()).unwrap();
+            z.start_file(
+                "word/document.xml",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
             use std::io::Write;
             let body = r#"<?xml version="1.0"?><w:document xmlns:w="x"><w:body>
 <w:p><w:r><w:t>Chương 1: Mở đầu</w:t></w:r></w:p>
@@ -415,9 +516,19 @@ mod tests {
             z.write_all(body.as_bytes()).unwrap();
             z.finish().unwrap();
         }
-        assert_eq!(doc_doan(&p).unwrap(), v(&["Chương 1: Mở đầu", "Tô Bình & sủng thú đi dạo rất lâu, rất lâu."]));
+        assert_eq!(
+            doc_doan(&p).unwrap(),
+            v(&[
+                "Chương 1: Mở đầu",
+                "Tô Bình & sủng thú đi dạo rất lâu, rất lâu."
+            ])
+        );
         let t = d.path().join("a.txt");
-        std::fs::write(&t, "\u{feff}Chương 1: A\r\nmột đoạn văn đủ dài để không bị coi là file rỗng nhé bạn\r\n").unwrap();
+        std::fs::write(
+            &t,
+            "\u{feff}Chương 1: A\r\nmột đoạn văn đủ dài để không bị coi là file rỗng nhé bạn\r\n",
+        )
+        .unwrap();
         assert_eq!(doc_doan(&t).unwrap().len(), 2);
         std::fs::write(&t, "").unwrap();
         assert!(doc_doan(&t).is_err());

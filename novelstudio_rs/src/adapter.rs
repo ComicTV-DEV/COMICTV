@@ -28,7 +28,15 @@ pub struct PhanHoi {
 
 impl PhanHoi {
     pub fn moi(loai: LoaiPhanHoi, ma_http: u16) -> Self {
-        Self { loai, du_lieu: None, usage: json!({}), retry_after: None, ma_http: Some(ma_http), ma_yeu_cau: None, ghi_chu: String::new() }
+        Self {
+            loai,
+            du_lieu: None,
+            usage: json!({}),
+            retry_after: None,
+            ma_http: Some(ma_http),
+            ma_yeu_cau: None,
+            ghi_chu: String::new(),
+        }
     }
 }
 
@@ -63,14 +71,20 @@ pub struct GiaLap {
 
 impl GiaLap {
     pub fn new(ham: impl Fn(&Value) -> Value + Send + Sync + 'static) -> Self {
-        Self { ham: Box::new(ham), kich_ban_gui: Mutex::default(), kich_ban_tra_cuu: Mutex::default(), so_lan_gui: Mutex::new(0) }
+        Self {
+            ham: Box::new(ham),
+            kich_ban_gui: Mutex::default(),
+            kich_ban_tra_cuu: Mutex::default(),
+            so_lan_gui: Mutex::new(0),
+        }
     }
     pub fn mac_dinh() -> Self {
         Self::new(|yc| json!({"gia_lap": true, "job_id": yc["job_id"]}))
     }
     pub fn voi_kich_ban(self, gui: &[&str], tra_cuu: &[&str]) -> Self {
         *self.kich_ban_gui.lock().expect("khóa") = gui.iter().map(|s| s.to_string()).collect();
-        *self.kich_ban_tra_cuu.lock().expect("khóa") = tra_cuu.iter().map(|s| s.to_string()).collect();
+        *self.kich_ban_tra_cuu.lock().expect("khóa") =
+            tra_cuu.iter().map(|s| s.to_string()).collect();
         self
     }
     pub fn dem_gui(&self) -> usize {
@@ -94,7 +108,12 @@ impl BoChuyenDoi for GiaLap {
             *d += 1;
             *d
         };
-        let kb = self.kich_ban_gui.lock().expect("khóa").pop_front().unwrap_or_else(|| "thanh_cong".into());
+        let kb = self
+            .kich_ban_gui
+            .lock()
+            .expect("khóa")
+            .pop_front()
+            .unwrap_or_else(|| "thanh_cong".into());
         let ma = format!("gl_{}_{n}", yc["job_id"].as_str().unwrap_or(""));
         let mut ph = match kb.as_str() {
             "thanh_cong" => {
@@ -103,12 +122,25 @@ impl BoChuyenDoi for GiaLap {
                 p.usage = json!({"input_tokens": 0, "output_tokens": 0});
                 p
             }
-            "het_gio_sau_gui" => return Err(LoiGui::KhongRo("giả lập: hết giờ sau khi đã gửi request".into())),
-            "429" => PhanHoi { retry_after: Some("30".into()), ..PhanHoi::moi(LoaiPhanHoi::TuChoi429, 429) },
+            "het_gio_sau_gui" => {
+                return Err(LoiGui::KhongRo(
+                    "giả lập: hết giờ sau khi đã gửi request".into(),
+                ));
+            }
+            "429" => PhanHoi {
+                retry_after: Some("30".into()),
+                ..PhanHoi::moi(LoaiPhanHoi::TuChoi429, 429)
+            },
             "429_khong_header" => PhanHoi::moi(LoaiPhanHoi::TuChoi429, 429),
             "500" => PhanHoi::moi(LoaiPhanHoi::LoiMayChu, 500),
-            "400" => PhanHoi { ghi_chu: "giả lập request sai".into(), ..PhanHoi::moi(LoaiPhanHoi::LoiNoiDung, 400) },
-            "401" => PhanHoi { ghi_chu: "giả lập key sai".into(), ..PhanHoi::moi(LoaiPhanHoi::LoiCauHinh, 401) },
+            "400" => PhanHoi {
+                ghi_chu: "giả lập request sai".into(),
+                ..PhanHoi::moi(LoaiPhanHoi::LoiNoiDung, 400)
+            },
+            "401" => PhanHoi {
+                ghi_chu: "giả lập key sai".into(),
+                ..PhanHoi::moi(LoaiPhanHoi::LoiCauHinh, 401)
+            },
             "tu_choi_an_toan" => PhanHoi::moi(LoaiPhanHoi::TuChoiAnToan, 200),
             x => return Err(LoiGui::KhongRo(format!("kịch bản giả lập lạ: {x}"))),
         };
@@ -116,7 +148,12 @@ impl BoChuyenDoi for GiaLap {
         Ok(ph)
     }
     fn tra_cuu(&self, yc: &Value) -> KetQuaDoiSoat {
-        let kb = self.kich_ban_tra_cuu.lock().expect("khóa").pop_front().unwrap_or_else(|| "UNKNOWN".into());
+        let kb = self
+            .kich_ban_tra_cuu
+            .lock()
+            .expect("khóa")
+            .pop_front()
+            .unwrap_or_else(|| "UNKNOWN".into());
         match kb.as_str() {
             "PRESENT" => KetQuaDoiSoat {
                 trang_thai: PRESENT,
@@ -129,7 +166,12 @@ impl BoChuyenDoi for GiaLap {
                     "ma_tham_chieu_ben_vung": format!("gl_tra_cuu_{}", yc["job_id"].as_str().unwrap_or("")),
                     "loai_tru_chap_nhan_muon": kb == "ABSENT_FINAL"});
                 let (tt, thieu) = danh_gia_vang_mat(&bc, &[NGUON_THAM_QUYEN_GIA_LAP]);
-                KetQuaDoiSoat { trang_thai: tt, phan_hoi: None, bang_chung: bc, ghi_chu: thieu.join("; ") }
+                KetQuaDoiSoat {
+                    trang_thai: tt,
+                    phan_hoi: None,
+                    bang_chung: bc,
+                    ghi_chu: thieu.join("; "),
+                }
             }
             _ => KetQuaDoiSoat::khong_ro("giả lập: không xác định"),
         }

@@ -17,7 +17,12 @@ pub struct KetQuaDoiSoat {
 
 impl KetQuaDoiSoat {
     pub fn khong_ro(ghi_chu: impl Into<String>) -> Self {
-        Self { trang_thai: UNKNOWN, phan_hoi: None, bang_chung: json!({}), ghi_chu: ghi_chu.into() }
+        Self {
+            trang_thai: UNKNOWN,
+            phan_hoi: None,
+            bang_chung: json!({}),
+            ghi_chu: ghi_chu.into(),
+        }
     }
     pub fn to_json(&self) -> Value {
         json!({"trang_thai": self.trang_thai, "bang_chung": self.bang_chung, "ghi_chu": self.ghi_chu})
@@ -27,16 +32,29 @@ impl KetQuaDoiSoat {
 /// ABSENT_FINAL chỉ khi đủ: nguồn có thẩm quyền, bằng chứng bền vững, loại trừ chấp nhận muộn.
 pub fn danh_gia_vang_mat(bc: &Value, nguon_hop_le: &[&str]) -> (&'static str, Vec<String>) {
     let mut thieu = vec![];
-    if !bc["nguon_tham_quyen"].as_str().is_some_and(|n| nguon_hop_le.contains(&n)) {
+    if !bc["nguon_tham_quyen"]
+        .as_str()
+        .is_some_and(|n| nguon_hop_le.contains(&n))
+    {
         thieu.push("nguồn không có thẩm quyền".to_string());
     }
-    if !bc["ma_tham_chieu_ben_vung"].as_str().is_some_and(|s| !s.is_empty()) {
+    if !bc["ma_tham_chieu_ben_vung"]
+        .as_str()
+        .is_some_and(|s| !s.is_empty())
+    {
         thieu.push("thiếu bằng chứng bền vững".into());
     }
     if bc["loai_tru_chap_nhan_muon"] != json!(true) {
         thieu.push("chưa loại trừ khả năng request muộn được chấp nhận".into());
     }
-    (if thieu.is_empty() { ABSENT_FINAL } else { UNKNOWN }, thieu)
+    (
+        if thieu.is_empty() {
+            ABSENT_FINAL
+        } else {
+            UNKNOWN
+        },
+        thieu,
+    )
 }
 
 fn so_nguyen_duong(v: &Value) -> Option<i64> {
@@ -50,13 +68,21 @@ pub fn chinh_sach_retry_hop_le(cs: &Value) -> (bool, String) {
     }
     for k in ["so_lan_toi_da", "han_chot_giay"] {
         if so_nguyen_duong(&r[k]).is_none() {
-            return (false, format!("CHINH_SACH_RETRY_THIEU_{}", k.to_uppercase()));
+            return (
+                false,
+                format!("CHINH_SACH_RETRY_THIEU_{}", k.to_uppercase()),
+            );
         }
     }
     (true, "OK".into())
 }
 
-pub fn quyet_dinh_retry(kq: &KetQuaDoiSoat, ma_phe_duyet: Option<&str>, cs: &Value, lan_da_dung: i64) -> (&'static str, String) {
+pub fn quyet_dinh_retry(
+    kq: &KetQuaDoiSoat,
+    ma_phe_duyet: Option<&str>,
+    cs: &Value,
+    lan_da_dung: i64,
+) -> (&'static str, String) {
     if kq.trang_thai == UNKNOWN {
         return ("outcome_unknown", "KHONG_DU_BANG_CHUNG_VANG_MAT".into());
     }
@@ -90,7 +116,10 @@ pub fn doc_retry_after(v: Option<&str>, bay_gio: Option<&str>) -> Option<i64> {
     Some((t - hien_tai).num_seconds().max(0))
 }
 
-pub fn quyet_dinh_429(retry_after: Option<&str>, cs: &Value) -> (&'static str, String, Option<i64>) {
+pub fn quyet_dinh_429(
+    retry_after: Option<&str>,
+    cs: &Value,
+) -> (&'static str, String, Option<i64>) {
     let Some(giay) = doc_retry_after(retry_after, None) else {
         return ("blocked_review", "RETRY_AFTER_THIEU_HOAC_SAI".into(), None);
     };
@@ -119,18 +148,36 @@ mod tests {
     #[test]
     fn chinh_sach_chua_chot_chan_retry() {
         let cs = json!({"retry": {"trang_thai": "CHUA_CHOT", "so_lan_toi_da": null}});
-        let kq = KetQuaDoiSoat { trang_thai: ABSENT_FINAL, phan_hoi: None, bang_chung: json!({}), ghi_chu: String::new() };
-        assert_eq!(quyet_dinh_retry(&kq, Some("pd"), &cs, 1).0, "blocked_review");
+        let kq = KetQuaDoiSoat {
+            trang_thai: ABSENT_FINAL,
+            phan_hoi: None,
+            bang_chung: json!({}),
+            ghi_chu: String::new(),
+        };
+        assert_eq!(
+            quyet_dinh_retry(&kq, Some("pd"), &cs, 1).0,
+            "blocked_review"
+        );
         assert_eq!(quyet_dinh_429(None, &cs).1, "RETRY_AFTER_THIEU_HOAC_SAI");
         assert_eq!(quyet_dinh_429(Some("30"), &cs).0, "blocked_review");
-        let cs = json!({"retry": {"trang_thai": "DA_CHOT", "so_lan_toi_da": 2, "han_chot_giay": 600}});
+        let cs =
+            json!({"retry": {"trang_thai": "DA_CHOT", "so_lan_toi_da": 2, "han_chot_giay": 600}});
         assert_eq!(quyet_dinh_429(Some("30"), &cs).0, "retry_wait");
-        assert_eq!(quyet_dinh_retry(&kq, Some("pd"), &cs, 2).1, "HET_SO_LAN_THU");
+        assert_eq!(
+            quyet_dinh_retry(&kq, Some("pd"), &cs, 2).1,
+            "HET_SO_LAN_THU"
+        );
     }
 
     #[test]
     fn retry_after_ngay_http() {
-        assert_eq!(doc_retry_after(Some("Wed, 21 Oct 2026 07:28:30 GMT"), Some("2026-10-21T07:28:00Z")), Some(30));
+        assert_eq!(
+            doc_retry_after(
+                Some("Wed, 21 Oct 2026 07:28:30 GMT"),
+                Some("2026-10-21T07:28:00Z")
+            ),
+            Some(30)
+        );
         assert_eq!(doc_retry_after(Some("-5"), None), None);
     }
 }

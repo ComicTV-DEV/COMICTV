@@ -6,7 +6,10 @@
 
 use crate::loi::{KetQua, Loi};
 use crate::nhat_ky::{KhoaTep, bam_ban_ghi};
-use crate::tien_ich::{bay_gio_utc, doc_json, ghi_byte_nguyen_tu, ghi_json_nguyen_tu, json_on_dinh, la_so_khong_am, sha256_bytes};
+use crate::tien_ich::{
+    bay_gio_utc, doc_json, ghi_byte_nguyen_tu, ghi_json_nguyen_tu, json_on_dinh, la_so_khong_am,
+    sha256_bytes,
+};
 use serde_json::{Map, Value, json};
 use std::fs;
 use std::io::Write;
@@ -37,10 +40,20 @@ const GIA_TRI_CONG: [(&str, [&str; 2]); 4] = [
 
 /// Danh sách lỗi (rỗng = hợp lệ). Có lỗi -> nơi gọi phải coi cổng là ĐÓNG.
 pub fn kiem_tra_trang_thai_cong(cong: &Value, ncc_hop_le: Option<&[String]>) -> Vec<String> {
-    let Some(m) = cong.as_object() else { return vec!["trạng thái cổng không phải object JSON".into()] };
+    let Some(m) = cong.as_object() else {
+        return vec!["trạng thái cổng không phải object JSON".into()];
+    };
     let mut loi = vec![];
-    let bat_buoc = ["GATE_0", "GATE_1", "EXTERNAL_API", "STAGING_PILOT", "MVP_EXTERNAL_API_BUDGET_USD",
-        "nha_cung_cap_duoc_phep", "tran_chi_phi_moi_cong_viec_usd", "lich_su"];
+    let bat_buoc = [
+        "GATE_0",
+        "GATE_1",
+        "EXTERNAL_API",
+        "STAGING_PILOT",
+        "MVP_EXTERNAL_API_BUDGET_USD",
+        "nha_cung_cap_duoc_phep",
+        "tran_chi_phi_moi_cong_viec_usd",
+        "lich_su",
+    ];
     for k in bat_buoc {
         if !m.contains_key(k) {
             loi.push(format!("thiếu trường '{k}'"));
@@ -52,10 +65,10 @@ pub fn kiem_tra_trang_thai_cong(cong: &Value, ncc_hop_le: Option<&[String]>) -> 
         }
     }
     for (k, tap) in GIA_TRI_CONG {
-        if let Some(v) = m.get(k) {
-            if !v.as_str().is_some_and(|s| tap.contains(&s)) {
-                loi.push(format!("{k} = {v} không hợp lệ"));
-            }
+        if let Some(v) = m.get(k)
+            && !v.as_str().is_some_and(|s| tap.contains(&s))
+        {
+            loi.push(format!("{k} = {v} không hợp lệ"));
         }
     }
     let ngan_sach = &cong["MVP_EXTERNAL_API_BUDGET_USD"];
@@ -70,11 +83,16 @@ pub fn kiem_tra_trang_thai_cong(cong: &Value, ncc_hop_le: Option<&[String]>) -> 
     if let Some(v) = m.get("nha_cung_cap_duoc_phep") {
         match v.as_array() {
             Some(a) if a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty())) => {
-                ds = a.iter().map(|x| x.as_str().unwrap_or_default().to_string()).collect();
+                ds = a
+                    .iter()
+                    .map(|x| x.as_str().unwrap_or_default().to_string())
+                    .collect();
                 if let Some(hl) = ncc_hop_le {
                     let la: Vec<&String> = ds.iter().filter(|x| !hl.contains(x)).collect();
                     if !la.is_empty() {
-                        loi.push(format!("allowlist có nhà cung cấp không có trong danh mục: {la:?}"));
+                        loi.push(format!(
+                            "allowlist có nhà cung cấp không có trong danh mục: {la:?}"
+                        ));
                     }
                 }
             }
@@ -92,9 +110,14 @@ pub fn kiem_tra_trang_thai_cong(cong: &Value, ncc_hop_le: Option<&[String]>) -> 
     if !loi.is_empty() {
         return loi;
     }
-    let (ns, tr) = (ngan_sach.as_f64().unwrap_or(0.0), tran.as_f64().unwrap_or(0.0));
+    let (ns, tr) = (
+        ngan_sach.as_f64().unwrap_or(0.0),
+        tran.as_f64().unwrap_or(0.0),
+    );
     if tr > ns {
-        loi.push(format!("trần mỗi job ({tr}) lớn hơn ngân sách toàn cục ({ns})"));
+        loi.push(format!(
+            "trần mỗi job ({tr}) lớn hơn ngân sách toàn cục ({ns})"
+        ));
     }
     if cong["EXTERNAL_API"] == "NOT_CONNECTED" && !ds.is_empty() {
         loi.push("EXTERNAL_API=NOT_CONNECTED nhưng allowlist không rỗng".into());
@@ -105,25 +128,36 @@ pub fn kiem_tra_trang_thai_cong(cong: &Value, ncc_hop_le: Option<&[String]>) -> 
         }
         let cuoi = lich_su.last().cloned().unwrap_or(json!({}));
         if cuoi["viec"] != "mo-api" {
-            loi.push("EXTERNAL_API=CONNECTED nhưng bản ghi lịch sử cuối không phải 'mo-api'".into());
+            loi.push(
+                "EXTERNAL_API=CONNECTED nhưng bản ghi lịch sử cuối không phải 'mo-api'".into(),
+            );
         } else {
-            if !cuoi["nguoi"].as_str().is_some_and(|s| s.trim().chars().count() >= 2) {
+            if !cuoi["nguoi"]
+                .as_str()
+                .is_some_and(|s| s.trim().chars().count() >= 2)
+            {
                 loi.push("bản ghi 'mo-api' cuối thiếu người duyệt".into());
             }
-            if cuoi["ngan_sach_usd"].as_f64() != Some(ns) || cuoi["tran_moi_job_usd"].as_f64() != Some(tr) {
+            if cuoi["ngan_sach_usd"].as_f64() != Some(ns)
+                || cuoi["tran_moi_job_usd"].as_f64() != Some(tr)
+            {
                 loi.push("ngân sách/trần hiện tại không khớp bản ghi 'mo-api' cuối".into());
             }
             let mut mo: Vec<String> = vec![];
             for muc in &lich_su {
                 match muc["viec"].as_str() {
                     Some("dong-api") => mo.clear(),
-                    Some("mo-api") => mo.push(muc["nha_cung_cap"].as_str().unwrap_or_default().into()),
+                    Some("mo-api") => {
+                        mo.push(muc["nha_cung_cap"].as_str().unwrap_or_default().into())
+                    }
                     _ => {}
                 }
             }
             let ngoai: Vec<&String> = ds.iter().filter(|x| !mo.contains(x)).collect();
             if !ngoai.is_empty() {
-                loi.push(format!("allowlist có nhà cung cấp không có bản ghi 'mo-api' tương ứng: {ngoai:?}"));
+                loi.push(format!(
+                    "allowlist có nhà cung cấp không có bản ghi 'mo-api' tương ứng: {ngoai:?}"
+                ));
             }
         }
     }
@@ -131,10 +165,15 @@ pub fn kiem_tra_trang_thai_cong(cong: &Value, ncc_hop_le: Option<&[String]>) -> 
 }
 
 pub fn la_cong_dong(c: &Value) -> bool {
-    c["GATE_0"] == "BLOCKED" && c["GATE_1"] == "BLOCKED" && c["EXTERNAL_API"] == "NOT_CONNECTED"
-        && c["STAGING_PILOT"] == "NOT_AUTHORIZED" && c["MVP_EXTERNAL_API_BUDGET_USD"].as_f64() == Some(0.0)
+    c["GATE_0"] == "BLOCKED"
+        && c["GATE_1"] == "BLOCKED"
+        && c["EXTERNAL_API"] == "NOT_CONNECTED"
+        && c["STAGING_PILOT"] == "NOT_AUTHORIZED"
+        && c["MVP_EXTERNAL_API_BUDGET_USD"].as_f64() == Some(0.0)
         && c["tran_chi_phi_moi_cong_viec_usd"].as_f64() == Some(0.0)
-        && c["nha_cung_cap_duoc_phep"].as_array().is_none_or(Vec::is_empty)
+        && c["nha_cung_cap_duoc_phep"]
+            .as_array()
+            .is_none_or(Vec::is_empty)
 }
 
 pub fn bam_trang_thai(c: &Value) -> String {
@@ -144,7 +183,9 @@ pub fn bam_trang_thai(c: &Value) -> String {
 /// Phát lại nhật ký cổng. Trả (sự kiện hợp lệ, lỗi).
 pub fn doc_nhat_ky_cong(goc: &Path) -> (Vec<Value>, Vec<String>) {
     let p = goc.join(TEP_NHAT_KY_CONG);
-    let Ok(du_lieu) = fs::read(&p) else { return (vec![], vec![]) };
+    let Ok(du_lieu) = fs::read(&p) else {
+        return (vec![], vec![]);
+    };
     if du_lieu.is_empty() {
         return (vec![], vec![]);
     }
@@ -156,13 +197,26 @@ pub fn doc_nhat_ky_cong(goc: &Path) -> (Vec<Value>, Vec<String>) {
     dong.pop();
     let mut sk: Vec<Value> = vec![];
     let mut truoc = "GOC".to_string();
-    const TRUONG: [&str; 9] = ["phien_ban_nhat_ky", "seq", "event_id", "loai", "du_lieu", "bam_du_lieu", "bam_truoc", "luc", "bam"];
+    const TRUONG: [&str; 9] = [
+        "phien_ban_nhat_ky",
+        "seq",
+        "event_id",
+        "loai",
+        "du_lieu",
+        "bam_du_lieu",
+        "bam_truoc",
+        "luc",
+        "bam",
+    ];
     for (i, raw) in dong.iter().enumerate() {
         let Ok(rec) = serde_json::from_slice::<Value>(raw) else {
             loi.push(format!("dòng {i} hỏng"));
             break;
         };
-        let Some(m) = rec.as_object().filter(|m| m.len() == TRUONG.len() && TRUONG.iter().all(|k| m.contains_key(*k))) else {
+        let Some(m) = rec
+            .as_object()
+            .filter(|m| m.len() == TRUONG.len() && TRUONG.iter().all(|k| m.contains_key(*k)))
+        else {
             loi.push(format!("dòng {i} sai cấu trúc"));
             break;
         };
@@ -175,7 +229,8 @@ pub fn doc_nhat_ky_cong(goc: &Path) -> (Vec<Value>, Vec<String>) {
             break;
         }
         if m["bam"].as_str() != Some(bam_ban_ghi(m).as_str())
-            || m["bam_du_lieu"].as_str() != Some(sha256_bytes(&json_on_dinh(&m["du_lieu"])).as_str())
+            || m["bam_du_lieu"].as_str()
+                != Some(sha256_bytes(&json_on_dinh(&m["du_lieu"])).as_str())
         {
             loi.push(format!("dòng {i} bị sửa (băm không khớp)"));
             break;
@@ -202,19 +257,35 @@ pub fn doi_chieu_nhat_ky_cong(goc: &Path, cong: &Value) -> Vec<String> {
 }
 
 fn danh_muc_ncc(goc: &Path) -> KetQua<Vec<String>> {
-    Ok(doc_json(&goc.join(TEP_NHA_CUNG_CAP))?["nha_cung_cap"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default())
+    Ok(doc_json(&goc.join(TEP_NHA_CUNG_CAP))?["nha_cung_cap"]
+        .as_object()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default())
 }
 
 /// ĐƯỜNG GHI DUY NHẤT cho trạng thái cổng. Nơi gọi (dòng lệnh) phải lo xác nhận tương tác của chủ dự án.
 /// Thứ tự trong khóa: đọc lại + kiểm -> dựng trạng thái mới + kiểm -> sao lưu -> ghi nhật ký -> ghi file cổng.
-pub fn doi_trang_thai_cong(goc: &Path, viec: &str, nguoi: &str, ncc: Option<&str>, ngan_sach: Option<f64>, tran: Option<f64>) -> KetQua<Value> {
+pub fn doi_trang_thai_cong(
+    goc: &Path,
+    viec: &str,
+    nguoi: &str,
+    ncc: Option<&str>,
+    ngan_sach: Option<f64>,
+    tran: Option<f64>,
+) -> KetQua<Value> {
     let tu_choi = |m: String| Err(Loi::DoiCong(m));
     if viec != "mo-api" && viec != "dong-api" {
         return tu_choi(format!("việc '{viec}' không hợp lệ"));
     }
     let nguoi = nguoi.trim();
-    if nguoi.chars().count() < 2 || NGUOI_CAM.iter().any(|c| nguoi.to_lowercase().starts_with(c)) {
-        return tu_choi("tên người thực hiện không hợp lệ (phải là người thật, không phải AI/hệ thống)".into());
+    if nguoi.chars().count() < 2
+        || NGUOI_CAM
+            .iter()
+            .any(|c| nguoi.to_lowercase().starts_with(c))
+    {
+        return tu_choi(
+            "tên người thực hiện không hợp lệ (phải là người thật, không phải AI/hệ thống)".into(),
+        );
     }
     let dm = danh_muc_ncc(goc)?;
     if viec == "mo-api" {
@@ -238,7 +309,8 @@ pub fn doi_trang_thai_cong(goc: &Path, viec: &str, nguoi: &str, ncc: Option<&str
     let mut khoa_p = p.clone().into_os_string();
     khoa_p.push(".lock");
     let _khoa = KhoaTep::lay(Path::new(&khoa_p), Duration::from_secs(30))?;
-    let raw = fs::read(&p).map_err(|_| Loi::DoiCong(format!("thiếu {TEP_CONG} - không đổi cổng")))?;
+    let raw =
+        fs::read(&p).map_err(|_| Loi::DoiCong(format!("thiếu {TEP_CONG} - không đổi cổng")))?;
     let cu: Value = serde_json::from_slice(raw.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&raw))
         .map_err(|e| Loi::DoiCong(format!("file cổng hỏng ({e}) - TỪ CHỐI đổi")))?;
     let mut loi = kiem_tra_trang_thai_cong(&cu, Some(&dm));
@@ -246,7 +318,10 @@ pub fn doi_trang_thai_cong(goc: &Path, viec: &str, nguoi: &str, ncc: Option<&str
         loi = doi_chieu_nhat_ky_cong(goc, &cu);
     }
     if !loi.is_empty() {
-        return tu_choi(format!("trạng thái cổng hiện tại không xác minh được - TỪ CHỐI: {}", loi.join("; ")));
+        return tu_choi(format!(
+            "trạng thái cổng hiện tại không xác minh được - TỪ CHỐI: {}",
+            loi.join("; ")
+        ));
     }
     let luc = bay_gio_utc();
     let mut moi = cu.clone();
@@ -256,7 +331,12 @@ pub fn doi_trang_thai_cong(goc: &Path, viec: &str, nguoi: &str, ncc: Option<&str
         m.insert("EXTERNAL_API".into(), json!("CONNECTED"));
         m.insert("MVP_EXTERNAL_API_BUDGET_USD".into(), json!(ngan_sach));
         m.insert("tran_chi_phi_moi_cong_viec_usd".into(), json!(tran));
-        let mut ds: Vec<String> = m["nha_cung_cap_duoc_phep"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+        let mut ds: Vec<String> = m["nha_cung_cap_duoc_phep"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect();
         ds.push(n.into());
         ds.sort();
         ds.dedup();
@@ -271,11 +351,18 @@ pub fn doi_trang_thai_cong(goc: &Path, viec: &str, nguoi: &str, ncc: Option<&str
     }
     let loi = kiem_tra_trang_thai_cong(&moi, Some(&dm));
     if !loi.is_empty() {
-        return tu_choi(format!("trạng thái mới không hợp lệ - không ghi: {}", loi.join("; ")));
+        return tu_choi(format!(
+            "trạng thái mới không hợp lệ - không ghi: {}",
+            loi.join("; ")
+        ));
     }
     let sl = goc.join(THU_MUC_SAO_LUU_CONG);
     fs::create_dir_all(&sl)?;
-    let ten = format!("trang_thai_cong_{}_{}", luc.replace([':', '-'], ""), &sha256_bytes(&raw)[..8]);
+    let ten = format!(
+        "trang_thai_cong_{}_{}",
+        luc.replace([':', '-'], ""),
+        &sha256_bytes(&raw)[..8]
+    );
     let mut p_sl = sl.join(format!("{ten}.json"));
     let mut n = 2;
     while p_sl.exists() {
@@ -285,7 +372,10 @@ pub fn doi_trang_thai_cong(goc: &Path, viec: &str, nguoi: &str, ncc: Option<&str
     ghi_byte_nguyen_tu(&p_sl, &raw)?;
     let (sk, loi_nk) = doc_nhat_ky_cong(goc);
     if !loi_nk.is_empty() {
-        return tu_choi(format!("nhật ký cổng hỏng - không ghi: {}", loi_nk.join("; ")));
+        return tu_choi(format!(
+            "nhật ký cổng hỏng - không ghi: {}",
+            loi_nk.join("; ")
+        ));
     }
     let du_lieu = json!({"viec": viec, "nguoi": nguoi, "nha_cung_cap": ncc,
         "ngan_sach_usd": moi["MVP_EXTERNAL_API_BUDGET_USD"], "tran_moi_job_usd": moi["tran_chi_phi_moi_cong_viec_usd"],
@@ -296,15 +386,24 @@ pub fn doi_trang_thai_cong(goc: &Path, viec: &str, nguoi: &str, ncc: Option<&str
     rec.insert("seq".into(), json!(sk.len()));
     rec.insert("event_id".into(), json!(format!("cong_{}", sk.len())));
     rec.insert("loai".into(), json!("doi_cong"));
-    rec.insert("bam_du_lieu".into(), json!(sha256_bytes(&json_on_dinh(&du_lieu))));
+    rec.insert(
+        "bam_du_lieu".into(),
+        json!(sha256_bytes(&json_on_dinh(&du_lieu))),
+    );
     rec.insert("du_lieu".into(), du_lieu);
-    rec.insert("bam_truoc".into(), sk.last().map(|e| e["bam"].clone()).unwrap_or(json!("GOC")));
+    rec.insert(
+        "bam_truoc".into(),
+        sk.last().map(|e| e["bam"].clone()).unwrap_or(json!("GOC")),
+    );
     rec.insert("luc".into(), json!(luc));
     let bam = bam_ban_ghi(&rec);
     rec.insert("bam".into(), json!(bam));
     let p_nk = goc.join(TEP_NHAT_KY_CONG);
     fs::create_dir_all(p_nk.parent().expect("có cha"))?;
-    let mut f = fs::OpenOptions::new().create(true).append(true).open(&p_nk)?;
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&p_nk)?;
     let mut dong = json_on_dinh(&Value::Object(rec));
     dong.push(b'\n');
     f.write_all(&dong)?;
@@ -320,7 +419,9 @@ fn lich_su_mut(m: &mut Map<String, Value>) -> &mut Vec<Value> {
     if !m.get("lich_su").is_some_and(Value::is_array) {
         m.insert("lich_su".into(), json!([]));
     }
-    m.get_mut("lich_su").and_then(Value::as_array_mut).expect("vừa đặt mảng")
+    m.get_mut("lich_su")
+        .and_then(Value::as_array_mut)
+        .expect("vừa đặt mảng")
 }
 
 /// Thư mục gốc: biến NOVELSTUDIO_GOC, hoặc đi ngược lên tìm CLAUDE.md + 01_cau_hinh.
@@ -334,7 +435,9 @@ pub fn tim_goc(bat_dau: &Path) -> KetQua<PathBuf> {
             return Ok(p);
         }
         if !p.pop() {
-            return Err(Loi::CauHinh("không tìm thấy thư mục gốc NovelStudio (cần CLAUDE.md + 01_cau_hinh/)".into()));
+            return Err(Loi::CauHinh(
+                "không tìm thấy thư mục gốc NovelStudio (cần CLAUDE.md + 01_cau_hinh/)".into(),
+            ));
         }
     }
 }
@@ -361,22 +464,40 @@ impl CauHinh {
         let chung = doc(TEP_CAU_HINH)?;
         let chinh_sach = doc(TEP_CHINH_SACH)?;
         let nha_cung_cap = doc(TEP_NHA_CUNG_CAP)?;
-        let hop_le: Vec<String> = nha_cung_cap["nha_cung_cap"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+        let hop_le: Vec<String> = nha_cung_cap["nha_cung_cap"]
+            .as_object()
+            .map(|m| m.keys().cloned().collect())
+            .unwrap_or_default();
         let (cong, loi_cong) = match doc_json(&goc.join(TEP_CONG)) {
-            Err(e) => (cong_dong_hoan_toan(), vec![format!("không đọc được {TEP_CONG}: {e}")]),
+            Err(e) => (
+                cong_dong_hoan_toan(),
+                vec![format!("không đọc được {TEP_CONG}: {e}")],
+            ),
             Ok(c) => {
                 let mut l = kiem_tra_trang_thai_cong(&c, Some(&hop_le));
                 if l.is_empty() {
                     l = doi_chieu_nhat_ky_cong(goc, &c);
                 }
-                if l.is_empty() { (c, l) } else { (cong_dong_hoan_toan(), l) }
+                if l.is_empty() {
+                    (c, l)
+                } else {
+                    (cong_dong_hoan_toan(), l)
+                }
             }
         };
-        Ok(Self { goc: goc.to_path_buf(), chung, chinh_sach, nha_cung_cap, cong, loi_cong })
+        Ok(Self {
+            goc: goc.to_path_buf(),
+            chung,
+            chinh_sach,
+            nha_cung_cap,
+            cong,
+            loi_cong,
+        })
     }
 
     pub fn duong_dan(&self, khoa: &str) -> PathBuf {
-        self.goc.join(self.chung["duong_dan"][khoa].as_str().unwrap_or(khoa))
+        self.goc
+            .join(self.chung["duong_dan"][khoa].as_str().unwrap_or(khoa))
     }
 
     pub fn thu_muc_du_an(&self) -> PathBuf {
@@ -384,8 +505,13 @@ impl CauHinh {
     }
 
     pub fn preset(&self, ten: Option<&str>) -> KetQua<Value> {
-        let ten = ten.or(self.chung["preset_dang_dung"].as_str()).unwrap_or("tiet_kiem");
-        self.chung["presets"].get(ten).cloned().ok_or_else(|| Loi::CauHinh(format!("preset '{ten}' không tồn tại")))
+        let ten = ten
+            .or(self.chung["preset_dang_dung"].as_str())
+            .unwrap_or("tiet_kiem");
+        self.chung["presets"]
+            .get(ten)
+            .cloned()
+            .ok_or_else(|| Loi::CauHinh(format!("preset '{ten}' không tồn tại")))
     }
 
     pub fn media(&self, khoa: &str) -> Option<String> {
@@ -393,13 +519,22 @@ impl CauHinh {
     }
 
     pub fn tep_bi_mat(&self) -> PathBuf {
-        std::env::var("NOVELSTUDIO_BI_MAT").map(PathBuf::from).unwrap_or_else(|_| {
-            PathBuf::from(self.chung["bi_mat"]["tep_ngoai_onedrive"].as_str().unwrap_or(TEP_BI_MAT_MAC_DINH))
-        })
+        std::env::var("NOVELSTUDIO_BI_MAT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| {
+                PathBuf::from(
+                    self.chung["bi_mat"]["tep_ngoai_onedrive"]
+                        .as_str()
+                        .unwrap_or(TEP_BI_MAT_MAC_DINH),
+                )
+            })
     }
 
     fn trong_du_an(&self, p: &Path) -> bool {
-        match (crate::duong_dan::dunce_canon(&self.goc), crate::duong_dan::dunce_canon(p)) {
+        match (
+            crate::duong_dan::dunce_canon(&self.goc),
+            crate::duong_dan::dunce_canon(p),
+        ) {
             (Ok(g), Ok(x)) => x.starts_with(g),
             _ => false,
         }
@@ -407,20 +542,24 @@ impl CauHinh {
 
     /// Giá trị bí mật hoặc None. Không ghi log, không in. File bí mật nằm trong dự án thì bỏ qua.
     pub fn doc_bi_mat(&self, ten_bien: &str) -> Option<String> {
-        if let Ok(v) = std::env::var(ten_bien) {
-            if !v.is_empty() {
-                return Some(v);
-            }
+        if let Ok(v) = std::env::var(ten_bien)
+            && !v.is_empty()
+        {
+            return Some(v);
         }
         let p = self.tep_bi_mat();
         if !p.is_file() || self.trong_du_an(&p) {
             return None;
         }
         let s = fs::read_to_string(&p).ok()?;
-        s.lines().filter(|d| !d.trim_start().starts_with('#')).find_map(|d| {
-            let (k, v) = d.split_once('=')?;
-            (k.trim() == ten_bien).then(|| v.trim().trim_matches(['"', '\'']).to_string()).filter(|v| !v.is_empty())
-        })
+        s.lines()
+            .filter(|d| !d.trim_start().starts_with('#'))
+            .find_map(|d| {
+                let (k, v) = d.split_once('=')?;
+                (k.trim() == ten_bien)
+                    .then(|| v.trim().trim_matches(['"', '\'']).to_string())
+                    .filter(|v| !v.is_empty())
+            })
     }
 
     pub fn tep_bi_mat_nam_trong_du_an(&self) -> bool {
@@ -438,11 +577,18 @@ pub fn tim_tep_nghi_bi_mat(goc: &Path) -> Vec<String> {
             let ten = e.file_name().to_string_lossy().to_string();
             let p = e.path();
             if p.is_dir() {
-                if ![".git", ".venv", "node_modules", "99_luu_tru_cu", "target"].contains(&ten.as_str()) {
+                if ![".git", ".venv", "node_modules", "99_luu_tru_cu", "target"]
+                    .contains(&ten.as_str())
+                {
                     ngan.push(p);
                 }
             } else if [".env", "bi_mat.env", "secrets.json"].contains(&ten.as_str()) {
-                nghi.push(p.strip_prefix(goc).unwrap_or(&p).to_string_lossy().replace('\\', "/"));
+                nghi.push(
+                    p.strip_prefix(goc)
+                        .unwrap_or(&p)
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
             }
         }
     }

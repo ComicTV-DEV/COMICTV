@@ -8,7 +8,9 @@ fn nfd(v: &Value) -> Value {
     match v {
         Value::String(s) => Value::String(s.nfd().collect()),
         Value::Array(a) => Value::Array(a.iter().map(nfd).collect()),
-        Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.nfd().collect(), nfd(x))).collect()),
+        Value::Object(m) => {
+            Value::Object(m.iter().map(|(k, x)| (k.nfd().collect(), nfd(x))).collect())
+        }
         x => x.clone(),
     }
 }
@@ -21,7 +23,10 @@ fn phat_lai_nhat_ky_nv000_cua_ban_python() {
     assert_eq!(kq.su_kien.len(), 42);
     // Băm lại từng bản ghi bằng Rust phải ra đúng băm Python đã ghi.
     for r in &kq.su_kien {
-        assert_eq!(nhat_ky::bam_ban_ghi(r.as_object().unwrap()), r["bam"].as_str().unwrap());
+        assert_eq!(
+            nhat_ky::bam_ban_ghi(r.as_object().unwrap()),
+            r["bam"].as_str().unwrap()
+        );
     }
 }
 
@@ -36,9 +41,15 @@ fn vector_fingerprint_v1() {
         };
         let mong_doi = v["chuan_hoa"].as_str().unwrap();
         let ra = chong_trung::chuan_hoa_v1(&dau_vao).unwrap();
-        assert_eq!(String::from_utf8(ra).unwrap(), mong_doi, "vector {}", v["ten"]);
+        assert_eq!(
+            String::from_utf8(ra).unwrap(),
+            mong_doi,
+            "vector {}",
+            v["ten"]
+        );
         let fp = chong_trung::fingerprint(&dau_vao).unwrap();
-        let bam = novelstudio::tien_ich::sha256_bytes(format!("ns-canon-v1\n{mong_doi}").as_bytes());
+        let bam =
+            novelstudio::tien_ich::sha256_bytes(format!("ns-canon-v1\n{mong_doi}").as_bytes());
         assert_eq!(fp, format!("ns-canon-v1:sha256:{bam}"));
     }
     // Phải từ chối số thực (JSON không có NaN; khóa luôn là chuỗi trong serde_json).

@@ -17,7 +17,11 @@ struct GiaiDoanThu {
 
 impl GiaiDoan for GiaiDoanThu {
     fn kiem_tra(&self, _da: &DuAn, _job: &Job, ph: &Value) -> Result<Value, Vec<String>> {
-        if ph["ok"] == true { Ok(ph.clone()) } else { Err(vec!["thiếu ok".into()]) }
+        if ph["ok"] == true {
+            Ok(ph.clone())
+        } else {
+            Err(vec!["thiếu ok".into()])
+        }
     }
     fn hop_nhat(&self, _da: &DuAn, _job: &Job, _kq: &Value) -> KetQua<Value> {
         *self.so_lan_hop_nhat.lock().unwrap() += 1;
@@ -62,9 +66,23 @@ fn bdp<'a>(mt: &'a MoiTruong, bcd: Arc<GiaLap>, gd: Arc<GiaiDoanThu>) -> BoDieuP
     b
 }
 
-fn tao(b: &BoDieuPhoi, muc: &str, payload: Option<Value>, khoa: Option<&str>) -> KetQua<(String, bool)> {
+fn tao(
+    b: &BoDieuPhoi,
+    muc: &str,
+    payload: Option<Value>,
+    khoa: Option<&str>,
+) -> KetQua<(String, bool)> {
     let p = payload.unwrap_or_else(|| json!({"noi_dung": muc}));
-    b.tao_cong_viec("thu", muc, &p, "gia_lap", "gia_lap", "phan_tich_noi_bo", 0.0, khoa)
+    b.tao_cong_viec(
+        "thu",
+        muc,
+        &p,
+        "gia_lap",
+        "gia_lap",
+        "phan_tich_noi_bo",
+        0.0,
+        khoa,
+    )
 }
 
 fn ok() -> Arc<GiaLap> {
@@ -90,8 +108,23 @@ fn luong_thanh_cong_gui_dung_mot_lan() {
     assert!(moi);
     assert_eq!(b.chay(&jid).unwrap(), "accepted");
     assert_eq!(bcd.dem_gui(), 1);
-    assert_eq!(lich_su(&mt, &jid), ["queued", "preparing", "dispatch_intent", "dispatching", "response_saved", "validating", "merged", "accepted"]);
-    assert_eq!(b.jobs().unwrap()[&jid].phan_hoi.as_ref().unwrap().1.len(), 64);
+    assert_eq!(
+        lich_su(&mt, &jid),
+        [
+            "queued",
+            "preparing",
+            "dispatch_intent",
+            "dispatching",
+            "response_saved",
+            "validating",
+            "merged",
+            "accepted"
+        ]
+    );
+    assert_eq!(
+        b.jobs().unwrap()[&jid].phan_hoi.as_ref().unwrap().1.len(),
+        64
+    );
 }
 
 #[test]
@@ -107,7 +140,10 @@ fn chong_trung_cung_khoa() {
     assert_eq!(bcd.dem_gui(), 1);
     // Cùng khóa, khác nội dung -> xung đột.
     tao(&b, "x", Some(json!({"a": 1})), Some("ik_khoa_test_0002")).unwrap();
-    assert!(matches!(tao(&b, "x", Some(json!({"a": 2})), Some("ik_khoa_test_0002")), Err(Loi::XungDotChongTrung(_))));
+    assert!(matches!(
+        tao(&b, "x", Some(json!({"a": 2})), Some("ik_khoa_test_0002")),
+        Err(Loi::XungDotChongTrung(_))
+    ));
     // Chạy lại lệnh tạo không truyền khóa -> dùng lại job cũ.
     let (a, _) = tao(&b, "m9", None, None).unwrap();
     assert_eq!(tao(&b, "m9", None, None).unwrap(), (a, false));
@@ -116,7 +152,10 @@ fn chong_trung_cung_khoa() {
 #[test]
 fn het_gio_sau_gui_khong_gui_lai() {
     let mt = moi_truong("DA_UY_QUYEN");
-    let bcd = Arc::new(GiaLap::new(|_| json!({"ok": true})).voi_kich_ban(&["het_gio_sau_gui"], &["ABSENT_YEU", "ABSENT_FINAL"]));
+    let bcd = Arc::new(
+        GiaLap::new(|_| json!({"ok": true}))
+            .voi_kich_ban(&["het_gio_sau_gui"], &["ABSENT_YEU", "ABSENT_FINAL"]),
+    );
     let b = bdp(&mt, bcd.clone(), Arc::default());
     let (jid, _) = tao(&b, "m1", None, None).unwrap();
     assert_eq!(b.chay(&jid).unwrap(), "outcome_unknown");
@@ -130,7 +169,9 @@ fn het_gio_sau_gui_khong_gui_lai() {
 #[test]
 fn doi_soat_present_hop_nhat_mot_lan() {
     let mt = moi_truong("DA_UY_QUYEN");
-    let bcd = Arc::new(GiaLap::new(|_| json!({"ok": true})).voi_kich_ban(&["het_gio_sau_gui"], &["PRESENT"]));
+    let bcd = Arc::new(
+        GiaLap::new(|_| json!({"ok": true})).voi_kich_ban(&["het_gio_sau_gui"], &["PRESENT"]),
+    );
     let gd = Arc::new(GiaiDoanThu::default());
     let b = bdp(&mt, bcd.clone(), gd.clone());
     let (jid, _) = tao(&b, "m1", None, None).unwrap();
@@ -161,9 +202,19 @@ fn quyen_chua_ro_chan_truoc_khi_gui_va_go_chan_can_nguoi() {
     assert_eq!(b.chay(&jid).unwrap(), "blocked_review");
     assert_eq!(bcd.dem_gui(), 0);
     assert!(b.go_chan(&jid, "pd_khong_co", "queued").is_err());
-    assert!(b.ghi_phe_duyet(&jid, &"a".repeat(64), "go_chan", "Claude", "").is_err(), "AI không được tự duyệt");
-    let pd = b.ghi_phe_duyet(&jid, &"a".repeat(64), "go_chan", "Chu Du An", "").unwrap();
-    assert_eq!(b.go_chan(&jid, pd["ma_phe_duyet"].as_str().unwrap(), "queued").unwrap(), "queued");
+    assert!(
+        b.ghi_phe_duyet(&jid, &"a".repeat(64), "go_chan", "Claude", "")
+            .is_err(),
+        "AI không được tự duyệt"
+    );
+    let pd = b
+        .ghi_phe_duyet(&jid, &"a".repeat(64), "go_chan", "Chu Du An", "")
+        .unwrap();
+    assert_eq!(
+        b.go_chan(&jid, pd["ma_phe_duyet"].as_str().unwrap(), "queued")
+            .unwrap(),
+        "queued"
+    );
 }
 
 #[test]
@@ -183,18 +234,39 @@ fn phuc_hoi_job_dang_gui_thanh_khong_ro() {
     let (jid, _) = tao(&b, "c1", None, None).unwrap();
     // Dựng tay trạng thái "đang gửi" như khi tiến trình chết giữa lời gọi mạng.
     let mut gd = mt.da.nhat_ky.giao_dich().unwrap();
-    let job = novelstudio::trang_thai::tai_dung_jobs(gd.su_kien()).remove(&jid).unwrap();
+    let job = novelstudio::trang_thai::tai_dung_jobs(gd.su_kien())
+        .remove(&jid)
+        .unwrap();
     let khoa = job.thong_tin["idempotency_key"].clone();
     let fp = job.thong_tin["fingerprint"].clone();
     for (i, (tu, den)) in [("queued", "preparing")].iter().enumerate() {
-        gd.ghi("chuyen_trang_thai", json!({"tu": tu, "den": den, "ngu_canh": {}, "ly_do": ""}), Some(&jid), Some(format!("cts:{jid}:{}", i + 1))).unwrap();
+        gd.ghi(
+            "chuyen_trang_thai",
+            json!({"tu": tu, "den": den, "ngu_canh": {}, "ly_do": ""}),
+            Some(&jid),
+            Some(format!("cts:{jid}:{}", i + 1)),
+        )
+        .unwrap();
     }
     gd.ghi("dispatch_intent", json!({"lan_thu": 1, "idempotency_key": khoa, "fingerprint": fp, "nha_cung_cap": "gia_lap"}), Some(&jid), Some(format!("intent:{jid}:1"))).unwrap();
     let seq = gd.su_kien().last().unwrap()["seq"].clone();
-    gd.ghi("chuyen_trang_thai", json!({"tu": "preparing", "den": "dispatch_intent", "ngu_canh": {}, "ly_do": ""}), Some(&jid), Some(format!("cts:{jid}:2"))).unwrap();
+    gd.ghi(
+        "chuyen_trang_thai",
+        json!({"tu": "preparing", "den": "dispatch_intent", "ngu_canh": {}, "ly_do": ""}),
+        Some(&jid),
+        Some(format!("cts:{jid}:2")),
+    )
+    .unwrap();
     gd.ghi("chuyen_trang_thai", json!({"tu": "dispatch_intent", "den": "dispatching", "ngu_canh": {"intent_seq_da_ghi": seq}, "ly_do": ""}), Some(&jid), Some(format!("cts:{jid}:3"))).unwrap();
     drop(gd);
-    assert_eq!(b.phuc_hoi().unwrap(), vec![(jid.clone(), "dispatching -> outcome_unknown".to_string())]);
+    assert_eq!(
+        b.phuc_hoi().unwrap(),
+        vec![(jid.clone(), "dispatching -> outcome_unknown".to_string())]
+    );
     assert_eq!(b.chay(&jid).unwrap(), "outcome_unknown");
-    assert_eq!(bcd.dem_gui(), 0, "không bao giờ tự gửi lại khi không rõ kết quả");
+    assert_eq!(
+        bcd.dem_gui(),
+        0,
+        "không bao giờ tự gửi lại khi không rõ kết quả"
+    );
 }

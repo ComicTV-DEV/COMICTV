@@ -16,18 +16,25 @@ fn chuan(v: &Value, duong: &str) -> KetQua<Value> {
         Value::Null | Value::Bool(_) => v.clone(),
         Value::Number(n) if n.is_i64() || n.is_u64() => v.clone(),
         Value::Number(_) => {
-            return Err(Loi::ChuanHoa(format!("{duong}: số thực không được phép trong ns-canon-v1")));
+            return Err(Loi::ChuanHoa(format!(
+                "{duong}: số thực không được phép trong ns-canon-v1"
+            )));
         }
         Value::String(s) => Value::String(s.nfc().collect()),
         Value::Array(a) => Value::Array(
-            a.iter().enumerate().map(|(i, x)| chuan(x, &format!("{duong}[{i}]"))).collect::<KetQua<_>>()?,
+            a.iter()
+                .enumerate()
+                .map(|(i, x)| chuan(x, &format!("{duong}[{i}]")))
+                .collect::<KetQua<_>>()?,
         ),
         Value::Object(m) => {
             let mut kq = Map::new();
             for (k, x) in m {
                 let kn: String = k.nfc().collect();
                 if kq.contains_key(&kn) {
-                    return Err(Loi::ChuanHoa(format!("{duong}: hai khóa trùng sau chuẩn hóa NFC: {kn}")));
+                    return Err(Loi::ChuanHoa(format!(
+                        "{duong}: hai khóa trùng sau chuẩn hóa NFC: {kn}"
+                    )));
                 }
                 let gt = chuan(x, &format!("{duong}.{kn}"))?;
                 kq.insert(kn, gt);
@@ -52,23 +59,49 @@ pub fn tao_khoa() -> String {
 }
 
 pub fn kiem_khoa(k: &str) -> KetQua<&str> {
-    let ok = (8..=128).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-.:".contains(&b));
-    if ok { Ok(k) } else { Err(Loi::ChuanHoa(format!("idempotency_key không hợp lệ: {k:?}"))) }
+    let ok = (8..=128).contains(&k.len())
+        && k.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-.:".contains(&b));
+    if ok {
+        Ok(k)
+    } else {
+        Err(Loi::ChuanHoa(format!(
+            "idempotency_key không hợp lệ: {k:?}"
+        )))
+    }
 }
 
-pub fn tim_dat_cho<'a>(su_kien: &'a [Value], project_id: &str, op: &str, khoa: &str) -> Option<&'a Value> {
-    su_kien.iter().filter(|e| e["loai"] == "dat_cho_chong_trung").map(|e| &e["du_lieu"]).find(|d| d["pham_vi"] == json!([project_id, op, khoa]))
+pub fn tim_dat_cho<'a>(
+    su_kien: &'a [Value],
+    project_id: &str,
+    op: &str,
+    khoa: &str,
+) -> Option<&'a Value> {
+    su_kien
+        .iter()
+        .filter(|e| e["loai"] == "dat_cho_chong_trung")
+        .map(|e| &e["du_lieu"])
+        .find(|d| d["pham_vi"] == json!([project_id, op, khoa]))
 }
 
 /// Giữ chỗ trong cùng giao dịch nhật ký. Trả (job_id, la_moi).
-pub fn dat_cho(gd: &mut GiaoDich, project_id: &str, op: &str, khoa: &str, payload: &Value, job_moi: &str) -> KetQua<(String, bool)> {
+pub fn dat_cho(
+    gd: &mut GiaoDich,
+    project_id: &str,
+    op: &str,
+    khoa: &str,
+    payload: &Value,
+    job_moi: &str,
+) -> KetQua<(String, bool)> {
     kiem_khoa(khoa)?;
     let fp = fingerprint(payload)?;
     if let Some(cu) = tim_dat_cho(gd.su_kien(), project_id, op, khoa) {
         if cu["fingerprint"] == fp.as_str() {
             return Ok((cu["job_id"].as_str().unwrap_or_default().into(), false));
         }
-        return Err(Loi::XungDotChongTrung(format!("khóa {khoa} cho {op} đã gắn với yêu cầu khác - không ghi đè")));
+        return Err(Loi::XungDotChongTrung(format!(
+            "khóa {khoa} cho {op} đã gắn với yêu cầu khác - không ghi đè"
+        )));
     }
     gd.ghi(
         "dat_cho_chong_trung",
