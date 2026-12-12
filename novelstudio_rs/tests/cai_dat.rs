@@ -230,7 +230,7 @@ fn san_sang_bao_viec_con_thieu_va_uoc_tinh() {
     let cfg = CauHinh::nap(&goc).unwrap();
     let v = cai_dat::san_sang(&cfg, &da);
     let viec = v["viec_can_lam"].to_string();
-    assert!(viec.contains("\"Thêm dòng KLING_API_KEY"), "{viec}");
+    assert!(viec.contains("\"Dán khóa KLING_API_KEY"), "{viec}");
     assert!(!viec.contains("(Kling)"), "{viec}");
     assert_eq!(v["phan"][3]["tuy_chon"], false);
 }
