@@ -1,6 +1,6 @@
 # NovelStudio (bản Rust): hướng dẫn và kế hoạch
 
-Cập nhật: 11/12/2026. Giai đoạn 1 xong: app chạy trọn 9 bước ở chế độ giả lập, 0 đồng. Giai đoạn 2–4 nối Claude, Google TTS, Gemini ảnh, Kling clip qua cổng.
+Cập nhật: 12/12/2026. Giai đoạn 1 xong: app chạy trọn 9 bước ở chế độ giả lập, 0 đồng. Giai đoạn 2–4 nối Claude, Google TTS, Gemini ảnh, Kling clip qua cổng. Giai đoạn 5 thêm nhạc nền thật, trang Cài đặt và lệnh `san-sang` để chạy thật tập 1.
 
 ## Cách chạy trên Windows
 
@@ -121,7 +121,7 @@ Giá mỗi ảnh (https://ai.google.dev/gemini-api/docs/pricing, tra 11/12/2026)
 
 | Model | Giá / ảnh | Ghi chú |
 |---|---|---|
-| `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite) | ~$0,034 | Mặc định. Chỉ ảnh 1K. Trang giá chính thức chưa ghi; số lấy từ TechCrunch 30/6/2026, anh đối chiếu trước khi xác minh |
+| `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite) | $0,0336 | Mặc định. Chỉ ảnh 1K. Trang giá chính thức đã ghi $0,0336 (tra 12/12/2026); app để $0,034 làm cận trên |
 | `gemini-2.5-flash-image` | $0,039 | Bản cũ, Google khuyên chuyển sang bản Lite |
 | `gemini-3.1-flash-image` (Nano Banana 2) | $0,067 (1K) | Đẹp hơn, giữ nhân vật tốt hơn |
 | `gemini-3-pro-image` | $0,134 | Chất lượng cao nhất |
@@ -160,6 +160,59 @@ NovelStudio.exe cong mo-api --nha-cung-cap kling --ngan-sach-usd 3 --tran-moi-vi
 ```
 
 Khóa: tạo API key ở https://kling.ai/dev/api-key (nạp tiền tài khoản API trước), lưu dòng `KLING_API_KEY=...` vào `C:\NovelStudio_local\bi_mat.env`. Chưa kiểm với máy chủ Kling thật; đường dẫn và trường dữ liệu lấy theo tài liệu bên thứ ba khớp nhau (CometAPI, AI SDK).
+
+## Giai đoạn 5 (làm 12/12/2026): nhạc nền, Cài đặt, kiểm tra sẵn sàng
+
+- **Nhạc nền thật:** chép file nhạc anh có quyền dùng (.mp3, .wav, .m4a, .ogg, .flac) vào `05_thu_vien_dung_chung\nhac\`, rồi chọn trong trang Cài đặt. Nhạc tự hạ nhỏ khi có lời đọc (ducking), mờ dần 2 giây cuối. Đổi nhạc chỉ cần chạy lại bước Dựng phim. Chưa chọn thì vẫn dùng nhạc thử, và báo cáo Xuất bản nhắc thay (không chặn).
+- **Trang Cài đặt** (nút "Cài đặt" bên trái): model Claude cho bước 2 và 4, model ảnh Gemini, model clip Kling, phong cách ảnh, số clip tối đa, giọng dẫn và giọng thoại, nhạc nền, âm lượng nhạc. Chỉ lưu mục anh đổi vào `01_cau_hinh\cau_hinh.json`. Không có ô nhập khóa, không mở cổng, không đặt ngân sách: ba việc đó vẫn chỉ làm bằng dòng lệnh.
+- **Kiểm tra sẵn sàng:** trong app, thẻ "Chạy thật 1 tập" (bấm Kiểm tra), hoặc lệnh `.\NovelStudio.exe san-sang NV001`. Cho biết đơn giá đang ghi, đã xác minh chưa, có khóa chưa (không in khóa), cổng mở chưa, ước tính tối đa cho tập 1, và in sẵn các lệnh còn phải chạy. Không gửi gì đi, không tốn tiền.
+
+## Chạy thật tập 1 (NV001, 3 chương đầu)
+
+Đơn giá (tra 11–12/12/2026, là cận trên app dùng để chặn ngân sách):
+
+| Phần | Model mặc định | Đơn giá | Tập 1 ước tối đa |
+|---|---|---|---|
+| Visual Bible (bước 2) | Claude Haiku 5.5 | $0,10 vào / $0,50 ra mỗi 1 triệu token | ~$0,02 |
+| Kịch bản (bước 4) | Claude Sonnet 5.5 | $2 vào / $10 ra mỗi 1 triệu token | ~$0,2 |
+| Ảnh keyframe (bước 5) | Gemini 3.1 Flash-Lite Image | $0,0336 mỗi ảnh 1K (trang giá Google), app ghi $0,034 | 15–48 ảnh ≈ $0,5–1,7 |
+| Lồng tiếng (bước 6) | Google TTS WaveNet | $4 mỗi 1 triệu ký tự (4 triệu ký tự đầu mỗi tháng miễn phí) | ~$0,03, thực tế thường 0 |
+| Clip cao trào (tùy chọn) | Kling v3 std 720p | ~$0,084 mỗi giây (bên thứ ba) | 3 clip × 5 giây ≈ $1,26 |
+
+Tổng không Kling ≈ $0,8–2; có Kling ≈ $2–3,3. Số chính xác cho truyện của anh: lệnh `san-sang`.
+
+Các bước (PowerShell, trong thư mục NovelStudio):
+
+1. Tắt app nếu đang mở. Tạo file `C:\NovelStudio_local\bi_mat.env` (ngoài OneDrive), mỗi khóa một dòng:
+   ```
+   ANTHROPIC_API_KEY=...
+   GOOGLE_TTS_API_KEY=...
+   GEMINI_API_KEY=...
+   KLING_API_KEY=...
+   ```
+   Lấy khóa: Claude https://console.anthropic.com/settings/keys · Google TTS https://console.cloud.google.com/apis/credentials (bật "Cloud Text-to-Speech API") · Gemini https://aistudio.google.com/apikey (dự án phải bật thanh toán) · Kling https://kling.ai/dev/api-key (nạp tiền trước). Không dùng Kling thì bỏ dòng cuối.
+2. `.\NovelStudio.exe san-sang NV001` để xem ước tính và danh sách việc.
+3. Đối chiếu giá rồi xác nhận (mỗi lệnh hỏi tên anh và bắt gõ `CO`):
+   ```
+   .\NovelStudio.exe xac-minh-gia claude-haiku-5-5
+   .\NovelStudio.exe xac-minh-gia claude-sonnet-5-5
+   .\NovelStudio.exe xac-minh-gia wavenet --nha-cung-cap google_tts
+   .\NovelStudio.exe xac-minh-gia gemini-3.1-flash-lite-image --nha-cung-cap gemini_anh
+   .\NovelStudio.exe xac-minh-gia kling-v3-std --nha-cung-cap kling
+   ```
+4. Ngân sách dự án: `.\NovelStudio.exe ngan-sach NV001 5`
+5. Mở cổng cho từng nhà cung cấp. Lần mở sau ghi đè ngân sách chung và trần mỗi việc, nên dùng cùng bộ số:
+   ```
+   .\NovelStudio.exe cong mo-api --nha-cung-cap anthropic --ngan-sach-usd 5 --tran-moi-viec-usd 1
+   .\NovelStudio.exe cong mo-api --nha-cung-cap google_tts --ngan-sach-usd 5 --tran-moi-viec-usd 1
+   .\NovelStudio.exe cong mo-api --nha-cung-cap gemini_anh --ngan-sach-usd 5 --tran-moi-viec-usd 1
+   .\NovelStudio.exe cong mo-api --nha-cung-cap kling --ngan-sach-usd 5 --tran-moi-viec-usd 1
+   ```
+6. `.\NovelStudio.exe san-sang NV001` lần nữa: phải thấy "SẴN SÀNG".
+7. Mở app, chọn NV001, bấm "Chạy cả quy trình" (hoặc `.\NovelStudio.exe chay NV001 tat_ca`). Nên chạy từng bước lần đầu để xem kết quả: Visual Bible → Nhân vật → Kịch bản (xem shot list) → Hình (xem ảnh) → Lồng tiếng (nghe) → Dựng phim.
+8. Xong thì đóng cổng: `.\NovelStudio.exe cong dong-api`.
+
+Lỗi giữa chừng: app dừng ở bước đó, không gửi lại mù (không trả tiền hai lần). Chụp thông báo lỗi gửi em để chỉnh.
 
 ## Nhãn nguồn của video (sửa 12/12/2026)
 

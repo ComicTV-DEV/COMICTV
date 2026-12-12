@@ -53,6 +53,12 @@ fn cau_hinh_giong(cfg: &CauHinh) -> CauHinhGiong {
     }
 }
 
+/// (giọng dẫn, giọng thoại) đang chọn.
+pub(crate) fn giong_dang_chon(cfg: &CauHinh) -> (String, String) {
+    let g = cau_hinh_giong(cfg);
+    (g.giong_dan, g.giong_thoai)
+}
+
 /// Câu cần đọc của một shot: lời dẫn (bản Claude) hoặc phụ đề (bản giả lập). Chuẩn hóa NFC để
 /// đếm ký tự (và tính tiền) đúng như Google đếm.
 fn loi_doc(shot: &Value) -> String {
@@ -284,7 +290,12 @@ pub fn thoi_luong_khop(lt: &Value, shots: &[Value]) -> KetQua<Option<Vec<f64>>> 
 
 /// Ước tính cho giao diện, trước khi bấm Chạy. Không gửi gì đi.
 pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn) -> Value {
-    if !dung_tts(cfg) {
+    uoc_tinh_voi(cfg, da, false)
+}
+
+/// `bo_qua_cong`: ước tính cả khi cổng đóng (trang Cài đặt, lệnh `san-sang`), không gửi gì đi.
+pub fn uoc_tinh_voi(cfg: &CauHinh, da: &DuAn, bo_qua_cong: bool) -> Value {
+    if !bo_qua_cong && !dung_tts(cfg) {
         return json!({"che_do": "gia_lap"});
     }
     let kq = doc_shots(da).and_then(|s| yeu_cau(cfg, &s)).and_then(|ds| {

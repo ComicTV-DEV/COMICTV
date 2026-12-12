@@ -90,6 +90,12 @@ dialog::backdrop{background:rgba(20,26,45,.5)}
 dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
 dialog input{padding:8px 10px;border:1px solid var(--vien);border-radius:6px;font-weight:400}
 .hang{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+form.cai-dat{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;max-width:820px}
+form.cai-dat label{display:grid;gap:4px;font-weight:600;font-size:14px}
+form.cai-dat .rong{grid-column:1/-1}
+form.cai-dat input,form.cai-dat select,form.cai-dat textarea{font-weight:400;padding:8px 10px;border:1px solid var(--vien);border-radius:6px;background:#fff}
+.dat{color:var(--xong);font-weight:600}.chua{color:var(--chan);font-weight:600}
+ol.viec li{margin:4px 0}ol.viec code{background:#f1f3f7;padding:1px 5px;border-radius:4px;font-size:13px;word-break:break-all}
 @media (max-width:820px){body{grid-template-columns:1fr}aside{flex-direction:row;flex-wrap:wrap}.ds{flex-basis:100%}main{padding:20px 16px}.video,form.quyen{grid-template-columns:1fr}}
 </style>
 </head>
@@ -100,6 +106,7 @@ dialog input{padding:8px 10px;border:1px solid var(--vien);border-radius:6px;fon
   <div class="nut-phu">
     <button class="nut vang" id="nut-moi">Thêm truyện mới</button>
     <button class="nut vien" id="nut-mau">Tạo truyện mẫu để chạy thử</button>
+    <button class="nut vien" id="nut-cai-dat">Cài đặt</button>
   </div>
   <div class="he-thong" id="he-thong"></div>
 </aside>
@@ -117,7 +124,7 @@ dialog input{padding:8px 10px;border:1px solid var(--vien);border-radius:6px;fon
 
 <script>
 const H = {"X-NovelStudio": "1"};
-let tq = null, ma = null, ct = null, buocChon = null, hen = null;
+let tq = null, ma = null, ct = null, buocChon = null, hen = null, ss = null, caiDat = null;
 const $ = s => document.querySelector(s);
 const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const TQ = {DA_UY_QUYEN: "đã được phép", HAN_CHE: "được phép có giới hạn", CHUA_RO: "chưa rõ", TU_CHOI: "bị từ chối", HET_HAN: "hết hạn"};
@@ -153,7 +160,7 @@ async function taiTongQuan() {
   if (!tq.du_an.length) $("#chinh").innerHTML = `<div class="trong"><h2>Chưa có truyện nào</h2><p>Bấm <b>Tạo truyện mẫu để chạy thử</b> để xem cả quy trình trong vài phút, hoặc <b>Thêm truyện mới</b> rồi nhập file PDF, Word hay TXT.</p></div>`;
 }
 
-async function chon(m) { ma = m; buocChon = null; document.querySelectorAll("#ds button").forEach(b => b.setAttribute("aria-current", b.querySelector(".ma").textContent === m)); await taiChiTiet(); }
+async function chon(m) { ma = m; ss = null; buocChon = null; document.querySelectorAll("#ds button").forEach(b => b.setAttribute("aria-current", b.querySelector(".ma").textContent === m)); await taiChiTiet(); }
 
 async function taiChiTiet() {
   if (!ma) return;
@@ -173,6 +180,7 @@ async function taiChiTiet() {
     <button class="nut vang" ${dangChay || !ct.so_chuong ? "disabled" : ""} onclick="chay('tat_ca')">Chạy cả quy trình ${ct.uoc_tinh?.che_do === "claude" ? "(Claude thật ở bước 2, 4)" : "(giả lập, 0 đồng)"}</button></div>`;
   if (tv && tv.xong && tv.loi) h += `<div class="loi" style="margin-top:12px">${e(tv.loi)}</div>`;
   h += theBuoc(ct.buoc.find(b => b.ma === buocChon), dangChay, quyenOk);
+  h += theSanSang();
   h += theQuyen();
   h += theNhatKy();
   $("#chinh").innerHTML = h;
@@ -271,9 +279,73 @@ function ketQuaBuoc(m, r) {
   }
   if (m === "xuat_ban" && r.xuat_ban) {
     const k = r.xuat_ban.ket_luan;
-    return `<div class="${k.dat ? "on" : "canh"}" style="margin-top:14px"><b>${k.dat ? "Đủ điều kiện phát hành" : "Chưa được phát hành"}</b>. App không bao giờ tự đăng lên mạng.<ul>${k.ly_do.map(l => `<li>${e(l)}</li>`).join("")}</ul></div>`;
+    const cb = r.xuat_ban.canh_bao || [];
+    return `<div class="${k.dat ? "on" : "canh"}" style="margin-top:14px"><b>${k.dat ? "Đủ điều kiện phát hành" : "Chưa được phát hành"}</b>. App không bao giờ tự đăng lên mạng.<ul>${k.ly_do.map(l => `<li>${e(l)}</li>`).join("")}</ul></div>` +
+      (cb.length ? `<div class="canh" style="margin-top:10px">Lưu ý: ${e(cb.join("; "))}</div>` : "");
   }
   return "";
+}
+
+function theSanSang() {
+  let h = `<section class="the"><h3>Chạy thật 1 tập: chi phí và việc còn thiếu</h3>
+    <p class="mo">Đơn giá đang ghi, khóa API đã có chưa, cổng mở chưa, và ước tính tối đa cho tập này. Chỉ kiểm tra trên máy, không gửi gì đi, không tốn tiền.</p>
+    <button class="nut" onclick="kiemSanSang()">${ss ? "Kiểm tra lại" : "Kiểm tra"}</button>`;
+  if (!ss) return h + `</section>`;
+  h += `<table style="margin-top:14px"><thead><tr><th>Phần</th><th>Đơn giá</th><th>Khóa</th><th>Cổng</th><th>Tập này (tối đa)</th></tr></thead><tbody>` +
+    ss.phan.map(p => `<tr><td><b>${e(p.ten)}</b><br><span class="mo">${e(p.buoc)}</span></td>
+      <td>${p.gia.map(g => `${e(g.giong || g.model)}: ${e(g.don_gia)} <span class="${g.da_xac_minh ? "dat" : "chua"}">${g.da_xac_minh ? "đã xác minh" : "chưa xác minh"}</span>`).join("<br>")}</td>
+      <td class="${p.co_khoa ? "dat" : "chua"}">${p.co_khoa ? "có" : "chưa"}</td>
+      <td class="${p.cong_mo ? "dat" : "chua"}">${p.cong_mo ? "mở" : "đóng"}</td>
+      <td>${p.uoc_tinh_usd != null ? "~" + p.uoc_tinh_usd + " USD" + (p.uoc_luong_tho ? "<br><span class=\"mo\">ước lượng thô</span>" : "") : e(p.loi_uoc_tinh || "chưa tính được")}</td></tr>`).join("") +
+    `</tbody></table><p style="margin-top:10px">Tổng ước tính (chưa gồm Kling): <b>~${ss.tong_uoc_tinh_usd} USD</b>${ss.tong_du_phan ? "" : " (còn phần chưa tính được)"}. Ngân sách dự án ${ss.ngan_sach_du_an} USD, đã chi ${ss.da_chi_du_an} USD.</p><p class="mo">${e(ss.ghi_chu_uoc_tinh)}</p>`;
+  h += ss.viec_can_lam.length
+    ? `<div class="${ss.san_sang ? "on" : "canh"}" style="margin-top:10px"><b>${ss.san_sang ? "Sẵn sàng (còn phần Kling tùy chọn)" : "Còn phải làm"}</b>: chạy các lệnh trong PowerShell, tại thư mục NovelStudio:<ol class="viec">${ss.viec_can_lam.map(v => `<li>${e(v).replace(/(NovelStudio\.exe [^<]*)/, "<code>$1</code>")}</li>`).join("")}</ol></div>`
+    : `<div class="on" style="margin-top:10px"><b>Sẵn sàng chạy thật.</b> Bấm “Chạy cả quy trình” ở trên.</div>`;
+  return h + `</section>`;
+}
+
+async function kiemSanSang() { try { ss = await api(`/api/du_an/${ma}/san_sang`); await taiChiTiet(); } catch (x) { baoLoi(x); } }
+
+async function moCaiDat() {
+  clearTimeout(hen);
+  document.querySelectorAll("#ds button").forEach(b => b.setAttribute("aria-current", false));
+  const c = await api("/api/cai_dat"), g = c.gia_tri, l = c.lua_chon;
+  caiDat = g;
+  const sel = (ten, ds, gt) => `<select name="${ten}">${ds.map(x => `<option ${x === gt ? "selected" : ""}>${e(x)}</option>`).join("")}</select>`;
+  $("#chinh").innerHTML = `<div class="dau"><div><h2>Cài đặt</h2><p>Lựa chọn dùng chung cho mọi truyện. Khóa API, cổng và ngân sách không đổi ở đây (chỉ chủ dự án đổi bằng dòng lệnh).</p></div>
+    ${ma ? `<button class="nut vien" onclick="ma && chon(ma)">Quay lại truyện</button>` : ""}</div>
+    <section class="the"><form class="cai-dat" onsubmit="luuCaiDat(event)">
+      <label>Claude viết Visual Bible (bước 2)${sel("claude_bible", l.claude, g.claude_bible)}</label>
+      <label>Claude viết kịch bản (bước 4)${sel("claude_kich_ban", l.claude, g.claude_kich_ban)}</label>
+      <label>Model ảnh Gemini (bước 5)${sel("anh_model", l.anh, g.anh_model)}</label>
+      <label>Model clip Kling (bước 5)${sel("clip_model", l.clip, g.clip_model)}</label>
+      <label class="rong">Phong cách ảnh (tiếng Anh, áp cho mọi shot)<textarea name="phong_cach" rows="2" maxlength="500">${e(g.phong_cach)}</textarea></label>
+      <label>Số clip Kling tối đa mỗi tập<input type="number" name="so_clip_toi_da" min="0" max="10" step="1" value="${g.so_clip_toi_da}"></label>
+      <span></span>
+      <label>Giọng dẫn truyện<input name="giong_dan" list="ds-giong" value="${e(g.giong_dan)}"></label>
+      <label>Giọng thoại<input name="giong_thoai" list="ds-giong" value="${e(g.giong_thoai)}"></label>
+      <datalist id="ds-giong">${l.giong.map(x => `<option value="${e(x)}">`).join("")}</datalist>
+      <label>Nhạc nền<select name="nhac_nen"><option value="">Nhạc thử tự tạo (chưa chọn)</option>${l.nhac.map(x => `<option ${x === g.nhac_nen ? "selected" : ""}>${e(x)}</option>`).join("")}</select></label>
+      <label>Âm lượng nhạc so với lời đọc (0,05–1)<input type="number" name="am_luong_nhac" min="0.05" max="1" step="0.05" value="${g.am_luong_nhac}"></label>
+      <p class="rong mo" style="margin:0">Thêm nhạc: chép file .mp3/.wav/.m4a có quyền dùng vào <code>${e(c.thu_muc_nhac)}</code> rồi mở lại trang này. Nhạc tự hạ nhỏ khi có lời đọc. Đổi nhạc chỉ cần chạy lại bước Dựng phim. Đổi model hay giọng khác loại thì cần xác minh giá loại đó (trang “Chạy thật 1 tập” sẽ ghi lệnh).</p>
+      <div class="hang rong"><button class="nut">Lưu cài đặt</button></div>
+    </form></section>`;
+}
+
+async function luuCaiDat(ev) {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  f.so_clip_toi_da = Number(f.so_clip_toi_da); f.am_luong_nhac = Number(f.am_luong_nhac);
+  // Chỉ gửi mục anh đổi: mục còn để mặc định thì vẫn theo mặc định của app.
+  for (const k of Object.keys(f)) if (String(f[k]).trim() === String(caiDat[k])) delete f[k];
+  try {
+    const r = await api("/api/cai_dat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(f)});
+    const d = document.createElement("div");
+    d.className = "on"; d.setAttribute("role", "status"); d.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:9";
+    d.textContent = r.da_doi.length ? "Đã lưu: " + r.da_doi.join(", ") : "Không có gì thay đổi.";
+    document.body.append(d); setTimeout(() => d.remove(), 5000); ss = null;
+    await moCaiDat();
+  } catch (x) { baoLoi(x); }
 }
 
 function theQuyen() {
@@ -334,6 +406,7 @@ function baoLoi(x) {
   d.textContent = x.message; document.body.append(d); setTimeout(() => d.remove(), 9000);
 }
 
+$("#nut-cai-dat").onclick = () => moCaiDat().catch(baoLoi);
 $("#nut-moi").onclick = () => $("#hop-moi").showModal();
 $("#form-moi").onsubmit = async ev => {
   if (ev.submitter?.value !== "ok") return;

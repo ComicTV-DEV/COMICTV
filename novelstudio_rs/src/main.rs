@@ -43,6 +43,8 @@ enum Viec {
         #[arg(long, default_value = "anthropic")]
         nha_cung_cap: String,
     },
+    /// Kiểm tra sẵn sàng chạy thật một tập: đơn giá, khóa, cổng, ngân sách, ước tính USD, việc còn thiếu.
+    SanSang { ma: String },
     /// Mở/đóng cổng API trả phí. Chỉ chủ dự án, chạy tay, có hỏi xác nhận.
     Cong {
         #[command(subcommand)]
@@ -181,6 +183,12 @@ fn chay(l: Lenh) -> KetQua<()> {
             println!("Đã xác nhận giá {model}.");
             Ok(())
         }
+        Viec::SanSang { ma } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            in_san_sang(&novelstudio::cai_dat::san_sang(&cfg, &da));
+            Ok(())
+        }
         Viec::Cong { viec } => {
             let nguoi = hoi("Tên chủ dự án (người thật) thực hiện thay đổi: ")?;
             let (ten, ncc, ns, tran) = match &viec {
@@ -207,6 +215,76 @@ fn chay(l: Lenh) -> KetQua<()> {
             let moi = doi_trang_thai_cong(&goc, ten, &nguoi, ncc, ns, tran)?;
             println!("Đã ghi. EXTERNAL_API = {}", moi["EXTERNAL_API"]);
             Ok(())
+        }
+    }
+}
+
+fn in_san_sang(v: &serde_json::Value) {
+    let co = |b: &serde_json::Value| if b == true { "có" } else { "CHƯA" };
+    println!(
+        "Dự án {}: kiểm tra trước khi chạy thật 1 tập\n",
+        v["du_an"].as_str().unwrap_or("")
+    );
+    for p in v["phan"].as_array().into_iter().flatten() {
+        println!(
+            "{} ({})",
+            p["ten"].as_str().unwrap_or(""),
+            p["buoc"].as_str().unwrap_or("")
+        );
+        for g in p["gia"].as_array().into_iter().flatten() {
+            println!(
+                "  {:<28} {}  - giá đã xác minh: {}",
+                g["giong"].as_str().or(g["model"].as_str()).unwrap_or(""),
+                g["don_gia"].as_str().unwrap_or(""),
+                co(&g["da_xac_minh"])
+            );
+        }
+        let uoc = match (p["uoc_tinh_usd"].as_f64(), p["loi_uoc_tinh"].as_str()) {
+            (Some(u), _) if p["uoc_luong_tho"] == true => {
+                format!("tối đa ~{u} USD (ước lượng thô)")
+            }
+            (Some(u), _) => format!("tối đa ~{u} USD"),
+            (None, Some(l)) => format!("chưa ước tính được: {l}"),
+            _ => "chưa ước tính được".into(),
+        };
+        println!(
+            "  khóa {}: {} | cổng: {} | tập này: {uoc}",
+            p["bien_khoa"].as_str().unwrap_or(""),
+            co(&p["co_khoa"]),
+            if p["cong_mo"] == true {
+                "mở"
+            } else {
+                "đóng"
+            }
+        );
+    }
+    println!(
+        "\nTổng ước tính (chưa gồm Kling): ~{} USD. Ngân sách dự án {} USD, đã chi {} USD.",
+        v["tong_uoc_tinh_usd"], v["ngan_sach_du_an"], v["da_chi_du_an"]
+    );
+    println!("{}", v["ghi_chu_uoc_tinh"].as_str().unwrap_or(""));
+    let viec: Vec<&str> = v["viec_can_lam"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str())
+        .collect();
+    if viec.is_empty() {
+        println!(
+            "\nSẴN SÀNG: chạy NovelStudio.exe chay {} tat_ca hoặc bấm Chạy trong app.",
+            v["du_an"].as_str().unwrap_or("")
+        );
+    } else {
+        println!(
+            "\nCòn phải làm{}:",
+            if v["san_sang"] == true {
+                " (chỉ phần Kling, tùy chọn)"
+            } else {
+                ""
+            }
+        );
+        for (i, x) in viec.iter().enumerate() {
+            println!("  {}. {x}", i + 1);
         }
     }
 }
