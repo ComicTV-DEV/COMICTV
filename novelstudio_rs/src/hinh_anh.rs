@@ -41,7 +41,7 @@ pub fn dung_gemini(cfg: &CauHinh) -> bool {
 }
 
 /// `wf4` trong cau_hinh.json: model và câu mô tả phong cách chung cho mọi shot.
-fn cau_hinh_anh(cfg: &CauHinh) -> (String, String) {
+pub(crate) fn cau_hinh_anh(cfg: &CauHinh) -> (String, String) {
     let c = &cfg.chung["wf4"];
     (
         c["model"].as_str().unwrap_or(MODEL_MAC_DINH).to_string(),
@@ -242,7 +242,7 @@ pub fn dung_kling(cfg: &CauHinh) -> bool {
     cong_ket_noi_ngoai(&cfg.cong, crate::kling::NCC, true).dat
 }
 
-fn model_clip(cfg: &CauHinh) -> String {
+pub(crate) fn model_clip(cfg: &CauHinh) -> String {
     cfg.chung["wf4"]["clip_model"]
         .as_str()
         .unwrap_or("kling-v3-std")
@@ -357,21 +357,33 @@ pub fn clip_theo_shot(da: &DuAn) -> KetQua<std::collections::BTreeMap<String, St
 
 /// Ước tính cho giao diện, trước khi bấm Chạy. Không gửi gì đi.
 pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn) -> Value {
-    if !dung_gemini(cfg) {
+    uoc_tinh_voi(cfg, da, false)
+}
+
+/// `bo_qua_cong`: ước tính cả khi cổng đóng (trang Cài đặt, lệnh `san-sang`), không gửi gì đi.
+/// Clip tính theo các shot sẽ làm clip trong kịch bản hiện có.
+pub fn uoc_tinh_voi(cfg: &CauHinh, da: &DuAn, bo_qua_cong: bool) -> Value {
+    if !bo_qua_cong && !dung_gemini(cfg) {
         return json!({"che_do": "gia_lap"});
     }
     let kq = doc_shots(da).and_then(|s| yeu_cau(cfg, &s)).and_then(|ds| {
-        let usd = ds
+        let tung: Vec<f64> = ds
             .iter()
             .map(|(_, r)| uoc_tinh_usd(cfg, r))
-            .sum::<KetQua<f64>>()?;
-        Ok(json!({"so_anh": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4}))
+            .collect::<KetQua<_>>()?;
+        let usd: f64 = tung.iter().sum();
+        // Ảnh đắt nhất (giá ảnh + token prompt): để so với trần mỗi việc của cổng.
+        let lon_nhat = tung.iter().copied().fold(0.0, f64::max);
+        Ok(
+            json!({"so_anh": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4,
+            "usd_lan_lon_nhat": (lon_nhat * 1e4).ceil() / 1e4}),
+        )
     });
     let mut v = kq.unwrap_or_else(|e| json!({"loi": e.to_string()}));
     v["che_do"] = json!(NCC);
     v["model"] = json!(cau_hinh_anh(cfg).0);
     v["co_khoa"] = json!(crate::gemini_anh::co_khoa(cfg));
-    if dung_kling(cfg) {
+    if bo_qua_cong || dung_kling(cfg) {
         let so = doc_shots(da)
             .map(|s| chon_shot_clip(cfg, &s).len())
             .unwrap_or(0);

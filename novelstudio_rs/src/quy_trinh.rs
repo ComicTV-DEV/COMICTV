@@ -665,6 +665,53 @@ pub(crate) fn dam_bao_nhac(cfg: &CauHinh, cc: &CongCu) -> KetQua<()> {
     Ok(())
 }
 
+const DUOI_NHAC: [&str; 5] = ["mp3", "wav", "m4a", "ogg", "flac"];
+
+/// Tên tệp nhạc nền hợp lệ: chỉ tên tệp (không thư mục), đuôi âm thanh quen thuộc.
+pub fn ten_nhac_hop_le(ten: &str) -> bool {
+    let ten = ten.trim();
+    !ten.is_empty()
+        && ten.chars().count() <= 120
+        && !ten.starts_with('.')
+        && !ten.contains(['/', '\\', ':'])
+        && ten
+            .rsplit_once('.')
+            .is_some_and(|(_, d)| DUOI_NHAC.contains(&d.to_ascii_lowercase().as_str()))
+}
+
+/// Nhạc nền cho bước Dựng phim: tệp anh chọn ở `wf5.nhac_nen` (đặt trong thư viện `nhac/`),
+/// chưa chọn thì nhạc thử tự tạo. Trả về (đường dẫn dạng `@thu_vien/...`, có phải nhạc thử không).
+/// Chọn rồi mà tệp thiếu hoặc tên sai -> lỗi rõ, không lặng lẽ quay về nhạc thử.
+pub(crate) fn nhac_nen(cfg: &CauHinh, cc: &CongCu) -> KetQua<(String, bool)> {
+    let ten = cfg.chung["wf5"]["nhac_nen"].as_str().unwrap_or("").trim();
+    if ten.is_empty() {
+        dam_bao_nhac(cfg, cc)?;
+        return Ok((format!("@thu_vien/{NHAC_THU_VIEN}"), true));
+    }
+    let thu_muc = cfg.duong_dan("thu_vien").join("nhac");
+    if !ten_nhac_hop_le(ten) {
+        return Err(Loi::CauHinh(format!(
+            "wf5.nhac_nen '{ten}' không hợp lệ: chỉ ghi tên tệp (.mp3, .wav, .m4a, .ogg, .flac) nằm trong {}",
+            thu_muc.display()
+        )));
+    }
+    if !thu_muc.join(ten).is_file() {
+        return Err(Loi::CauHinh(format!(
+            "không thấy tệp nhạc nền '{ten}': chép tệp vào {} hoặc bỏ chọn trong Cài đặt",
+            thu_muc.display()
+        )));
+    }
+    Ok((format!("@thu_vien/nhac/{ten}"), false))
+}
+
+/// Âm lượng nhạc nền so với lời đọc (0,05-1), `wf5.am_luong_nhac`, mặc định 0,35.
+pub(crate) fn am_luong_nhac(cfg: &CauHinh) -> f64 {
+    cfg.chung["wf5"]["am_luong_nhac"]
+        .as_f64()
+        .filter(|v| v.is_finite())
+        .map_or(0.35, |v| v.clamp(0.05, 1.0))
+}
+
 // ------------------------------------------------------------------ 7. Dựng phim
 
 /// Nguồn của video theo kết quả bước 4 (kịch bản), 5 (hình), 6 (lồng tiếng).
@@ -724,6 +771,9 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
                 "chuyen_dong": s["chuyen_dong"], "chuyen_canh": if i == 0 { "cat" } else { "fade" }, "chu": s["chu"]}))
         })
         .collect::<KetQua<_>>()?;
+    // Nhạc chọn lúc dựng phim: đổi nhạc chỉ cần dựng lại, không phải lồng tiếng lại.
+    let cc = CongCu::tim(cfg)?;
+    let (nhac, nhac_thu) = nhac_nen(cfg, &cc)?;
     let (nguon, thanh_phan, gia_lap) = nguon_video(
         &doc_json(&da.p(CAC_BUOC[3].moc)?)?,
         &doc_json(&da.p(CAC_BUOC[4].moc)?)?,
@@ -732,10 +782,9 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let tl = json!({"project_id": da.project_id, "ten": TAP, "nguon_tao": nguon,
         "nguon_thanh_phan": thanh_phan, "phan_gia_lap": gia_lap,
         "khung": {"rong": 1920, "cao": 1080, "fps": cfg.chung["media"]["fps"].as_u64().unwrap_or(24)}, "shots": tl_shots,
-        "am_thanh": {"loi_doc": lt["loi_doc"], "nhac": lt["nhac"], "am_luong_nhac": 0.35},
+        "am_thanh": {"loi_doc": lt["loi_doc"], "nhac": nhac, "nhac_thu": nhac_thu, "am_luong_nhac": am_luong_nhac(cfg)},
         "phu_de": lt["phu_de"], "xuat": ["16_9", "9_16"]});
     ghi_json_nguyen_tu(&da.p("12_dung_phim_va_render/tap01_timeline.json")?, &tl)?;
-    let cc = CongCu::tim(cfg)?;
     let man = BoDungPhim::new(da, cfg, &cc, tl)?.dung()?;
     Ok(
         json!({"thoi_luong_giay": man["thoi_luong_giay"], "giay_render": man["giay_render"],
@@ -855,7 +904,15 @@ fn buoc_xuat_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         ));
         kq.dat = false;
     }
-    let bao_cao = json!({"project_id": da.project_id, "luc": bay_gio_utc(), "video": video, "ket_luan": kq,
+    // Nhạc thử không chặn xuất bản (tự tạo, không vướng bản quyền) nhưng nghe kém: nhắc để anh thay.
+    let mut canh_bao = vec![];
+    let tl = doc_json(&da.p("12_dung_phim_va_render/tap01_timeline.json")?)?;
+    if tl["am_thanh"]["nhac_thu"] != json!(false) {
+        canh_bao.push(
+            "nhạc nền đang là nhạc thử: chọn tệp nhạc của anh trong Cài đặt rồi dựng phim lại",
+        );
+    }
+    let bao_cao = json!({"project_id": da.project_id, "luc": bay_gio_utc(), "video": video, "ket_luan": kq, "canh_bao": canh_bao,
         "chi_tiet": [kq_quyen, kq_qc, kq_pd, kq_uq],
         "metadata_mau": {"tieu_de": format!("{} - Tập 1", da.tieu_de()), "mo_ta": "", "the": [], "ngon_ngu": "vi",
             "cong_bo_ai": "Video có sử dụng công cụ AI tạo hình ảnh/giọng nói."}});
@@ -866,7 +923,7 @@ fn buoc_xuat_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         None,
         None,
     )?;
-    Ok(json!({"dat": kq.dat, "ly_do": kq.ly_do}))
+    Ok(json!({"dat": kq.dat, "ly_do": kq.ly_do, "canh_bao": canh_bao}))
 }
 
 #[cfg(test)]
@@ -892,6 +949,18 @@ mod tests {
         let (nguon, _, gia_lap) = nguon_video(&json!({}), &json!({"nguon_tao": "claude"}), &lt);
         assert_eq!(nguon, "gia_lap");
         assert_eq!(gia_lap, vec!["kịch bản", "hình"]);
+    }
+
+    #[test]
+    fn ten_nhac_chi_nhan_ten_tep_am_thanh() {
+        for ok in ["nhac nền 1.mp3", "a.WAV", "b.m4a"] {
+            assert!(ten_nhac_hop_le(ok), "{ok}");
+        }
+        for sai in [
+            "", "../a.mp3", "x/a.mp3", "x\\a.mp3", "C:a.mp3", ".mp3", "a.exe", "a",
+        ] {
+            assert!(!ten_nhac_hop_le(sai), "{sai}");
+        }
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 pub mod adapter;
 pub mod buoc_claude;
+pub mod cai_dat;
 pub mod cau_hinh;
 pub mod chi_phi;
 pub mod chong_trung;

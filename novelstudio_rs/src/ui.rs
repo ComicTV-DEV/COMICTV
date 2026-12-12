@@ -105,6 +105,8 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         .route("/api/du_an/{ma}/chay/{buoc}", post(chay))
         .route("/api/du_an/{ma}/quyen", post(luu_quyen))
         .route("/api/du_an/{ma}/mo_thu_muc", post(mo_thu_muc))
+        .route("/api/du_an/{ma}/san_sang", get(san_sang))
+        .route("/api/cai_dat", get(doc_cai_dat).post(luu_cai_dat))
         .route("/tep/{ma}/{*rel}", get(tep))
         .layer(DefaultBodyLimit::max(1 << 30))
         .layer(middleware::from_fn_with_state(st.clone(), bao_ve))
@@ -196,6 +198,32 @@ async fn chi_tiet(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
     v["tac_vu"] = json!(st.tac_vu.lock().expect("khóa").get(&ma));
     Ok(Json(v))
+}
+
+async fn san_sang(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let (c, da) = mo(&st, &ma)?;
+        Ok(crate::cai_dat::san_sang(&c, &da))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+async fn doc_cai_dat(State(st): State<St>) -> Tl<Json<Value>> {
+    Ok(Json(crate::cai_dat::doc(&cfg(&st)?)))
+}
+
+/// Đổi cài đặt khi không có bước nào đang chạy (bước đang chạy đọc cấu hình giữa chừng).
+async fn luu_cai_dat(State(st): State<St>, Json(b): Json<Value>) -> Tl<Json<Value>> {
+    if st.tac_vu.lock().expect("khóa").values().any(|t| !t.xong) {
+        return Err(LoiHttp(
+            StatusCode::CONFLICT,
+            "đang có bước chạy: đợi xong rồi lưu cài đặt".into(),
+        ));
+    }
+    let da_doi = crate::cai_dat::luu(&cfg(&st)?, &b)?;
+    Ok(Json(json!({"da_doi": da_doi})))
 }
 
 #[derive(serde::Deserialize)]

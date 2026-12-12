@@ -101,6 +101,39 @@ fn chay_tron_9_buoc_gia_lap_tu_docx() {
         "bản giả lập không bao giờ được phát hành"
     );
     assert!(xb["ket_luan"]["ly_do"].to_string().contains("giả lập"));
+    assert!(xb["canh_bao"].to_string().contains("nhạc thử"));
+    // Nhạc của anh: chọn tệp chưa có -> lỗi rõ; có tệp -> timeline dùng đúng tệp, hết cảnh báo.
+    let mut cfg_nhac = cfg.clone();
+    cfg_nhac.chung["wf5"]["nhac_nen"] = serde_json::json!("nhạc nền.wav");
+    let loi = quy_trinh::chay_buoc(&cfg_nhac, &da, "dung_phim")
+        .unwrap_err()
+        .to_string();
+    assert!(loi.contains("không thấy tệp nhạc nền"), "{loi}");
+    let tep_nhac = cfg.duong_dan("thu_vien").join("nhac/nhạc nền.wav");
+    let ok = std::process::Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=f=440:d=5",
+        ])
+        .arg(&tep_nhac)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+    quy_trinh::chay_buoc(&cfg_nhac, &da, "dung_phim").unwrap();
+    let tl = novelstudio::tien_ich::doc_json(
+        &da.p("12_dung_phim_va_render/tap01_timeline.json").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(tl["am_thanh"]["nhac"], "@thu_vien/nhac/nhạc nền.wav");
+    assert_eq!(tl["am_thanh"]["nhac_thu"], false);
+    quy_trinh::chay_buoc(&cfg_nhac, &da, "kiem_dinh").unwrap();
+    let xb = quy_trinh::chay_buoc(&cfg_nhac, &da, "xuat_ban").unwrap();
+    assert!(xb["canh_bao"].as_array().unwrap().is_empty(), "{xb}");
     // Chạy lại bước dựng phim: bước sau thành "cần chạy lại".
     std::thread::sleep(std::time::Duration::from_millis(1100));
     quy_trinh::chay_buoc(&cfg, &da, "kich_ban").unwrap();

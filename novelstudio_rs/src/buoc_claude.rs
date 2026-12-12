@@ -47,6 +47,14 @@ fn cau_hinh_buoc(cfg: &CauHinh, khoa: &str, model: &str, effort: &str) -> CauHin
     }
 }
 
+/// Model đang chọn cho (bước 2 Visual Bible, bước 4 Kịch bản).
+pub(crate) fn model_cac_buoc(cfg: &CauHinh) -> (String, String) {
+    (
+        cau_hinh_buoc(cfg, "wf1", "claude-haiku-5-5", "low").model,
+        cau_hinh_buoc(cfg, "wf3", "claude-sonnet-5-5", "medium").model,
+    )
+}
+
 fn tao_request(c: &CauHinhBuoc, he_thong: &str, nguoi_dung: String, schema: Value) -> Value {
     let r = json!({"model": c.model, "max_tokens": c.max_tokens, "system": he_thong,
         "messages": [{"role": "user", "content": nguoi_dung}],
@@ -323,6 +331,24 @@ fn yeu_cau_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     }));
     let c = cau_hinh_buoc(cfg, "wf3", "claude-sonnet-5-5", "medium");
     Ok(tao_request(&c, HE_THONG_KICH_BAN, nd, schema))
+}
+
+/// Ước lượng thô USD bước 4 khi chưa dựng được request (Visual Bible chưa thật): token vào theo chữ
+/// các chương của tập cộng phần dư 20.000 ký tự cho Visual Bible và hướng dẫn; token ra = max_tokens.
+pub(crate) fn uoc_luong_tho_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<f64> {
+    let c = cau_hinh_buoc(cfg, "wf3", "claude-sonnet-5-5", "medium");
+    let gia = chi_phi::bang_gia(&cfg.nha_cung_cap, NCC, &c.model)?;
+    let k = cfg.chung["wf1"]["ky_tu_moi_token_uoc_tinh"]
+        .as_f64()
+        .unwrap_or(2.3);
+    let chuong = crate::quy_trinh::chuong_cua_tap(da)?;
+    let so_ky_tu: usize = chuong.iter().map(|(_, t)| t.chars().count()).sum::<usize>() + 20_000;
+    let vao = chi_phi::uoc_tinh_token(so_ky_tu, k)?;
+    // Bậc giá theo cận trên chắc chắn như đường gửi thật: token không vượt số byte UTF-8
+    // (phần dư 20.000 ký tự tính 4 byte mỗi ký tự).
+    let so_byte: usize = chuong.iter().map(|(_, t)| t.len()).sum::<usize>() + 80_000;
+    chi_phi::kiem_bac_gia(&c.model, (so_byte as u64).max(vao) + 1_000)?;
+    Ok(chi_phi::usd_token(gia, vao, c.max_tokens, 0, 0))
 }
 
 /// Nửa cận dưới số shot yêu cầu (preset: độ dài tập × shot mỗi phút), tối thiểu 3.
@@ -621,7 +647,12 @@ pub(crate) fn ly_do_cuoi(da: &DuAn, job_id: &str) -> Option<String> {
 
 /// Ước tính chi phí cận trên cho giao diện, trước khi bấm Chạy. Không gửi gì đi.
 pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn) -> Value {
-    if !dung_claude(cfg) {
+    uoc_tinh_voi(cfg, da, false)
+}
+
+/// `bo_qua_cong`: ước tính cả khi cổng đóng (trang Cài đặt, lệnh `san-sang`), không gửi gì đi.
+pub fn uoc_tinh_voi(cfg: &CauHinh, da: &DuAn, bo_qua_cong: bool) -> Value {
+    if !bo_qua_cong && !dung_claude(cfg) {
         return json!({"che_do": "gia_lap", "ghi_chu": "Cổng Claude đang đóng: bước 2 và 4 chạy giả lập, 0 đồng."});
     }
     let mot = |rqs: KetQua<Vec<Value>>| match rqs.and_then(|ds| {
@@ -630,11 +661,17 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn) -> Value {
             .and_then(|r| r["model"].as_str())
             .unwrap_or("")
             .to_string();
-        let usd: f64 = ds
+        let tung: Vec<f64> = ds
             .iter()
             .map(|r| uoc_tinh_usd(cfg, r))
-            .sum::<KetQua<f64>>()?;
-        Ok(json!({"model": model, "so_lan_goi": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4}))
+            .collect::<KetQua<_>>()?;
+        let usd: f64 = tung.iter().sum();
+        // Lần gọi đắt nhất: để so với trần mỗi việc của cổng.
+        let lon_nhat = tung.iter().copied().fold(0.0, f64::max);
+        Ok(
+            json!({"model": model, "so_lan_goi": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4,
+            "usd_lan_lon_nhat": (lon_nhat * 1e4).ceil() / 1e4}),
+        )
     }) {
         Ok(v) => v,
         Err(e) => json!({"loi": e.to_string()}),
