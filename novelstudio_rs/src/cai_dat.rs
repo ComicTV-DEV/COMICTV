@@ -423,10 +423,8 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
         );
     }
     // Việc đắt nhất (một lần gửi) phải lọt trần mỗi việc của cổng, không thì cổng chi phí chặn giữa chừng.
-    let mot_lan_bible = uc["bible"]["usd_toi_da"].as_f64().unwrap_or(0.0)
-        / uc["bible"]["so_lan_goi"].as_f64().unwrap_or(1.0).max(1.0);
     let viec_lon_nhat = [
-        Some(mot_lan_bible),
+        uc["bible"]["usd_lan_lon_nhat"].as_f64(),
         uc["kich_ban"]["usd_toi_da"].as_f64(),
         gia_don_vi(gemini_anh::NCC, &anh),
         // Clip chỉ tính khi đã mở cổng Kling (phần tùy chọn).

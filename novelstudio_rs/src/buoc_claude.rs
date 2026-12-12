@@ -341,13 +341,13 @@ pub(crate) fn uoc_luong_tho_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<f64> {
     let k = cfg.chung["wf1"]["ky_tu_moi_token_uoc_tinh"]
         .as_f64()
         .unwrap_or(2.3);
-    let so_ky_tu: usize = crate::quy_trinh::chuong_cua_tap(da)?
-        .iter()
-        .map(|(_, t)| t.chars().count())
-        .sum::<usize>()
-        + 20_000;
+    let chuong = crate::quy_trinh::chuong_cua_tap(da)?;
+    let so_ky_tu: usize = chuong.iter().map(|(_, t)| t.chars().count()).sum::<usize>() + 20_000;
     let vao = chi_phi::uoc_tinh_token(so_ky_tu, k)?;
-    chi_phi::kiem_bac_gia(&c.model, vao)?;
+    // Bậc giá theo cận trên chắc chắn như đường gửi thật: token không vượt số byte UTF-8
+    // (phần dư 20.000 ký tự tính 4 byte mỗi ký tự).
+    let so_byte: usize = chuong.iter().map(|(_, t)| t.len()).sum::<usize>() + 80_000;
+    chi_phi::kiem_bac_gia(&c.model, (so_byte as u64).max(vao) + 1_000)?;
     Ok(chi_phi::usd_token(gia, vao, c.max_tokens, 0, 0))
 }
 
@@ -661,11 +661,17 @@ pub fn uoc_tinh_voi(cfg: &CauHinh, da: &DuAn, bo_qua_cong: bool) -> Value {
             .and_then(|r| r["model"].as_str())
             .unwrap_or("")
             .to_string();
-        let usd: f64 = ds
+        let tung: Vec<f64> = ds
             .iter()
             .map(|r| uoc_tinh_usd(cfg, r))
-            .sum::<KetQua<f64>>()?;
-        Ok(json!({"model": model, "so_lan_goi": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4}))
+            .collect::<KetQua<_>>()?;
+        let usd: f64 = tung.iter().sum();
+        // Lần gọi đắt nhất: để so với trần mỗi việc của cổng.
+        let lon_nhat = tung.iter().copied().fold(0.0, f64::max);
+        Ok(
+            json!({"model": model, "so_lan_goi": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4,
+            "usd_lan_lon_nhat": (lon_nhat * 1e4).ceil() / 1e4}),
+        )
     }) {
         Ok(v) => v,
         Err(e) => json!({"loi": e.to_string()}),
