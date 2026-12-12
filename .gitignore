@@ -1,0 +1,18 @@
+# Bí mật: khóa API không bao giờ vào repo / Secrets: never commit API keys
+*.env
+.env*
+bi_mat*
+
+# Dữ liệu truyện và đầu ra / Novel data and outputs
+*.pdf
+*.docx
+*.doc
+*.mp4
+*.wav
+*.mp3
+
+# Thư viện ngoài tải riêng / Third-party binaries fetched separately
+*.exe
+*.dll
+
+target/
