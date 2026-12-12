@@ -356,17 +356,19 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
     ];
 
     let mut viec = vec![];
-    let quyen = cong_quyen(
-        da.ho_so_quyen().as_ref(),
-        &da.project_id,
-        "phan_tich_noi_bo",
-        None,
-    );
-    if !quyen.dat {
-        viec.push(format!(
-            "Khai quyền sử dụng truyện trong app (thẻ \"Quyền sử dụng\"): {}",
-            quyen.ly_do.join("; ")
-        ));
+    // Bước 2 cần quyền phân tích; các bước sau cần quyền tạo tài sản (như kiem_dau_vao của quy trình).
+    let ho_so = da.ho_so_quyen();
+    for (hanh_dong, ten) in [
+        ("phan_tich_noi_bo", "phân tích truyện"),
+        ("tao_tai_san_noi_bo", "tạo hình, giọng, video"),
+    ] {
+        let q = cong_quyen(ho_so.as_ref(), &da.project_id, hanh_dong, None);
+        if !q.dat {
+            viec.push(format!(
+                "Khai quyền sử dụng truyện trong app (thẻ \"Quyền sử dụng\", quyền {ten}): {}",
+                q.ly_do.join("; ")
+            ));
+        }
     }
     let mut ds = vec![];
     let mut cong_dong = vec![];
@@ -380,6 +382,12 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
                 Some(u) => tong += u,
                 None => tong_du = false,
             }
+        }
+        if !tuy_chon && usd.is_none() {
+            viec.push(format!(
+                "Chưa ước tính được {ten}: {}",
+                loi.as_deref().unwrap_or("thiếu dữ liệu")
+            ));
         }
         for g in &gia {
             if g["da_xac_minh"] != true {

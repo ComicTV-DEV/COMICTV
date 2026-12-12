@@ -106,6 +106,13 @@ fn san_sang_bao_viec_con_thieu_va_uoc_tinh() {
     }
     let cfg = CauHinh::nap(&goc).unwrap();
     let da = du_an::tao_du_an(&cfg, "NV901", mau::TIEU_DE, "NovelStudio", "mẫu").unwrap();
+    // Chưa nhập chương: không ước tính được -> không bao giờ báo sẵn sàng.
+    let v = cai_dat::san_sang(&cfg, &da);
+    assert_eq!(v["tong_du_phan"], false);
+    assert!(
+        v["viec_can_lam"].to_string().contains("Chưa ước tính được"),
+        "{v}"
+    );
     let docx = goc.join("mau.docx");
     mau::ghi_docx_mau(&docx).unwrap();
     nhap_truyen::nhap(&da, &docx).unwrap();
@@ -146,7 +153,16 @@ fn san_sang_bao_viec_con_thieu_va_uoc_tinh() {
         false
     );
 
+    // Chỉ có quyền phân tích: vẫn phải nhắc quyền tạo tài sản cho các bước sau.
     mau::ghi_quyen_truyen_mau(&da).unwrap();
+    let day_du = doc_json(&da.p(du_an::TEP_QUYEN).unwrap()).unwrap();
+    let mut q = day_du.clone();
+    q["pham_vi"] = json!(["phan_tich_noi_bo"]);
+    novelstudio::tien_ich::ghi_json_nguyen_tu(&da.p(du_an::TEP_QUYEN).unwrap(), &q).unwrap();
+    let viec = cai_dat::san_sang(&cfg, &da)["viec_can_lam"].to_string();
+    assert!(viec.contains("quyền tạo hình, giọng, video"), "{viec}");
+    assert!(!viec.contains("quyền phân tích truyện"), "{viec}");
+    novelstudio::tien_ich::ghi_json_nguyen_tu(&da.p(du_an::TEP_QUYEN).unwrap(), &day_du).unwrap();
     for b in ["bible", "nhan_vat", "kich_ban"] {
         quy_trinh::chay_buoc(&cfg, &da, b).unwrap();
     }
