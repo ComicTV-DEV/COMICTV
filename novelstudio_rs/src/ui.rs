@@ -107,6 +107,7 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         .route("/api/du_an/{ma}/mo_thu_muc", post(mo_thu_muc))
         .route("/api/du_an/{ma}/san_sang", get(san_sang))
         .route("/api/cai_dat", get(doc_cai_dat).post(luu_cai_dat))
+        .route("/api/bang_dieu_khien", get(bang_dieu_khien))
         .route("/tep/{ma}/{*rel}", get(tep))
         .layer(DefaultBodyLimit::max(1 << 30))
         .layer(middleware::from_fn_with_state(st.clone(), bao_ve))
@@ -204,6 +205,15 @@ async fn san_sang(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json
     let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
         let (c, da) = mo(&st, &ma)?;
         Ok(crate::cai_dat::san_sang(&c, &da))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+async fn bang_dieu_khien(State(st): State<St>) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        Ok(crate::bang_dieu_khien::tong_hop(&cfg(&st)?))
     })
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;

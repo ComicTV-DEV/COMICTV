@@ -207,7 +207,7 @@ fn don_gia(ncc: &str, g: &Value) -> String {
     }
 }
 
-fn muc_gia(cfg: &CauHinh, ncc: &str, model: &str) -> Value {
+pub(crate) fn muc_gia(cfg: &CauHinh, ncc: &str, model: &str) -> Value {
     let g = &cfg.nha_cung_cap["nha_cung_cap"][ncc]["bang_gia"][model];
     if g.is_null() {
         return json!({"model": model, "don_gia": "chưa có giá", "da_xac_minh": false});

@@ -1,6 +1,7 @@
 //! NovelStudio (Rust): biến tiểu thuyết thành video, an toàn chi phí và có nhật ký kiểm chứng.
 
 pub mod adapter;
+pub mod bang_dieu_khien;
 pub mod buoc_claude;
 pub mod cai_dat;
 pub mod cau_hinh;
