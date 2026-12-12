@@ -297,7 +297,7 @@ function theSanSang() {
       <td class="${p.co_khoa ? "dat" : "chua"}">${p.co_khoa ? "có" : "chưa"}</td>
       <td class="${p.cong_mo ? "dat" : "chua"}">${p.cong_mo ? "mở" : "đóng"}</td>
       <td>${p.uoc_tinh_usd != null ? "~" + p.uoc_tinh_usd + " USD" + (p.uoc_luong_tho ? "<br><span class=\"mo\">ước lượng thô</span>" : "") : e(p.loi_uoc_tinh || "chưa tính được")}</td></tr>`).join("") +
-    `</tbody></table><p style="margin-top:10px">Tổng ước tính (chưa gồm Kling): <b>~${ss.tong_uoc_tinh_usd} USD</b>${ss.tong_du_phan ? "" : " (còn phần chưa tính được)"}. Ngân sách dự án ${ss.ngan_sach_du_an} USD, đã chi ${ss.da_chi_du_an} USD.</p><p class="mo">${e(ss.ghi_chu_uoc_tinh)}</p>`;
+    `</tbody></table><p style="margin-top:10px">Tổng ước tính: <b>~${ss.tong_uoc_tinh_usd} USD</b>${ss.tong_du_phan ? "" : " (còn phần chưa tính được)"}. Ngân sách dự án ${ss.ngan_sach_du_an} USD, đã chi ${ss.da_chi_du_an} USD.</p><p class="mo">${e(ss.ghi_chu_uoc_tinh)}</p>`;
   h += ss.viec_can_lam.length
     ? `<div class="${ss.san_sang ? "on" : "canh"}" style="margin-top:10px"><b>${ss.san_sang ? "Sẵn sàng (còn phần Kling tùy chọn)" : "Còn phải làm"}</b>: chạy các lệnh trong PowerShell, tại thư mục NovelStudio:<ol class="viec">${ss.viec_can_lam.map(v => `<li>${e(v).replace(/(NovelStudio\.exe [^<]*)/, "<code>$1</code>")}</li>`).join("")}</ol></div>`
     : `<div class="on" style="margin-top:10px"><b>Sẵn sàng chạy thật.</b> Bấm “Chạy cả quy trình” ở trên.</div>`;
@@ -325,7 +325,7 @@ async function moCaiDat() {
       <label>Giọng dẫn truyện<input name="giong_dan" list="ds-giong" value="${e(g.giong_dan)}"></label>
       <label>Giọng thoại<input name="giong_thoai" list="ds-giong" value="${e(g.giong_thoai)}"></label>
       <datalist id="ds-giong">${l.giong.map(x => `<option value="${e(x)}">`).join("")}</datalist>
-      <label>Nhạc nền<select name="nhac_nen"><option value="">Nhạc thử tự tạo (chưa chọn)</option>${l.nhac.map(x => `<option ${x === g.nhac_nen ? "selected" : ""}>${e(x)}</option>`).join("")}</select></label>
+      <label>Nhạc nền<select name="nhac_nen"><option value="">Nhạc thử tự tạo (chưa chọn)</option>${g.nhac_nen && !l.nhac.includes(g.nhac_nen) ? `<option selected value="${e(g.nhac_nen)}">${e(g.nhac_nen)} (không thấy tệp)</option>` : ""}${l.nhac.map(x => `<option ${x === g.nhac_nen ? "selected" : ""}>${e(x)}</option>`).join("")}</select></label>
       <label>Âm lượng nhạc so với lời đọc (0,05–1)<input type="number" name="am_luong_nhac" min="0.05" max="1" step="0.05" value="${g.am_luong_nhac}"></label>
       <p class="rong mo" style="margin:0">Thêm nhạc: chép file .mp3/.wav/.m4a có quyền dùng vào <code>${e(c.thu_muc_nhac)}</code> rồi mở lại trang này. Nhạc tự hạ nhỏ khi có lời đọc. Đổi nhạc chỉ cần chạy lại bước Dựng phim. Đổi model hay giọng khác loại thì cần xác minh giá loại đó (trang “Chạy thật 1 tập” sẽ ghi lệnh).</p>
       <div class="hang rong"><button class="nut">Lưu cài đặt</button></div>

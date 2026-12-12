@@ -259,7 +259,7 @@ fn in_san_sang(v: &serde_json::Value) {
         );
     }
     println!(
-        "\nTổng ước tính (chưa gồm Kling): ~{} USD. Ngân sách dự án {} USD, đã chi {} USD.",
+        "\nTổng ước tính: ~{} USD. Ngân sách dự án {} USD, đã chi {} USD.",
         v["tong_uoc_tinh_usd"], v["ngan_sach_du_an"], v["da_chi_du_an"]
     );
     println!("{}", v["ghi_chu_uoc_tinh"].as_str().unwrap_or(""));

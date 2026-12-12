@@ -376,7 +376,9 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
     let mut tong_du = true;
     for (ten, buoc, ncc, gia, co_khoa, bien, usd, loi, tho) in phan {
         let cong = cong_ket_noi_ngoai(&cfg.cong, ncc, true);
-        let tuy_chon = ncc == kling::NCC;
+        // Kling chỉ là tùy chọn khi cổng Kling đóng; cổng mở thì bước 5 sẽ làm clip, nên thiếu khóa
+        // hay giá chưa xác minh là việc bắt buộc.
+        let tuy_chon = ncc == kling::NCC && !cong.dat;
         if !tuy_chon {
             match usd {
                 Some(u) => tong += u,
@@ -426,7 +428,9 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
     let viec_lon_nhat = [
         uc["bible"]["usd_lan_lon_nhat"].as_f64(),
         uc["kich_ban"]["usd_toi_da"].as_f64(),
-        gia_don_vi(gemini_anh::NCC, &anh),
+        ua["usd_lan_lon_nhat"]
+            .as_f64()
+            .or(gia_don_vi(gemini_anh::NCC, &anh)),
         // Clip chỉ tính khi đã mở cổng Kling (phần tùy chọn).
         gia_don_vi(kling::NCC, &clip)
             .map(|g| g * 5.0)
@@ -489,7 +493,7 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
         "san_sang": viec.iter().all(|v| v.starts_with("(Kling)")),
         "phan": ds,
         "tong_uoc_tinh_usd": tong, "tong_du_phan": tong_du,
-        "ghi_chu_uoc_tinh": "Cận trên, chưa gồm Kling. Mục ghi \"ước lượng thô\" tính theo độ dài tập tối đa vì chưa có kịch bản Claude; chạy xong bước 4 thì bấm kiểm tra lại để có số sát hơn. Google TTS có 4 triệu ký tự miễn phí mỗi tháng nhưng app vẫn tính giá niêm yết.",
+        "ghi_chu_uoc_tinh": "Cận trên; Kling chỉ được tính khi đã mở cổng Kling. Mục ghi \"ước lượng thô\" tính theo độ dài tập tối đa vì chưa có kịch bản Claude; chạy xong bước 4 thì bấm kiểm tra lại để có số sát hơn. Google TTS có 4 triệu ký tự miễn phí mỗi tháng nhưng app vẫn tính giá niêm yết.",
         "ngan_sach_du_an": ngan_sach, "da_chi_du_an": da_chi.0, "dang_giu_du_an": da_chi.1,
         "cong": {"trang_thai": cfg.cong["EXTERNAL_API"], "ngan_sach_chung_usd": chung, "tran_moi_viec_usd": tran,
             "nha_cung_cap_duoc_phep": cfg.cong["nha_cung_cap_duoc_phep"]},

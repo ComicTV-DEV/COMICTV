@@ -216,4 +216,21 @@ fn san_sang_bao_viec_con_thieu_va_uoc_tinh() {
         viec.contains("Ngân sách chung của cổng còn 0.3 USD"),
         "{viec}"
     );
+
+    // Mở cổng Kling mà chưa có khóa: Kling không còn là tùy chọn, chưa được báo sẵn sàng.
+    novelstudio::cau_hinh::doi_trang_thai_cong(
+        &goc,
+        "mo-api",
+        "Chủ dự án",
+        Some("kling"),
+        Some(0.3),
+        Some(0.05),
+    )
+    .unwrap();
+    let cfg = CauHinh::nap(&goc).unwrap();
+    let v = cai_dat::san_sang(&cfg, &da);
+    let viec = v["viec_can_lam"].to_string();
+    assert!(viec.contains("\"Thêm dòng KLING_API_KEY"), "{viec}");
+    assert!(!viec.contains("(Kling)"), "{viec}");
+    assert_eq!(v["phan"][3]["tuy_chon"], false);
 }

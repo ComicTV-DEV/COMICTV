@@ -367,11 +367,17 @@ pub fn uoc_tinh_voi(cfg: &CauHinh, da: &DuAn, bo_qua_cong: bool) -> Value {
         return json!({"che_do": "gia_lap"});
     }
     let kq = doc_shots(da).and_then(|s| yeu_cau(cfg, &s)).and_then(|ds| {
-        let usd = ds
+        let tung: Vec<f64> = ds
             .iter()
             .map(|(_, r)| uoc_tinh_usd(cfg, r))
-            .sum::<KetQua<f64>>()?;
-        Ok(json!({"so_anh": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4}))
+            .collect::<KetQua<_>>()?;
+        let usd: f64 = tung.iter().sum();
+        // Ảnh đắt nhất (giá ảnh + token prompt): để so với trần mỗi việc của cổng.
+        let lon_nhat = tung.iter().copied().fold(0.0, f64::max);
+        Ok(
+            json!({"so_anh": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4,
+            "usd_lan_lon_nhat": (lon_nhat * 1e4).ceil() / 1e4}),
+        )
     });
     let mut v = kq.unwrap_or_else(|e| json!({"loi": e.to_string()}));
     v["che_do"] = json!(NCC);
