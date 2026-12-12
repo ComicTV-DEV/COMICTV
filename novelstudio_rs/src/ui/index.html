@@ -345,8 +345,8 @@ async function moKetNoi() {
   const b = bdk.bi_mat;
   let h = `<div class="dau"><div><h1>Kết nối API</h1><p>Mỗi nhà cung cấp cần đủ ba điều mới chạy thật: có khóa, giá đã được anh đối chiếu, và cổng chi phí đang mở. Thiếu điều nào thì bước đó chạy giả lập, 0 đồng.</p></div></div>`;
   h += `<section class="khoi" style="margin-bottom:20px"><h2>Tệp khóa trên máy</h2>
-    <p class="ghi">Khóa nằm trong tệp <code>${e(b.tep)}</code>, ngoài OneDrive, mỗi dòng dạng <code>TEN_BIEN=khoa</code>. App chỉ kiểm có hay không, không bao giờ hiện khóa ra màn hình.</p>
-    ${b.nam_trong_du_an ? `<div class="bao loi">Tệp khóa đang nằm trong thư mục dự án nên app bỏ qua. Chuyển nó ra ngoài OneDrive.</div>` : b.ton_tai ? `<div class="bao on" style="margin:0">Đã có tệp khóa.</div>` : `<div class="bao canh" style="margin:0">Chưa có tệp khóa. Tạo tệp này bằng Notepad rồi dán khóa vào.</div>`}</section>`;
+    <p class="ghi">Khóa nằm trong tệp <code>${e(b.tep)}</code>, ngoài OneDrive, mỗi dòng dạng <code>TEN_BIEN=khoa</code>. Dán khóa ở từng nhà cung cấp bên dưới: app ghi thẳng vào tệp này, không gửi đi đâu và không bao giờ hiện khóa ra màn hình.</p>
+    ${b.nam_trong_du_an ? `<div class="bao loi">Tệp khóa đang nằm trong thư mục dự án nên app bỏ qua. Chuyển nó ra ngoài OneDrive.</div>` : b.ton_tai ? `<div class="bao on" style="margin:0">Đã có tệp khóa.</div>` : `<div class="bao canh" style="margin:0">Chưa có tệp khóa. Dán khóa đầu tiên bên dưới, app sẽ tự tạo tệp.</div>`}</section>`;
   h += `<div class="cot">` + bdk.ket_noi.map(k => {
     const [mau, nhan] = KN[k.trang_thai];
     return `<section class="khoi ncc" id="ncc-${e(k.ma)}"><div>
@@ -354,7 +354,10 @@ async function moKetNoi() {
       <p class="ghi" style="margin:4px 0 14px">${e(k.dung_cho)}. ${e(k.buoc)}.</p>
       <ol class="dieu-kien">
         <li><span class="o ${k.co_khoa ? "xong" : ""}">${k.co_khoa ? "✓" : "1"}</span><b>Khóa API</b>
-          <span class="nho">${k.co_khoa ? `Đã có (${k.nguon_khoa === "bien_moi_truong" ? "biến môi trường" : "tệp khóa"}).` : `Thêm dòng <code>${e(k.bien_khoa)}=...</code> vào tệp khóa. <a href="${e(k.lay_khoa)}" target="_blank" rel="noopener">Lấy khóa</a>`}</span></li>
+          <span class="nho">${k.co_khoa ? `Đã có (${k.nguon_khoa === "bien_moi_truong" ? "biến môi trường " + e(k.bien_khoa) + ", khóa dán ở đây sẽ bị biến này che" : "tệp khóa"}).` : `Chưa có. <a href="${e(k.lay_khoa)}" target="_blank" rel="noopener">Lấy khóa ở trang của nhà cung cấp</a> rồi dán vào ô dưới.`}
+          <form class="khoa" onsubmit="luuKhoa(event,'${e(k.ma)}')"><label class="nho" for="khoa-${e(k.ma)}" style="flex-basis:100%">${k.co_khoa ? "Thay khóa mới" : "Dán khóa"} (${e(k.bien_khoa)})</label>
+            <input id="khoa-${e(k.ma)}" name="khoa" type="password" autocomplete="off" spellcheck="false" required minlength="8" maxlength="512" placeholder="Dán khóa vào đây">
+            <button class="nut nho">${k.co_khoa ? "Thay khóa" : "Lưu khóa"}</button></form></span></li>
         <li><span class="o ${k.gia_da_xac_minh ? "xong" : ""}">${k.gia_da_xac_minh ? "✓" : "2"}</span><b>Giá đã đối chiếu</b>
           <span class="nho">${k.gia_da_xac_minh ? "Anh đã xác minh giá đang dùng." : `So với <a href="${e(k.trang_gia)}" target="_blank" rel="noopener">trang giá chính thức</a>, rồi chạy trong PowerShell:${k.lenh_xac_minh.map(lenh).join("")}`}</span></li>
         <li><span class="o ${k.cong_mo ? "xong" : ""}">${k.cong_mo ? "✓" : "3"}</span><b>Cổng chi phí</b>
@@ -365,6 +368,17 @@ async function moKetNoi() {
   }).join("") + `</div>
     <p class="nho" style="margin-top:18px">Mỗi lần mở cổng sẽ ghi đè ngân sách chung và trần mỗi việc, nên dùng cùng một bộ số cho mọi nhà cung cấp. Đóng tất cả: ${"<code>NovelStudio.exe cong dong-api</code>"}.</p>`;
   $("#chinh").innerHTML = h;
+}
+
+async function luuKhoa(ev, ncc) {
+  ev.preventDefault();
+  const o = ev.target.khoa;
+  try {
+    const r = await api(`/api/ket_noi/${ncc}/khoa`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({khoa: o.value})});
+    o.value = "";
+    thongBao(r.bien_moi_truong_che ? `Đã lưu ${r.bien} vào tệp khóa, nhưng biến môi trường cùng tên đang được dùng thay. Xóa biến đó trong Windows nếu muốn dùng khóa vừa dán.` : `Đã lưu ${r.bien} vào tệp khóa.`, r.bien_moi_truong_che ? "canh" : "on");
+    ss = null; await moKetNoi();
+  } catch (x) { o.value = ""; baoLoi(x); }
 }
 
 /* ---------- Xưởng sản xuất ---------- */

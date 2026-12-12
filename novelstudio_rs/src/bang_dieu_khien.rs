@@ -3,11 +3,15 @@
 //! Chỉ đọc trên máy: tiến độ mọi truyện, chi phí đã ghi trong nhật ký, trạng thái cổng, và với từng nhà
 //! cung cấp trả phí thì có khóa chưa (không bao giờ trả ra giá trị khóa), cổng mở chưa, đơn giá đã xác
 //! minh chưa, lệnh còn phải chạy. Không gửi gì ra ngoài.
+//!
+//! Ghi khóa: Trí chọn ngày 12/12/2026 cho dán khóa trong giao diện, với điều kiện khóa chỉ ghi vào tệp
+//! bí mật ngoài dự án và không bao giờ hiện lại. Cổng và ngân sách vẫn chỉ đổi bằng dòng lệnh.
 
 use crate::cai_dat::muc_gia;
 use crate::cau_hinh::CauHinh;
 use crate::cong::{cong_ket_noi_ngoai, cong_quyen};
 use crate::du_an::{self, DuAn};
+use crate::loi::{KetQua, Loi};
 use crate::{
     buoc_claude, chi_phi, claude, gemini_anh, google_tts, hinh_anh, kling, long_tieng, quy_trinh,
 };
@@ -237,4 +241,81 @@ pub fn tong_hop(cfg: &CauHinh) -> Value {
         },
         "hoat_dong": hoat_dong,
     })
+}
+
+/// Kiểm khóa dán vào: một dòng, chỉ ký tự ASCII in được, không khoảng trắng, độ dài hợp lý.
+fn kiem_khoa(khoa: &str) -> KetQua<()> {
+    let dai = khoa.chars().count();
+    if !(8..=512).contains(&dai) {
+        return Err(Loi::CauHinh(
+            "khóa phải dài từ 8 đến 512 ký tự (kiểm lại xem đã dán đủ chưa)".into(),
+        ));
+    }
+    if !khoa.chars().all(|c| c.is_ascii_graphic()) || khoa.contains(['"', '\'', '#']) {
+        return Err(Loi::CauHinh(
+            "khóa chỉ gồm chữ, số và ký hiệu, không có dấu cách, xuống dòng, nháy hay #".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Ghi khóa của nhà cung cấp `ncc` vào tệp bí mật ngoài dự án (thay dòng cũ nếu có, giữ các dòng khác).
+/// Không ghi log, không trả lại giá trị. Từ chối nếu tệp bí mật nằm trong thư mục dự án.
+/// Trả về (tên biến, biến môi trường cùng tên đang đặt thì khóa trong tệp bị che).
+pub fn ghi_khoa(cfg: &CauHinh, ncc: &str, khoa: &str) -> KetQua<(String, bool)> {
+    if !DS.iter().any(|n| n.ma == ncc) {
+        return Err(Loi::CauHinh(format!("không có nhà cung cấp '{ncc}'")));
+    }
+    let khoa = khoa.trim();
+    kiem_khoa(khoa)?;
+    let bien = bien_khoa(cfg, ncc);
+    if bien.is_empty() || !bien.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(Loi::CauHinh(format!("tên biến khóa '{bien}' không hợp lệ")));
+    }
+    let p = cfg.tep_bi_mat();
+    let thu_muc = p
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .ok_or_else(|| Loi::CauHinh(format!("đường dẫn tệp khóa lạ: {}", p.display())))?;
+    // Kiểm trước khi tạo thư mục: thư mục cha gần nhất đã có nằm trong dự án thì từ chối.
+    let goc = crate::duong_dan::dunce_canon(&cfg.goc)?;
+    let co_san = thu_muc
+        .ancestors()
+        .find(|a| a.exists())
+        .ok_or_else(|| Loi::CauHinh(format!("đường dẫn tệp khóa lạ: {}", p.display())))?;
+    if crate::duong_dan::dunce_canon(co_san)?.starts_with(&goc) {
+        return Err(Loi::CauHinh(format!(
+            "tệp khóa {} nằm trong thư mục dự án (có thể bị đồng bộ lên OneDrive): đổi bi_mat.tep_ngoai_onedrive ra ngoài",
+            p.display()
+        )));
+    }
+    std::fs::create_dir_all(thu_muc)?;
+    let cu = match std::fs::read_to_string(&p) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let mut da_thay = false;
+    let mut dong: Vec<String> = vec![];
+    for d in cu.lines() {
+        let cung_bien = !d.trim_start().starts_with('#')
+            && d.split_once('=').is_some_and(|(k, _)| k.trim() == bien);
+        if cung_bien {
+            if !da_thay {
+                dong.push(format!("{bien}={khoa}"));
+                da_thay = true;
+            }
+        } else {
+            dong.push(d.to_string());
+        }
+    }
+    if !da_thay {
+        dong.push(format!("{bien}={khoa}"));
+    }
+    let mut tam = tempfile::NamedTempFile::new_in(thu_muc)?;
+    std::io::Write::write_all(&mut tam, (dong.join("\n") + "\n").as_bytes())?;
+    tam.as_file().sync_all()?;
+    tam.persist(&p).map_err(|e| Loi::from(e.error))?;
+    let bi_che = std::env::var(&bien).is_ok_and(|v| !v.is_empty());
+    Ok((bien, bi_che))
 }

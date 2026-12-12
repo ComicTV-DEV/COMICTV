@@ -230,7 +230,7 @@ Giao diện làm lại thành 4 trang, nền tối, điều hướng bên trái 
 
 - **Bảng điều khiển** (`#/tong-quan`): mỗi truyện là một cuộn phim 9 khung (xanh = xong, cam = cần chạy lại), chi phí đã chi và đang giữ so với ngân sách chung, trạng thái 4 nhà cung cấp, hoạt động gần đây, FFmpeg và tệp khóa.
 - **Xưởng sản xuất** (`#/xuong/<MA>`): dải 9 bước như cũ, chia thẻ Sản xuất / Chạy thật và chi phí / Quyền sử dụng / Nhật ký. Mọi lệnh PowerShell có nút Chép.
-- **Kết nối API** (`#/ket-noi`): Claude, Gemini ảnh, Google TTS, Kling; mỗi bên ba điều kiện (khóa, giá đã xác minh, cổng mở), đơn giá đang dùng, link lấy khóa và trang giá. Không hiện giá trị khóa.
+- **Kết nối API** (`#/ket-noi`): Claude, Gemini ảnh, Google TTS, Kling; mỗi bên ba điều kiện (khóa, giá đã xác minh, cổng mở), đơn giá đang dùng, link lấy khóa và trang giá. Có ô dán khóa (Trí chọn 12/12/2026): app ghi vào `C:\NovelStudio_local\bi_mat.env` (thay dòng cũ, giữ dòng khác), từ chối nếu tệp khóa nằm trong dự án, không bao giờ hiện lại khóa. Biến môi trường cùng tên vẫn được ưu tiên.
 - **Cài đặt sản xuất** (`#/cai-dat`): chia nhóm Viết, Hình, Giọng đọc, Nhạc nền.
 
-API mới chỉ đọc: `GET /api/bang_dieu_khien` (`src/bang_dieu_khien.rs`). Cổng, ngân sách, xác minh giá vẫn chỉ bằng dòng lệnh. Mẫu bố cục tham khảo cách các phần mềm quản lý sản xuất phim (Flow Production Tracking/ShotGrid) hiện trạng thái theo từng shot, và nguyên tắc "hiện giá trước khi bấm chạy" của các app tạo video AI.
+API mới: `GET /api/bang_dieu_khien` (chỉ đọc) và `POST /api/ket_noi/<ncc>/khoa` (ghi khóa), trong `src/bang_dieu_khien.rs`. Cổng, ngân sách, xác minh giá vẫn chỉ bằng dòng lệnh. Mẫu bố cục tham khảo cách các phần mềm quản lý sản xuất phim (Flow Production Tracking/ShotGrid) hiện trạng thái theo từng shot, và nguyên tắc "hiện giá trước khi bấm chạy" của các app tạo video AI.

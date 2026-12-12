@@ -108,6 +108,7 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         .route("/api/du_an/{ma}/san_sang", get(san_sang))
         .route("/api/cai_dat", get(doc_cai_dat).post(luu_cai_dat))
         .route("/api/bang_dieu_khien", get(bang_dieu_khien))
+        .route("/api/ket_noi/{ncc}/khoa", post(ghi_khoa))
         .route("/tep/{ma}/{*rel}", get(tep))
         .layer(DefaultBodyLimit::max(1 << 30))
         .layer(middleware::from_fn_with_state(st.clone(), bao_ve))
@@ -214,6 +215,26 @@ async fn san_sang(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json
 async fn bang_dieu_khien(State(st): State<St>) -> Tl<Json<Value>> {
     let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
         Ok(crate::bang_dieu_khien::tong_hop(&cfg(&st)?))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+#[derive(serde::Deserialize)]
+struct KhoaMoi {
+    khoa: String,
+}
+
+/// Ghi khóa API vào tệp bí mật ngoài dự án. Không trả lại, không ghi log giá trị khóa.
+async fn ghi_khoa(
+    State(st): State<St>,
+    UrlPath(ncc): UrlPath<String>,
+    Json(b): Json<KhoaMoi>,
+) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let (bien, bi_che) = crate::bang_dieu_khien::ghi_khoa(&cfg(&st)?, &ncc, &b.khoa)?;
+        Ok(json!({"bien": bien, "bien_moi_truong_che": bi_che}))
     })
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;

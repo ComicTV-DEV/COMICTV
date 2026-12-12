@@ -1,8 +1,9 @@
 //! Trang Cài đặt và kiểm tra "sẵn sàng chạy thật".
 //!
 //! Cài đặt chỉ đổi lựa chọn sản xuất trong `01_cau_hinh/cau_hinh.json` (model, giọng, nhạc nền).
-//! Cố ý KHÔNG có: ô nhập khóa API, mở/đóng cổng, đặt ngân sách, xác minh giá. Bốn việc đó chỉ chủ dự án
-//! làm bằng dòng lệnh, có hỏi xác nhận.
+//! Cố ý KHÔNG có: mở/đóng cổng, đặt ngân sách, xác minh giá. Ba việc đó chỉ chủ dự án làm bằng dòng
+//! lệnh, có hỏi xác nhận. Khóa API dán ở trang Kết nối API (`bang_dieu_khien::ghi_khoa`), chỉ ghi vào
+//! tệp bí mật ngoài dự án và không bao giờ đọc ra.
 //!
 //! Sẵn sàng: với từng phần trả phí (Claude, Google TTS, Gemini, Kling) cho biết đơn giá đang ghi, đã xác
 //! minh chưa, có khóa chưa (không đọc ra giá trị), cổng mở chưa, ước tính USD tối đa cho tập hiện tại,
@@ -410,7 +411,7 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
         }
         if !co_khoa {
             viec.push(format!(
-                "{}Thêm dòng {bien}=... vào {}",
+                "{}Dán khóa {bien} ở trang Kết nối API (app ghi vào {})",
                 if tuy_chon { "(Kling) " } else { "" },
                 cfg.tep_bi_mat().display()
             ));
