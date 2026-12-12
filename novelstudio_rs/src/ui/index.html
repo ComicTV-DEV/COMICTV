@@ -289,8 +289,8 @@ function ketQuaBuoc(m, r) {
 function theSanSang() {
   let h = `<section class="the"><h3>Chạy thật 1 tập: chi phí và việc còn thiếu</h3>
     <p class="mo">Đơn giá đang ghi, khóa API đã có chưa, cổng mở chưa, và ước tính tối đa cho tập này. Chỉ kiểm tra trên máy, không gửi gì đi, không tốn tiền.</p>
-    <button class="nut" onclick="kiemSanSang()">${ss ? "Kiểm tra lại" : "Kiểm tra"}</button>`;
-  if (!ss) return h + `</section>`;
+    <button class="nut" onclick="kiemSanSang()">${ss && ss.du_an === ma ? "Kiểm tra lại" : "Kiểm tra"}</button>`;
+  if (!ss || ss.du_an !== ma) return h + `</section>`;
   h += `<table style="margin-top:14px"><thead><tr><th>Phần</th><th>Đơn giá</th><th>Khóa</th><th>Cổng</th><th>Tập này (tối đa)</th></tr></thead><tbody>` +
     ss.phan.map(p => `<tr><td><b>${e(p.ten)}</b><br><span class="mo">${e(p.buoc)}</span></td>
       <td>${p.gia.map(g => `${e(g.giong || g.model)}: ${e(g.don_gia)} <span class="${g.da_xac_minh ? "dat" : "chua"}">${g.da_xac_minh ? "đã xác minh" : "chưa xác minh"}</span>`).join("<br>")}</td>

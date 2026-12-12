@@ -347,6 +347,7 @@ pub(crate) fn uoc_luong_tho_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<f64> {
         .sum::<usize>()
         + 20_000;
     let vao = chi_phi::uoc_tinh_token(so_ky_tu, k)?;
+    chi_phi::kiem_bac_gia(&c.model, vao)?;
     Ok(chi_phi::usd_token(gia, vao, c.max_tokens, 0, 0))
 }
 

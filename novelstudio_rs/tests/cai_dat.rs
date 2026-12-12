@@ -173,8 +173,31 @@ fn san_sang_bao_viec_con_thieu_va_uoc_tinh() {
     let viec = v["viec_can_lam"].to_string();
     assert!(viec.contains("ngan-sach NV901"), "{viec}");
     assert!(
+        !viec.contains("Trần mỗi việc"),
+        "cổng đóng thì chưa so trần: {viec}"
+    );
+    assert!(
         viec.contains("--ngan-sach-usd 5 --tran-moi-viec-usd 1"),
         "{viec}"
     );
     assert_eq!(v["da_chi_du_an"].to_string(), "0.0");
+
+    // Cổng mở với trần mỗi việc và ngân sách chung thấp hơn ước tính.
+    novelstudio::cau_hinh::doi_trang_thai_cong(
+        &goc,
+        "mo-api",
+        "Chủ dự án",
+        Some("anthropic"),
+        Some(0.3),
+        Some(0.05),
+    )
+    .unwrap();
+    let cfg = CauHinh::nap(&goc).unwrap();
+    let v = cai_dat::san_sang(&cfg, &da);
+    let viec = v["viec_can_lam"].to_string();
+    assert!(viec.contains("Trần mỗi việc của cổng (0.05 USD)"), "{viec}");
+    assert!(
+        viec.contains("Ngân sách chung của cổng còn 0.3 USD"),
+        "{viec}"
+    );
 }

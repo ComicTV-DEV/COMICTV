@@ -257,20 +257,28 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
     }
     let mut ut = long_tieng::uoc_tinh_voi(&cu, da, true);
     let mut ua = hinh_anh::uoc_tinh_voi(&cu, da, true);
+    let gia_don_vi = |ncc: &str, model: &str| {
+        chi_phi::bang_gia(&cu.nha_cung_cap, ncc, model)
+            .ok()
+            .and_then(|g| g["input_usd_moi_trieu"].as_f64())
+            .map(|x| x / 1e6)
+    };
     // Chưa có kịch bản: ước lượng thô theo preset (độ dài tập tối đa × số shot mỗi phút tối đa).
     if let Ok(p) = cfg.preset(None) {
         let giay = p["do_dai_tap_giay"][1].as_f64().unwrap_or(360.0);
         let so_shot = (p["shot_moi_phut"][1].as_f64().unwrap_or(8.0) * giay / 60.0).ceil();
-        let gia_don_vi = |ncc: &str, model: &str| {
-            chi_phi::bang_gia(&cu.nha_cung_cap, ncc, model)
-                .ok()
-                .and_then(|g| g["input_usd_moi_trieu"].as_f64())
-                .map(|x| x / 1e6)
-        };
+        // Chưa biết câu nào là lời dẫn hay lời thoại: tính mọi câu theo giọng đắt hơn.
+        let gia_giong = [&giong_dan, &giong_thoai]
+            .iter()
+            .map(|g| {
+                google_tts::loai_giong(g)
+                    .ok()
+                    .and_then(|l| gia_don_vi(google_tts::NCC, l))
+            })
+            .collect::<Option<Vec<f64>>>()
+            .and_then(|v| v.into_iter().reduce(f64::max));
         if ut["usd_toi_da"].is_null()
-            && let Some(g) = google_tts::loai_giong(&giong_dan)
-                .ok()
-                .and_then(|l| gia_don_vi(google_tts::NCC, l))
+            && let Some(g) = gia_giong
         {
             // ~18 ký tự lời đọc mỗi giây là nhanh hơn giọng đọc thường: cận trên.
             ut = json!({"usd_toi_da": lam_tron_len(g * giay * 18.0), "uoc_luong_tho": true});
@@ -406,12 +414,28 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
             "uoc_tinh_usd": usd.map(lam_tron_len), "loi_uoc_tinh": loi, "uoc_luong_tho": tho}),
         );
     }
+    // Việc đắt nhất (một lần gửi) phải lọt trần mỗi việc của cổng, không thì cổng chi phí chặn giữa chừng.
+    let mot_lan_bible = uc["bible"]["usd_toi_da"].as_f64().unwrap_or(0.0)
+        / uc["bible"]["so_lan_goi"].as_f64().unwrap_or(1.0).max(1.0);
+    let viec_lon_nhat = [
+        Some(mot_lan_bible),
+        uc["kich_ban"]["usd_toi_da"].as_f64(),
+        gia_don_vi(gemini_anh::NCC, &anh),
+        // Clip chỉ tính khi đã mở cổng Kling (phần tùy chọn).
+        gia_don_vi(kling::NCC, &clip)
+            .map(|g| g * 5.0)
+            .filter(|_| cong_ket_noi_ngoai(&cfg.cong, kling::NCC, true).dat),
+    ]
+    .into_iter()
+    .flatten()
+    .fold(0.0, f64::max);
+    // Trần 1 USD đủ cho một clip Kling (~0,42) và kịch bản (~0,2); việc lớn hơn thì nâng theo.
+    let tran_goi_y = ((viec_lon_nhat * 1.2 * 10.0).ceil() / 10.0).max(1.0);
     // Mỗi lần mở cổng ghi đè ngân sách chung và trần mỗi việc: gợi ý cùng một bộ số cho mọi nhà cung cấp.
-    // Trần 1 USD đủ cho việc đắt nhất (một clip Kling ~0,42; kịch bản ~0,2).
     let goi_y = (tong * 2.0).ceil().max(5.0);
     for (tuy_chon, ncc) in cong_dong {
         viec.push(format!(
-            "{}Mở cổng: NovelStudio.exe cong mo-api --nha-cung-cap {ncc} --ngan-sach-usd {goi_y} --tran-moi-viec-usd 1",
+            "{}Mở cổng: NovelStudio.exe cong mo-api --nha-cung-cap {ncc} --ngan-sach-usd {goi_y} --tran-moi-viec-usd {tran_goi_y}",
             if tuy_chon { "(Kling) " } else { "" }
         ));
     }
@@ -436,10 +460,23 @@ pub fn san_sang(cfg: &CauHinh, da: &DuAn) -> Value {
     let tran = cfg.cong["tran_chi_phi_moi_cong_viec_usd"]
         .as_f64()
         .unwrap_or(0.0);
-    if cfg.cong["EXTERNAL_API"] == "CONNECTED" && chung < tong {
-        viec.push(format!(
-            "Ngân sách chung của cổng ({chung} USD) thấp hơn ước tính: mở cổng lại với --ngan-sach-usd {goi_y}"
-        ));
+    if cfg.cong["EXTERNAL_API"] == "CONNECTED" {
+        // Ngân sách chung tính trên mọi dự án: trừ phần đã chi và đang giữ của dự án này lẫn dự án khác.
+        let khac =
+            chi_phi::tong_chi_du_an_khac(cfg, &da.project_id).unwrap_or((f64::INFINITY, 0.0));
+        let con_lai = chung - khac.0 - khac.1 - da_chi.0 - da_chi.1;
+        if con_lai < tong {
+            viec.push(format!(
+                "Ngân sách chung của cổng còn {} USD, thấp hơn ước tính {tong} USD: mở cổng lại với --ngan-sach-usd lớn hơn (đã dùng tính cả các dự án)",
+                lam_tron_len(con_lai.max(0.0))
+            ));
+        }
+        if tran < viec_lon_nhat {
+            viec.push(format!(
+                "Trần mỗi việc của cổng ({tran} USD) thấp hơn việc đắt nhất (~{} USD): mở cổng lại với --tran-moi-viec-usd {tran_goi_y}",
+                lam_tron_len(viec_lon_nhat)
+            ));
+        }
     }
     json!({
         "du_an": da.project_id,
