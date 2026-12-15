@@ -1882,14 +1882,34 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
             } else {
                 1
             };
+            // Bản biên tập có thể dài tới 2,5 lần + 2.000 ký tự (giới hạn kiem_viet_lai). Bản viết lại
+            // còn dùng được thì lấy đúng kích thước tệp; chưa có thì lấy giới hạn đó làm cận trên.
+            let (mut c_bt, mut c_bt_dk) = (0.0, 0.0);
+            for (t, l) in ten.iter().zip(&dai) {
+                let tep = da
+                    .p(&format!("{THU_MUC}/ban_bien_tap/{}.txt", goc_ten(t)))
+                    .ok()
+                    .and_then(|p| p.metadata().ok())
+                    .map(|m| m.len() as f64);
+                c_bt += match tep {
+                    Some(n) if tho_co("viet_lai", t) => n,
+                    _ => l * 2.5 + 2000.0,
+                };
+                c_bt_dk += tep.unwrap_or(l * 1.15);
+            }
             for ban in ["goc", "bien_tap"].iter().take(so_ban) {
+                let (cv, cv_dk) = if *ban == "goc" {
+                    (c, c)
+                } else {
+                    (c_bt, c_bt_dk)
+                };
                 for (g, cgk) in GIAM_KHAO.iter().zip(&hd.giam_khao) {
                     if !tho_co("giam_khao", &format!("{lo}:{ban}:{}", g.ma)) {
                         cong(
                             "cham_diem",
                             &cgk.model,
-                            (c + 5000.0) / k,
-                            (c + 5000.0) / k,
+                            (cv + 5000.0) / k,
+                            (cv_dk + 5000.0) / k,
                             cgk.max_tokens as f64,
                             3000.0,
                         );

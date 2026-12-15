@@ -191,12 +191,13 @@ impl VanBanCham {
         let tat_ca = chuong.values().cloned().collect::<Vec<_>>().join("\n");
         VanBanCham { chuong, tat_ca }
     }
-    /// Có trong chương được nêu; chương không rõ/sai thì tìm trong cả lô.
+    /// Nêu đúng một chương của lô: trích dẫn phải có trong CHÍNH chương đó (không lấy chương khác
+    /// bù vào). Chỉ khi không nêu chương hoặc tên chương lạ mới tìm trong cả lô.
     pub fn co(&self, trich: &str, chuong: Option<&str>) -> bool {
-        chuong
-            .and_then(|c| self.chuong.get(c))
-            .is_some_and(|v| kiem_trich(trich, v))
-            || kiem_trich(trich, &self.tat_ca)
+        match chuong.and_then(|c| self.chuong.get(c)) {
+            Some(v) => kiem_trich(trich, v),
+            None => kiem_trich(trich, &self.tat_ca),
+        }
     }
 }
 
@@ -891,6 +892,21 @@ mod tests {
             c["cot_truyen"]["diem"], 8.9,
             "một câu lặp lại chỉ là 1 bằng chứng"
         );
+    }
+
+    #[test]
+    fn trich_phai_o_dung_chuong_da_neu() {
+        let v = VanBanCham::moi(&[
+            ("c1".to_string(), "Tô Bình mở cửa hàng.".to_string()),
+            ("c2".to_string(), "Con mèo kêu meo meo.".to_string()),
+        ]);
+        assert!(v.co("Con mèo kêu", Some("c2")));
+        assert!(
+            !v.co("Con mèo kêu", Some("c1")),
+            "câu của c2 không được tính cho c1"
+        );
+        assert!(v.co("Con mèo kêu", None));
+        assert!(v.co("Con mèo kêu", Some("chương lạ")));
     }
 
     #[test]
