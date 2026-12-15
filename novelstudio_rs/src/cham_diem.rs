@@ -206,8 +206,14 @@ fn hang_muc_do(m: &str) -> usize {
 }
 
 /// Trần điểm theo lỗi còn mở của một tiêu chí, kèm lý do.
+/// Lỗi có trích dẫn không kiểm được trong văn bản (`kiem_duoc: false`) không được đặt trần:
+/// cáo buộc không có bằng chứng không được quyết định điểm.
 fn tran_theo_loi(loi: &[Value]) -> Vec<(f64, String)> {
-    let dem = |m: &str| loi.iter().filter(|l| l["muc_do"] == m).count();
+    let dem = |m: &str| {
+        loi.iter()
+            .filter(|l| l["muc_do"] == m && l["kiem_duoc"] != false)
+            .count()
+    };
     let mut tran = vec![];
     if dem("P0") > 0 {
         tran.push((4.0, format!("{} lỗi P0", dem("P0"))));
@@ -278,6 +284,12 @@ pub fn chuan_hoa_giam_khao(tho: &Value, vb: &VanBanCham, gia_lap: bool) -> BTree
         if bia > 0 {
             ly_do.push(format!(
                 "{bia} trích dẫn không có trong văn bản, không được tính"
+            ));
+        }
+        let loi_bia = loi.iter().filter(|l| l["kiem_duoc"] == false).count();
+        if loi_bia > 0 {
+            ly_do.push(format!(
+                "{loi_bia} lỗi có trích dẫn không có trong văn bản, không dùng để hạ điểm"
             ));
         }
         let diem = de_xuat.map(|d| {
@@ -372,7 +384,9 @@ pub fn tong_hop(giam_khao: &[(String, BTreeMap<String, Value>)], nguon_that: boo
             }
         }
         loi.sort_by_key(|l| hang_muc_do(l["muc_do"].as_str().unwrap_or("")));
-        co_p0 |= loi.iter().any(|l| l["muc_do"] == "P0");
+        co_p0 |= loi
+            .iter()
+            .any(|l| l["muc_do"] == "P0" && l["kiem_duoc"] != false);
         match cuoi {
             Some(d) => {
                 tong += d * tc.trong_so as f64;
@@ -802,6 +816,19 @@ mod tests {
         let k = tong_hop(&[("a".into(), chuan_hoa_giam_khao(&t, &vb(), false))], true);
         assert_eq!(k["diem_tong"], 5.0);
         assert_eq!(k["xep_loai"], "Yếu, cần viết lại");
+    }
+
+    #[test]
+    fn loi_trich_bia_khong_ha_diem() {
+        let mut t = tho_du(9.8);
+        let mut l = tc_tho("logic", 9.8, &["Trời mưa rất to", "Con mèo kêu"], &["P0"]);
+        l["loi"][0]["trich_dan"] = json!("câu này không hề có trong truyện");
+        t["tieu_chi"][3] = l;
+        let c = chuan_hoa_giam_khao(&t, &vb(), false);
+        assert_eq!(c["logic"]["diem"], 9.8, "{}", c["logic"]);
+        assert_eq!(c["logic"]["loi"][0]["kiem_duoc"], false);
+        let k = tong_hop(&[("a".into(), c)], true);
+        assert_eq!(k["diem_tong"], 9.8, "P0 bịa không kéo tổng về 5");
     }
 
     #[test]

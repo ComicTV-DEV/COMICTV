@@ -286,6 +286,13 @@ fn rel_tho(thu_muc: &str, muc: &str) -> String {
     )
 }
 
+/// Tệp ghi kèm model/effort của request đã tạo ra kết quả thô, để ước tính biết kết quả cũ
+/// còn dùng lại được không (đổi model/effort thì chay_job gửi job mới, phải tính tiền lại).
+fn rel_yeu_cau(thu_muc: &str, muc: &str) -> String {
+    let r = rel_tho(thu_muc, muc);
+    format!("{}.yeu_cau.json", r.trim_end_matches(".json"))
+}
+
 impl GiaiDoan for GiaiDoanLuu {
     fn kiem_tra(&self, _da: &DuAn, _job: &Job, ph: &Value) -> Result<Value, Vec<String>> {
         (self.kiem)(ph).map(|_| ph.clone())
@@ -313,8 +320,10 @@ fn goi_claude(
     let mut bdp = bo_dieu_phoi(cfg, da)?;
     bdp.giai_doan
         .insert(ten_gd.clone(), Arc::new(GiaiDoanLuu { thu_muc, kiem }));
+    let dau = json!({"model": model, "effort": rq["output_config"]["effort"]});
     let job = chay_job(&bdp, NCC, &ten_gd, muc, hanh_dong, rq, usd)?;
     let kq = doc_json(&da.p(&rel_tho(thu_muc, muc))?)?;
+    ghi_json_nguyen_tu(&da.p(&rel_yeu_cau(thu_muc, muc))?, &dau)?;
     Ok((kq, job, model))
 }
 
@@ -841,11 +850,13 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
                 .flatten()
                 .filter(|x| x["chuong"] == ten.as_str())
                 .collect();
+            // Chỉ chuyển cho người viết lại các vấn đề có trích dẫn kiểm được trong chương:
+            // phê bình không có bằng chứng không được làm đổi bản biên tập.
             let van_de: Vec<&Value> = k["van_de_chot"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter(|x| x["chuong"] == ten.as_str())
+                .filter(|x| x["chuong"] == ten.as_str() && x["kiem_duoc"] != false)
                 .collect();
             let nd = format!(
                 "Phương án hội đồng (JSON):\n{}\n\nChỉ dẫn cho chương này:\n{}\n\nVấn đề đã chốt của chương (JSON):\n{}\n\nHồ sơ phân tích lô (JSON):\n{}\n{}\n=== Chương gốc ({ten}) ===\n{goc}\n",
@@ -1222,7 +1233,9 @@ fn them_gia_tri(o: &mut Value, k: &str, gt: &Value, chuong: &str) {
     }
 }
 
-pub fn xuat_ho_so(da: &DuAn, pv: PhamVi) -> KetQua<Value> {
+pub fn xuat_ho_so(da: &DuAn, pv: PhamVi, co_lo: usize) -> KetQua<Value> {
+    // Đọc nguồn và ghi hồ sơ dẫn xuất: kiểm nguồn nguyên vẹn và hồ sơ quyền trước (fail-closed).
+    kiem_dau_vao(da, "kich_ban")?;
     let ds = da.chuong_nguon();
     let chuong: Vec<&String> = ds[pv.tu - 1..pv.den].iter().collect();
     let mut nv: BTreeMap<String, Value> = BTreeMap::new();
@@ -1412,6 +1425,11 @@ pub fn xuat_ho_so(da: &DuAn, pv: PhamVi) -> KetQua<Value> {
         )?;
     }
     // Điểm từng lô trong phạm vi.
+    let co_lo = co_lo.max(1);
+    let lo_hien_tai: BTreeSet<String> = (pv.tu..=pv.den)
+        .step_by(co_lo)
+        .map(|i| format!("C{i:05}-{:05}", (i + co_lo - 1).min(pv.den)))
+        .collect();
     let mut diem = vec![];
     if let Ok(rd) = std::fs::read_dir(da.p(&format!("{THU_MUC}/cham_diem"))?) {
         let mut ten: Vec<String> = rd
@@ -1422,10 +1440,8 @@ pub fn xuat_ho_so(da: &DuAn, pv: PhamVi) -> KetQua<Value> {
         ten.sort();
         for t in ten {
             let ma = t.trim_end_matches(".json");
-            let trong = ma
-                .get(1..6)
-                .and_then(|x| x.parse::<usize>().ok())
-                .is_some_and(|a| a >= pv.tu && a <= pv.den);
+            // Chỉ lấy đúng các lô của cách chia hiện tại trong phạm vi (lô cũ chia khác bị bỏ qua).
+            let trong = lo_hien_tai.contains(ma);
             if let (true, Some(v)) = (trong, doc(da, &rel_cham(ma))) {
                 let tom = |b: &Value| {
                     b.is_object().then(|| {
@@ -1631,8 +1647,13 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
             .and_then(|p| p.metadata().ok())
             .map_or(0.0, |m| m.len() as f64)
     };
-    let tho_co = |thu_muc: &str, muc: &str| {
-        chi_con_lai && da.p(&rel_tho(thu_muc, muc)).is_ok_and(|p| p.exists())
+    // Chỉ coi là "đã xong" khi có kết quả thô VÀ nó được tạo bằng đúng model/effort đang cấu hình;
+    // kết quả cũ thiếu dấu hoặc khác cấu hình thì tính như việc mới (cận trên an toàn).
+    let tho_co = |thu_muc: &str, muc: &str, c: &CauHinhBuoc| {
+        chi_con_lai
+            && da.p(&rel_tho(thu_muc, muc)).is_ok_and(|p| p.exists())
+            && doc(da, &rel_yeu_cau(thu_muc, muc))
+                .is_some_and(|d| d["model"] == c.model.as_str() && d["effort"] == c.effort.as_str())
     };
     let chon = |g: &str| giai_doan == "tat_ca" || giai_doan == g;
     let mut dong: BTreeMap<(&str, String), DongUoc> = BTreeMap::new();
@@ -1654,7 +1675,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
         let b = (c * 0.25).min(40_000.0);
         if chon("phan_tich") {
             for (t, l) in ten.iter().zip(&dai) {
-                if !tho_co("phan_tich", t) {
+                if !tho_co("phan_tich", t, &wf1) {
                     cong(
                         "phan_tich",
                         &wf1.model,
@@ -1667,7 +1688,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
         }
         if chon("phan_bien") {
             for g in &hd.chuyen_gia {
-                if !tho_co("chuyen_gia", &format!("{lo}:{}", g.ma)) {
+                if !tho_co("chuyen_gia", &format!("{lo}:{}", g.ma), &hd.chuyen_gia_cg) {
                     cong(
                         "phan_bien",
                         &hd.chuyen_gia_cg.model,
@@ -1677,7 +1698,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
                     );
                 }
             }
-            if !tho_co("chu_toa", &format!("{lo}:chu_toa")) {
+            if !tho_co("chu_toa", &format!("{lo}:chu_toa"), &hd.chu_toa) {
                 cong(
                     "phan_bien",
                     &hd.chu_toa.model,
@@ -1689,7 +1710,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
         }
         if chon("viet_lai") {
             for (t, l) in ten.iter().zip(&dai) {
-                if !tho_co("viet_lai", t) {
+                if !tho_co("viet_lai", t, &hd.viet_lai) {
                     cong(
                         "viet_lai",
                         &hd.viet_lai.model,
@@ -1712,7 +1733,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
             };
             for ban in ["goc", "bien_tap"].iter().take(so_ban) {
                 for (g, cgk) in GIAM_KHAO.iter().zip(&hd.giam_khao) {
-                    if !tho_co("giam_khao", &format!("{lo}:{ban}:{}", g.ma)) {
+                    if !tho_co("giam_khao", &format!("{lo}:{ban}:{}", g.ma), cgk) {
                         cong(
                             "cham_diem",
                             &cgk.model,
@@ -1781,7 +1802,7 @@ pub fn chay(
         )));
     }
     if giai_doan == "xuat_ho_so" {
-        return xuat_ho_so(da, pv);
+        return xuat_ho_so(da, pv, cau_hinh_hd(cfg).so_chuong_moi_lo);
     }
     kiem_dau_vao(
         da,
@@ -1839,7 +1860,7 @@ Thu hẹp phạm vi (--tu/--den) hoặc tăng ngân sách: NovelStudio.exe ngan-
         kq.insert(lo.ma.clone(), Value::Object(lo_kq));
     }
     let ho_so = if giai_doan == "tat_ca" {
-        Some(xuat_ho_so(da, pv)?)
+        Some(xuat_ho_so(da, pv, hd.so_chuong_moi_lo)?)
     } else {
         None
     };

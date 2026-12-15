@@ -361,6 +361,21 @@ fn hoi_dong_gia_lap_roi_chay_that_qua_cong() {
     // 4. Chạy lại: dùng lại kết quả, KHÔNG gửi thêm. Đóng cổng rồi chạy giả lập: không đè kết quả thật.
     hoi_dong::chay(&cfg, &a, "tat_ca", pv, &mut |_| {}).unwrap();
     assert_eq!(yc.lock().unwrap().len(), 23);
+    assert_eq!(
+        hoi_dong::uoc_tinh(&cfg, &a, pv, "tat_ca", true)["so_lan_goi"],
+        0
+    );
+    // Đổi model chủ tọa: kết quả cũ không còn khớp request, ước tính phải tính lại lần gọi đó.
+    let mut cfg_moi = cfg.clone();
+    cfg_moi.chung["hoi_dong"]["model_chu_toa"] = serde_json::json!("claude-haiku-5-5");
+    assert_eq!(
+        hoi_dong::uoc_tinh(&cfg_moi, &a, pv, "tat_ca", true)["so_lan_goi"],
+        1
+    );
+    // Xuất hồ sơ chương 1–2: không lấy điểm của lô C00001-00003 (vượt ra ngoài phạm vi).
+    let pv12 = PhamVi::tao(&a, Some(1), Some(2), false).unwrap();
+    let hs = hoi_dong::chay(&cfg, &a, "xuat_ho_so", pv12, &mut |_| {}).unwrap();
+    assert!(hs["diem"].as_array().unwrap().is_empty(), "{}", hs["diem"]);
     doi_trang_thai_cong(goc, "dong-api", "Chu Du An", None, None, None).unwrap();
     let cfg = CauHinh::nap(goc).unwrap();
     hoi_dong::chay(&cfg, &a, "tat_ca", pv, &mut |_| {}).unwrap();
