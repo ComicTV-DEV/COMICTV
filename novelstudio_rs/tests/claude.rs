@@ -22,6 +22,16 @@ struct MayGia {
     ngan: Mutex<bool>,
 }
 
+/// Khối điện ảnh hợp lệ cho shot giả của máy chủ Claude giả.
+fn dien_anh(canh: usize, co: &str, tc: u64, cd: &str, cc: &str, nv: &[&str]) -> Value {
+    json!({"canh": canh, "co_canh": co, "goc_may": "ngang_mat", "tieu_cu_mm": tc, "chuyen_dong_may": cd,
+        "bo_cuc": "mot_phan_ba", "anh_sang": "tu_nhien", "nhiet_mau_k": 5600, "do_sau_truong_anh": "vua",
+        "chuyen_canh": cc, "huong_truc": "trung_lap", "thoi_gian": "ngay", "boi_canh": "Cửa hàng thú cưng",
+        "nhan_vat": nv, "dao_cu": [], "dien_xuat": "mỉm cười, cúi chào nhẹ", "cam_xuc": "ấm áp",
+        "ly_do_nghe_thuat": "toàn cảnh mở đầu cho khán giả thấy cửa hàng",
+        "muc_dich_ke_chuyen": "giới thiệu nơi câu chuyện bắt đầu"})
+}
+
 fn tra_loi(rq: &Value, ngan: bool) -> Value {
     let he_thong = rq["system"].as_str().unwrap_or("");
     let du_lieu = if he_thong.contains("tiền kỳ") {
@@ -36,9 +46,11 @@ fn tra_loi(rq: &Value, ngan: bool) -> Value {
             .cloned()
             .unwrap_or_default();
         let lap = if ngan { 1 } else { 3 };
-        let shots: Vec<Value> = ten.iter().flat_map(|c| std::iter::repeat_n([
-            json!({"chuong": c, "loai": "dan", "nguoi_noi": "", "loi": "Một buổi sáng yên bình ở cửa hàng.", "mo_ta_hinh": "a small pet shop at dawn", "chuyen_dong": "zoom_in", "thoi_luong_giay": 3.0}),
-            json!({"chuong": c, "loai": "thoai", "nguoi_noi": "Tô Bình", "loi": "Chào mừng quý khách.", "mo_ta_hinh": "a young man smiling", "chuyen_dong": "pan_phai", "thoi_luong_giay": 2.0}),
+        let shots: Vec<Value> = ten.iter().enumerate().flat_map(|(ci, c)| std::iter::repeat_n([
+            json!({"chuong": c, "loai": "dan", "nguoi_noi": "", "loi": "Một buổi sáng yên bình ở cửa hàng.", "mo_ta_hinh": "a small pet shop at dawn", "thoi_luong_giay": 3.0,
+                "dien_anh": dien_anh(ci + 1, "WS", 24, "dolly_vao", "mo_dan", &[])}),
+            json!({"chuong": c, "loai": "thoai", "nguoi_noi": "Tô Bình", "loi": "Chào mừng quý khách.", "mo_ta_hinh": "a young man smiling", "thoi_luong_giay": 2.0,
+                "dien_anh": dien_anh(ci + 1, "CU", 85, "pan_phai", "cat", &["Tô Bình"])}),
         ], lap).flatten()).take(if ngan { 2 } else { usize::MAX }).collect();
         json!({"tieu_de_tap": "Tập 1: Mở cửa", "shots": shots})
     };
@@ -281,8 +293,19 @@ fn buoc_2_va_4_goi_claude_qua_cong() {
     assert_eq!(sl["shots"][0]["ma_shot"], "C01S01");
     assert_eq!(sl["shots"][1]["phu_de"], "Tô Bình: Chào mừng quý khách.");
     assert_eq!(sl["shots"][1]["thoi_luong"], 2.5);
+    // Khối điện ảnh của đạo diễn đi theo shot; chuyển động 2D quy đổi từ chuyển động máy.
+    assert_eq!(sl["shots"][0]["dien_anh"]["co_canh"], "WS");
+    assert_eq!(sl["shots"][0]["chuyen_dong"], "zoom_in");
+    assert_eq!(sl["shots"][1]["chuyen_dong"], "pan_phai");
+    {
+        let yc = may.yeu_cau.lock().unwrap();
+        let rq = &yc.last().unwrap().1;
+        assert!(rq["system"].as_str().unwrap().contains("luật 180 độ"));
+        assert_eq!(rq["max_tokens"], 32000);
+    }
     let md = std::fs::read_to_string(b.p("07_kich_ban/tap01_kich_ban.md").unwrap()).unwrap();
     assert!(md.contains("Tập 1: Mở cửa"));
+    assert!(md.contains("Vì sao: toàn cảnh mở đầu"));
 
     // Kịch bản quá ngắn so với độ dài tập: không nhận, các bước sau không chạy trên nó.
     let c = du_an_mau(&cfg, "NV903");

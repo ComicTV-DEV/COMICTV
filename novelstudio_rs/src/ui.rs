@@ -107,6 +107,7 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         .route("/api/du_an/{ma}/mo_thu_muc", post(mo_thu_muc))
         .route("/api/du_an/{ma}/san_sang", get(san_sang))
         .route("/api/du_an/{ma}/hoi_dong", get(hoi_dong_tt))
+        .route("/api/du_an/{ma}/hang_phim", get(hang_phim_tt))
         .route("/api/du_an/{ma}/hoi_dong/{giai_doan}", post(hoi_dong_chay))
         .route("/api/cai_dat", get(doc_cai_dat).post(luu_cai_dat))
         .route("/api/bang_dieu_khien", get(bang_dieu_khien))
@@ -232,6 +233,19 @@ async fn hoi_dong_tt(
         let (c, da) = mo(&st, &ma)?;
         let pv = crate::hoi_dong::PhamVi::tao(&da, q.tu, q.den, q.ca_truyen)?;
         Ok(crate::hoi_dong::trang_thai(&c, &da, pv))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+/// Tiến độ hãng phim + QA từng shot (chỉ đọc, 0 đồng; không ghi tệp, không duyệt).
+async fn hang_phim_tt(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let (c, da) = mo(&st, &ma)?;
+        let mut v = crate::hang_phim::bang_tien_do(&c, &da, false);
+        v["qa_shot"] = crate::qa_phim::danh_gia(&c, &da).unwrap_or(Value::Null);
+        Ok(v)
     })
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;

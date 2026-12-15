@@ -11,6 +11,7 @@ use crate::chi_phi;
 use crate::chong_trung::{fingerprint, tao_khoa};
 use crate::claude::{ClaudeApi, NCC};
 use crate::cong::{cong_chi_phi, cong_ket_noi_ngoai};
+use crate::dien_anh;
 use crate::dieu_phoi::{BoDieuPhoi, GiaiDoan};
 use crate::du_an::DuAn;
 use crate::loi::{KetQua, Loi};
@@ -319,7 +320,18 @@ Mỗi shot là một khung hình kèm một câu đọc thành tiếng: lời d�
 loi tối đa 2 câu, dưới 160 ký tự, viết để đọc to tự nhiên. \
 mo_ta_hinh viết bằng tiếng Anh cho công cụ tạo ảnh: nhân vật (đúng ngoại hình trong Visual Bible), bối cảnh, hành động, góc máy, ánh sáng; không có chữ trên hình. \
 thoi_luong_giay là thời gian đọc câu đó (khoảng 14 ký tự mỗi giây), tối thiểu 2,5 giây. \
-cao_trao = true cho nhiều nhất 1 shot mỗi chương: khoảnh khắc kịch tính, nhiều chuyển động nhất (sẽ làm clip động); các shot khác false.";
+cao_trao = true cho nhiều nhất 1 shot mỗi chương: khoảnh khắc kịch tính, nhiều chuyển động nhất (sẽ làm clip động); các shot khác false. \
+mo_ta_hinh phải khớp khối dien_anh (cỡ cảnh, góc máy, ống kính, ánh sáng, bố cục).";
+
+/// Cấu hình bước 4. Mỗi shot có thêm khối điện ảnh (~150-250 token), nên trần đầu ra mặc định 32.000
+/// thay vì 16.000; `wf3.max_tokens` trong cau_hinh.json vẫn thắng.
+fn cau_hinh_kich_ban(cfg: &CauHinh) -> CauHinhBuoc {
+    let mut c = cau_hinh_buoc(cfg, "wf3", "claude-sonnet-5-5", "medium");
+    if cfg.chung["wf3"]["max_tokens"].as_u64().is_none() {
+        c.max_tokens = 32_000;
+    }
+    c
+}
 
 fn yeu_cau_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let chuong = chuong_cua_tap(da)?;
@@ -350,22 +362,27 @@ fn yeu_cau_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         "chuong": {"type": "string", "enum": ten_chuong},
         "loai": {"type": "string", "enum": ["dan", "thoai"]},
         "nguoi_noi": chuoi(), "loi": chuoi(), "mo_ta_hinh": chuoi(),
-        "chuyen_dong": {"type": "string", "enum": CHUYEN_DONG},
         "thoi_luong_giay": {"type": "number"},
         "cao_trao": {"type": "boolean"},
+        "dien_anh": dien_anh::schema(),
     }));
     let schema = doi_tuong(json!({
         "tieu_de_tap": chuoi(),
         "shots": {"type": "array", "items": shot_schema},
     }));
-    let c = cau_hinh_buoc(cfg, "wf3", "claude-sonnet-5-5", "medium");
-    Ok(tao_request(&c, HE_THONG_KICH_BAN, nd, schema))
+    let c = cau_hinh_kich_ban(cfg);
+    Ok(tao_request(
+        &c,
+        &format!("{HE_THONG_KICH_BAN} {}", dien_anh::HUONG_DAN),
+        nd,
+        schema,
+    ))
 }
 
 /// Ước lượng thô USD bước 4 khi chưa dựng được request (Visual Bible chưa thật): token vào theo chữ
 /// các chương của tập cộng phần dư 20.000 ký tự cho Visual Bible và hướng dẫn; token ra = max_tokens.
 pub(crate) fn uoc_luong_tho_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<f64> {
-    let c = cau_hinh_buoc(cfg, "wf3", "claude-sonnet-5-5", "medium");
+    let c = cau_hinh_kich_ban(cfg);
     let gia = chi_phi::bang_gia(&cfg.nha_cung_cap, NCC, &c.model)?;
     let k = cfg.chung["wf1"]["ky_tu_moi_token_uoc_tinh"]
         .as_f64()
@@ -441,11 +458,8 @@ impl GiaiDoanKichBan {
                 )),
                 _ => {}
             }
-            if !s["chuyen_dong"]
-                .as_str()
-                .is_some_and(|c| CHUYEN_DONG.contains(&c))
-            {
-                loi.push(format!("shot {}: chuyển động lạ", i + 1));
+            for l in dien_anh::kiem(&s["dien_anh"]) {
+                loi.push(format!("shot {}: {l}", i + 1));
             }
             if s["loai"] == "thoai" && s["nguoi_noi"].as_str().is_none_or(|n| n.trim().is_empty()) {
                 loi.push(format!("shot {}: lời thoại thiếu người nói", i + 1));
@@ -503,15 +517,36 @@ fn thanh_shot_list(chuong: &[String], kb: &Value) -> (Vec<Value>, String) {
         } else {
             loi.clone()
         };
+        let da = &s["dien_anh"];
         md.push_str(&format!(
-            "- **{ma}** ({tl:.1}s) {phu_de}\n  - Hình: {}\n",
-            s["mo_ta_hinh"].as_str().unwrap_or("")
+            "- **{ma}** ({tl:.1}s) {phu_de}\n  - Hình: {}\n  - Máy: cảnh {} · {} · {} · {}mm · {} · ánh sáng {} {}K · {}\n  - Vì sao: {}\n  - Kể chuyện: {}\n",
+            s["mo_ta_hinh"].as_str().unwrap_or(""),
+            da["canh"],
+            da["co_canh"].as_str().unwrap_or(""),
+            da["goc_may"].as_str().unwrap_or(""),
+            da["tieu_cu_mm"],
+            da["chuyen_dong_may"].as_str().unwrap_or(""),
+            da["anh_sang"].as_str().unwrap_or(""),
+            da["nhiet_mau_k"],
+            da["chuyen_canh"].as_str().unwrap_or(""),
+            da["ly_do_nghe_thuat"].as_str().unwrap_or(""),
+            da["muc_dich_ke_chuyen"].as_str().unwrap_or(""),
         ));
+        // Trình dựng 2D chỉ có Ken Burns: quy đổi chuyển động máy; mã gốc giữ trong dien_anh cho 3D.
+        let chuyen_dong = da["chuyen_dong_may"]
+            .as_str()
+            .map(dien_anh::chuyen_dong_2d)
+            .or_else(|| {
+                s["chuyen_dong"]
+                    .as_str()
+                    .filter(|c| CHUYEN_DONG.contains(c))
+            })
+            .unwrap_or("tinh");
         shots.push(
             json!({"ma_shot": ma, "chuong": ten, "loai": "anh", "thoi_luong": tl,
-            "chuyen_dong": s["chuyen_dong"], "chu": null, "loi_dan": loi, "phu_de": phu_de,
+            "chuyen_dong": chuyen_dong, "chu": null, "loi_dan": loi, "phu_de": phu_de,
             "loai_loi": s["loai"], "nguoi_noi": nguoi, "mo_ta_hinh": s["mo_ta_hinh"],
-            "cao_trao": s["cao_trao"] == true}),
+            "cao_trao": s["cao_trao"] == true, "dien_anh": da}),
         );
     }
     (shots, md)
@@ -723,9 +758,24 @@ mod tests {
         };
         let shot = |nguoi: &str| {
             json!({"shots": [{"chuong": "c1.txt", "loai": "thoai", "nguoi_noi": nguoi,
-                "loi": "Xin chào.", "mo_ta_hinh": "a", "chuyen_dong": "zoom_in", "thoi_luong_giay": 3.0}]})
+                "loi": "Xin chào.", "mo_ta_hinh": "a", "thoi_luong_giay": 3.0,
+                "dien_anh": dien_anh::gia_lap(0, 1, false)}]})
         };
         assert!(gd.kiem_kich_ban(&shot("Tô Bình")).is_ok());
+        // Thiếu khối điện ảnh hoặc khối sai: không nhận phản hồi.
+        let mut thieu = shot("Tô Bình");
+        thieu["shots"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("dien_anh");
+        let loi = gd.kiem_kich_ban(&thieu).unwrap_err();
+        assert!(
+            loi.iter().any(|l| l.contains("thiếu khối dien_anh")),
+            "{loi:?}"
+        );
+        let mut sai = shot("Tô Bình");
+        sai["shots"][0]["dien_anh"]["co_canh"] = json!("XL");
+        assert!(gd.kiem_kich_ban(&sai).is_err());
         let mut dai = shot("Tô Bình");
         dai["shots"][0]["loi"] = json!("a".repeat(LOI_TOI_DA_KY_TU + 1));
         let loi = gd.kiem_kich_ban(&dai).unwrap_err();
