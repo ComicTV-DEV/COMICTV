@@ -31,7 +31,7 @@ pub const CAY_THU_MUC: [(&str, &str); 31] = [
     ),
     (
         "02_danh_gia_truyen",
-        "Báo cáo chấm rubric 11 tiêu chí, có dẫn chứng.",
+        "Hội đồng thẩm định: phân tích chương, biên bản 12 chuyên gia, bản biên tập, chấm 11 tiêu chí có dẫn chứng.",
     ),
     (
         "03_so_tay_the_gioi",

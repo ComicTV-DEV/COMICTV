@@ -180,7 +180,7 @@ pub(crate) fn chuong_cua_tap(da: &DuAn) -> KetQua<Vec<(String, String)>> {
 /// vì quyền có thể bị thu hồi hoặc nguồn bị sửa sau bước trước:
 /// 1. nguồn trong 01_tai_lieu_goc phải khớp manifest lúc nhập;
 /// 2. hồ sơ quyền phải còn cho phép hành động của bước.
-fn kiem_dau_vao(da: &DuAn, ma: &str) -> KetQua<()> {
+pub(crate) fn kiem_dau_vao(da: &DuAn, ma: &str) -> KetQua<()> {
     let (khop, lech, thieu, thua) = crate::du_an::kiem_manifest_nguon(da)?;
     if !khop {
         return Err(Loi::DuAn(format!(
@@ -264,7 +264,7 @@ static TEN_RIENG: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// Tên riêng: cụm 2-3 từ viết hoa chữ đầu, không đứng đầu câu.
-fn dem_ten_rieng(van_ban: &str) -> BTreeMap<String, u64> {
+pub(crate) fn dem_ten_rieng(van_ban: &str) -> BTreeMap<String, u64> {
     let mut dem = BTreeMap::new();
     for m in TEN_RIENG.find_iter(van_ban) {
         let truoc = van_ban[..m.start()].trim_end();

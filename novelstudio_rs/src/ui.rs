@@ -106,6 +106,8 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         .route("/api/du_an/{ma}/quyen", post(luu_quyen))
         .route("/api/du_an/{ma}/mo_thu_muc", post(mo_thu_muc))
         .route("/api/du_an/{ma}/san_sang", get(san_sang))
+        .route("/api/du_an/{ma}/hoi_dong", get(hoi_dong_tt))
+        .route("/api/du_an/{ma}/hoi_dong/{giai_doan}", post(hoi_dong_chay))
         .route("/api/cai_dat", get(doc_cai_dat).post(luu_cai_dat))
         .route("/api/bang_dieu_khien", get(bang_dieu_khien))
         .route("/api/ket_noi/{ncc}/khoa", post(ghi_khoa))
@@ -210,6 +212,47 @@ async fn san_sang(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
     Ok(Json(v))
+}
+
+#[derive(serde::Deserialize)]
+struct PhamViQ {
+    tu: Option<usize>,
+    den: Option<usize>,
+    #[serde(default)]
+    ca_truyen: bool,
+}
+
+/// Trạng thái hội đồng thẩm định + ước tính chi phí. Không gửi gì đi.
+async fn hoi_dong_tt(
+    State(st): State<St>,
+    UrlPath(ma): UrlPath<String>,
+    Query(q): Query<PhamViQ>,
+) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let (c, da) = mo(&st, &ma)?;
+        let pv = crate::hoi_dong::PhamVi::tao(&da, q.tu, q.den, q.ca_truyen)?;
+        Ok(crate::hoi_dong::trang_thai(&c, &da, pv))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+async fn hoi_dong_chay(
+    State(st): State<St>,
+    UrlPath((ma, giai_doan)): UrlPath<(String, String)>,
+    Query(q): Query<PhamViQ>,
+) -> Tl<Json<Value>> {
+    chay_nen(
+        &st,
+        &ma,
+        &format!("hoi_dong:{giai_doan}"),
+        move |st, ma, bao| {
+            let (c, da) = mo(st, ma).map_err(|e| Loi::DuAn(e.1))?;
+            let pv = crate::hoi_dong::PhamVi::tao(&da, q.tu, q.den, q.ca_truyen)?;
+            crate::hoi_dong::chay(&c, &da, &giai_doan, pv, &mut |s| bao(s))
+        },
+    )
 }
 
 async fn bang_dieu_khien(State(st): State<St>) -> Tl<Json<Value>> {

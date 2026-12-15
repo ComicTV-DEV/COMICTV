@@ -31,14 +31,14 @@ pub fn dung_claude(cfg: &CauHinh) -> bool {
 }
 
 #[derive(Debug, Clone)]
-struct CauHinhBuoc {
-    model: String,
-    effort: String,
-    max_tokens: u64,
+pub(crate) struct CauHinhBuoc {
+    pub(crate) model: String,
+    pub(crate) effort: String,
+    pub(crate) max_tokens: u64,
 }
 
 /// Đọc `wf1` / `wf3` trong cau_hinh.json; thiếu thì dùng mặc định rẻ mà đủ tốt.
-fn cau_hinh_buoc(cfg: &CauHinh, khoa: &str, model: &str, effort: &str) -> CauHinhBuoc {
+pub(crate) fn cau_hinh_buoc(cfg: &CauHinh, khoa: &str, model: &str, effort: &str) -> CauHinhBuoc {
     let c = &cfg.chung[khoa];
     CauHinhBuoc {
         model: c["model"].as_str().unwrap_or(model).into(),
@@ -55,7 +55,12 @@ pub(crate) fn model_cac_buoc(cfg: &CauHinh) -> (String, String) {
     )
 }
 
-fn tao_request(c: &CauHinhBuoc, he_thong: &str, nguoi_dung: String, schema: Value) -> Value {
+pub(crate) fn tao_request(
+    c: &CauHinhBuoc,
+    he_thong: &str,
+    nguoi_dung: String,
+    schema: Value,
+) -> Value {
     let r = json!({"model": c.model, "max_tokens": c.max_tokens, "system": he_thong,
         "messages": [{"role": "user", "content": nguoi_dung}],
         "output_config": {"effort": c.effort, "format": {"type": "json_schema", "schema": schema}}});
@@ -64,7 +69,7 @@ fn tao_request(c: &CauHinhBuoc, he_thong: &str, nguoi_dung: String, schema: Valu
 
 /// USD cận trên của một request: token vào ước theo số ký tự, token ra = max_tokens.
 /// Giá thiếu hoặc chưa xác minh -> lỗi (fail-closed), không gửi gì.
-fn uoc_tinh_usd(cfg: &CauHinh, request: &Value) -> KetQua<f64> {
+pub(crate) fn uoc_tinh_usd(cfg: &CauHinh, request: &Value) -> KetQua<f64> {
     let model = request["model"].as_str().unwrap_or("");
     let gia = chi_phi::bang_gia(&cfg.nha_cung_cap, NCC, model)?;
     let k = cfg.chung["wf1"]["ky_tu_moi_token_uoc_tinh"]
@@ -92,7 +97,7 @@ fn uoc_tinh_usd(cfg: &CauHinh, request: &Value) -> KetQua<f64> {
     })
 }
 
-fn doi_tuong(thuoc_tinh: Value) -> Value {
+pub(crate) fn doi_tuong(thuoc_tinh: Value) -> Value {
     let bat_buoc: Vec<String> = thuoc_tinh
         .as_object()
         .map(|m| m.keys().cloned().collect())
@@ -100,42 +105,61 @@ fn doi_tuong(thuoc_tinh: Value) -> Value {
     json!({"type": "object", "properties": thuoc_tinh, "required": bat_buoc, "additionalProperties": false})
 }
 
-fn chuoi() -> Value {
+pub(crate) fn chuoi() -> Value {
     json!({"type": "string"})
 }
 
 // ------------------------------------------------------------------ Bước 2: Visual Bible
 
 const HE_THONG_BIBLE: &str = "Bạn là trợ lý tiền kỳ cho phim hoạt hình chuyển thể từ tiểu thuyết tiếng Việt. \
-Đọc MỘT chương và trích thông tin cần để vẽ nhân vật và bối cảnh nhất quán. \
-Chỉ dựa vào chữ trong chương: chi tiết chương không nói thì để chuỗi rỗng, không bịa. \
-Tên nhân vật viết đúng như trong truyện. so_lan_nhac là số lần nhân vật được nhắc trong chương (ước lượng). \
+Đọc MỘT chương và trích thông tin cần để vẽ nhân vật, bối cảnh nhất quán và lập hồ sơ tiền kỳ. \
+Chỉ dựa vào chữ trong chương: chi tiết chương không nói thì để chuỗi rỗng hoặc danh sách rỗng, không bịa. \
+Tên nhân vật, địa điểm, vật phẩm viết đúng như trong truyện. so_lan_nhac là số lần nhân vật được nhắc trong chương (ước lượng). \
+Nhân vật: tuổi, tâm lý, động cơ, quá khứ, quan hệ chỉ ghi điều chương cho biết; thay_doi_trong_chuong là nhân vật đổi khác thế nào sau chương. \
+dao_cu gồm vũ khí, trang phục đặc biệt, vật phẩm, phương tiện, sinh vật/sủng thú. \
+su_kien là các sự kiện chính theo thứ tự xảy ra; phan_canh là từng phân cảnh liên tục cùng địa điểm và thời gian. \
 Trả lời bằng tiếng Việt.";
 
 fn schema_bible() -> Value {
-    let ten_mo_ta = doi_tuong(json!({"ten": chuoi(), "mo_ta": chuoi()}));
+    let ds = |muc: Value| json!({"type": "array", "items": muc});
+    let enumc = |v: &[&str]| json!({"type": "string", "enum": v});
     doi_tuong(json!({
         "tom_tat": chuoi(),
-        "nhan_vat": {"type": "array", "items": doi_tuong(json!({
-            "ten": chuoi(), "vai_tro": chuoi(), "ngoai_hinh": chuoi(), "trang_phuc": chuoi(),
-            "tinh_cach": chuoi(), "so_lan_nhac": {"type": "integer"}}))},
-        "boi_canh": {"type": "array", "items": ten_mo_ta.clone()},
-        "dao_cu": {"type": "array", "items": ten_mo_ta},
+        "nhan_vat": ds(doi_tuong(json!({
+            "ten": chuoi(), "vai_tro": chuoi(), "tuoi": chuoi(), "ngoai_hinh": chuoi(), "trang_phuc": chuoi(),
+            "tinh_cach": chuoi(), "tam_ly": chuoi(), "dong_co": chuoi(), "qua_khu": chuoi(), "quan_he": chuoi(),
+            "thay_doi_trong_chuong": chuoi(), "so_lan_nhac": {"type": "integer"}}))),
+        "boi_canh": ds(doi_tuong(json!({"ten": chuoi(), "mo_ta": chuoi(), "kien_truc": chuoi(), "thoi_diem": chuoi()}))),
+        "dao_cu": ds(doi_tuong(json!({"ten": chuoi(),
+            "loai": enumc(&["vu_khi", "trang_phuc", "vat_pham", "phuong_tien", "sinh_vat", "khac"]),
+            "mo_ta": chuoi(), "chu_so_huu": chuoi()}))),
+        "thoi_dai": chuoi(),
+        "quy_luat_the_gioi": ds(chuoi()),
+        "su_kien": ds(doi_tuong(json!({"thu_tu": {"type": "integer"}, "mo_ta": chuoi(),
+            "nhan_vat": ds(chuoi()), "dia_diem": chuoi()}))),
+        "phan_canh": ds(doi_tuong(json!({"so": {"type": "integer"}, "dia_diem": chuoi(), "thoi_gian": chuoi(),
+            "nhan_vat": ds(chuoi()), "tom_tat": chuoi(), "cam_xuc": chuoi(),
+            "nhip_do": enumc(&["cham", "vua", "nhanh"]), "tiem_nang_dien_anh": enumc(&["cao", "vua", "thap"])}))),
     }))
+}
+
+/// Request phân tích MỘT chương (dùng chung cho bước 2 Visual Bible và hội đồng thẩm định).
+pub(crate) fn yeu_cau_phan_tich_chuong(cfg: &CauHinh, ten: &str, noi_dung: &str) -> Value {
+    let c = cau_hinh_buoc(cfg, "wf1", "claude-haiku-5-5", "low");
+    tao_request(
+        &c,
+        HE_THONG_BIBLE,
+        format!("Chương ({ten}):\n\n{noi_dung}"),
+        schema_bible(),
+    )
 }
 
 /// Các request của bước 2, mỗi chương một request.
 fn yeu_cau_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Vec<(String, Value)>> {
-    let c = cau_hinh_buoc(cfg, "wf1", "claude-haiku-5-5", "low");
     Ok(chuong_cua_tap(da)?
         .into_iter()
         .map(|(ten, nd)| {
-            let rq = tao_request(
-                &c,
-                HE_THONG_BIBLE,
-                format!("Chương ({ten}):\n\n{nd}"),
-                schema_bible(),
-            );
+            let rq = yeu_cau_phan_tich_chuong(cfg, &ten, &nd);
             (ten, rq)
         })
         .collect())
@@ -148,35 +172,40 @@ fn rel_bible_chuong(ten: &str) -> String {
     )
 }
 
+/// Kiểm phản hồi phân tích một chương (chung cho bước 2 và hội đồng thẩm định).
+pub(crate) fn kiem_phan_tich(ph: &Value) -> Result<Value, Vec<String>> {
+    let mut loi = vec![];
+    if !ph["tom_tat"].is_string() {
+        loi.push("thiếu tom_tat".to_string());
+    }
+    match ph["nhan_vat"].as_array() {
+        None => loi.push("thiếu nhan_vat".into()),
+        Some(ds) => {
+            if ds
+                .iter()
+                .any(|n| n["ten"].as_str().is_none_or(|t| t.trim().is_empty()))
+            {
+                loi.push("có nhân vật không có tên".into());
+            }
+        }
+    }
+    for k in ["boi_canh", "dao_cu"] {
+        if !ph[k].is_array() {
+            loi.push(format!("thiếu {k}"));
+        }
+    }
+    if loi.is_empty() {
+        Ok(ph.clone())
+    } else {
+        Err(loi)
+    }
+}
+
 struct GiaiDoanBible;
 
 impl GiaiDoan for GiaiDoanBible {
     fn kiem_tra(&self, _da: &DuAn, _job: &Job, ph: &Value) -> Result<Value, Vec<String>> {
-        let mut loi = vec![];
-        if !ph["tom_tat"].is_string() {
-            loi.push("thiếu tom_tat".to_string());
-        }
-        match ph["nhan_vat"].as_array() {
-            None => loi.push("thiếu nhan_vat".into()),
-            Some(ds) => {
-                if ds
-                    .iter()
-                    .any(|n| n["ten"].as_str().is_none_or(|t| t.trim().is_empty()))
-                {
-                    loi.push("có nhân vật không có tên".into());
-                }
-            }
-        }
-        for k in ["boi_canh", "dao_cu"] {
-            if !ph[k].is_array() {
-                loi.push(format!("thiếu {k}"));
-            }
-        }
-        if loi.is_empty() {
-            Ok(ph.clone())
-        } else {
-            Err(loi)
-        }
+        kiem_phan_tich(ph)
     }
     fn hop_nhat(&self, da: &DuAn, job: &Job, kq: &Value) -> KetQua<Value> {
         let rel = rel_bible_chuong(job.thong_tin["muc"].as_str().unwrap_or("x"));
@@ -527,7 +556,7 @@ pub fn buoc_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
 
 // ------------------------------------------------------------------ dùng chung
 
-fn bo_dieu_phoi<'a>(cfg: &'a CauHinh, da: &'a DuAn) -> KetQua<BoDieuPhoi<'a>> {
+pub(crate) fn bo_dieu_phoi<'a>(cfg: &'a CauHinh, da: &'a DuAn) -> KetQua<BoDieuPhoi<'a>> {
     let api: Arc<dyn BoChuyenDoi> = Arc::new(ClaudeApi::tu_cau_hinh(cfg)?);
     let mut bdp = BoDieuPhoi::new(cfg, da);
     bdp.bo_chuyen_doi.insert(NCC.into(), api);
