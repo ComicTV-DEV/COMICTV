@@ -1721,6 +1721,7 @@ fn gia_tham_khao(cfg: &CauHinh, model: &str) -> (Option<(f64, f64)>, bool) {
 struct DongUoc {
     so_lan: u64,
     vao: f64,
+    vao_du_kien: f64,
     ra_toi_da: f64,
     ra_du_kien: f64,
 }
@@ -1742,10 +1743,12 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
     };
     let chon = |g: &str| giai_doan == "tat_ca" || giai_doan == g;
     let mut dong: BTreeMap<(&str, String), DongUoc> = BTreeMap::new();
-    let mut cong = |gd: &'static str, model: &str, vao: f64, ra: f64, dk: f64| {
+    // vao: token vào cận trên; vao_dk: token vào dự kiến; ra: token ra tối đa; dk: token ra dự kiến.
+    let mut cong = |gd: &'static str, model: &str, vao: f64, vao_dk: f64, ra: f64, dk: f64| {
         let d = dong.entry((gd, model.to_string())).or_default();
         d.so_lan += 1;
         d.vao += vao;
+        d.vao_du_kien += vao_dk.min(vao);
         d.ra_toi_da += ra;
         d.ra_du_kien += dk.min(ra);
     };
@@ -1800,13 +1803,29 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
             |thu_muc: &str, muc: &str| xong.get(&rel_tho(thu_muc, muc)).copied().unwrap_or(false);
         let dai: Vec<f64> = ten.iter().map(|t| co(t)).collect();
         let c: f64 = dai.iter().sum();
-        let b = (c * 0.25).min(40_000.0);
+        // Hồ sơ phân tích của lô (bible_lo) đi kèm request chuyên gia, chủ tọa, viết lại. Cận trên:
+        // kết quả phân tích đã có và còn dùng được thì lấy đúng kích thước tệp; chưa có thì lấy trần
+        // đầu ra của bước phân tích (max_tokens × ký tự/token). Dự kiến: tệp đã có, hoặc ~25% chương.
+        let (mut b, mut b_dk) = (0.0, 0.0);
+        for (t, l) in ten.iter().zip(&dai) {
+            let tep = da
+                .p(&rel_tho("phan_tich", t))
+                .ok()
+                .and_then(|p| p.metadata().ok())
+                .map(|m| m.len() as f64);
+            b += match tep {
+                Some(n) if tho_co("phan_tich", t) => n,
+                _ => wf1.max_tokens as f64 * k,
+            };
+            b_dk += tep.unwrap_or(l * 0.25);
+        }
         if chon("phan_tich") {
             for (t, l) in ten.iter().zip(&dai) {
                 if !tho_co("phan_tich", t) {
                     cong(
                         "phan_tich",
                         &wf1.model,
+                        (l + 2500.0) / k,
                         (l + 2500.0) / k,
                         wf1.max_tokens as f64,
                         2500.0,
@@ -1821,6 +1840,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
                         "phan_bien",
                         &hd.chuyen_gia_cg.model,
                         (c + b + 3000.0) / k,
+                        (c + b_dk + 3000.0) / k,
                         hd.chuyen_gia_cg.max_tokens as f64,
                         2000.0,
                     );
@@ -1831,6 +1851,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
                     "phan_bien",
                     &hd.chu_toa.model,
                     (c + b + 4000.0) / k + n_cg * hd.chuyen_gia_cg.max_tokens as f64,
+                    (c + b_dk + 4000.0) / k + n_cg * 2000.0,
                     hd.chu_toa.max_tokens as f64,
                     4000.0,
                 );
@@ -1842,7 +1863,9 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
                     cong(
                         "viet_lai",
                         &hd.viet_lai.model,
-                        (l + b / ten.len() as f64 + 8000.0) / k,
+                        // Mỗi chương viết lại nhận cả hồ sơ phân tích của lô.
+                        (l + b + 8000.0) / k,
+                        (l + b_dk + 8000.0) / k,
                         token_viet_lai(*l as usize, hd.viet_lai.max_tokens) as f64,
                         l / k * 1.15,
                     );
@@ -1865,6 +1888,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
                         cong(
                             "cham_diem",
                             &cgk.model,
+                            (c + 5000.0) / k,
                             (c + 5000.0) / k,
                             cgk.max_tokens as f64,
                             3000.0,
@@ -1889,7 +1913,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
             continue;
         };
         let max = (d.vao * gv + d.ra_toi_da * gr) / 1e6;
-        let dk = (d.vao * gv * 0.75 + d.ra_du_kien * gr) / 1e6;
+        let dk = (d.vao_du_kien * gv + d.ra_du_kien * gr) / 1e6;
         tong_max += max;
         tong_dk += dk;
         tong_lan += d.so_lan;
@@ -1930,7 +1954,14 @@ pub fn chay(
         )));
     }
     if giai_doan == "xuat_ho_so" {
-        return xuat_ho_so(da, pv, cau_hinh_hd(cfg).so_chuong_moi_lo);
+        let kq = xuat_ho_so(da, pv, cau_hinh_hd(cfg).so_chuong_moi_lo)?;
+        da.nhat_ky.ghi(
+            "hoi_dong",
+            json!({"giai_doan": giai_doan, "tu": pv.tu, "den": pv.den, "che_do": "khong_goi_api"}),
+            None,
+            None,
+        )?;
+        return Ok(kq);
     }
     // Phân tích, phản biện, chấm điểm cần quyền phân tích; viết lại cần quyền tạo tài sản;
     // cả quy trình cần cả hai.
@@ -1947,6 +1978,13 @@ pub fn chay(
         if let Some(m) = ut["chua_co_gia"].as_array().filter(|a| !a.is_empty()) {
             return Err(Loi::GiaChuaXacMinh(format!(
                 "chưa có giá cho {m:?}: thêm vào nha_cung_cap.json rồi xac-minh-gia"
+            )));
+        }
+        // Giá có nhưng chưa xác minh: goi_claude sẽ từ chối ở bước đó, có thể sau khi các bước
+        // trước đã tốn tiền. Chặn ngay từ đầu, chưa gửi gì.
+        if let Some(m) = ut["gia_chua_xac_minh"].as_array().filter(|a| !a.is_empty()) {
+            return Err(Loi::GiaChuaXacMinh(format!(
+                "chưa gửi gì: giá của {m:?} chưa xác minh. Chạy NovelStudio.exe xac-minh-gia <model> cho từng model"
             )));
         }
         let (da_chi, giu) = chi_phi::tong_chi_tu_nhat_ky(&da.nhat_ky.doc()?.su_kien);

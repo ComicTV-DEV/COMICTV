@@ -162,7 +162,8 @@ pub fn kiem_trich(trich: &str, van_ban_chuan: &str) -> bool {
         .map(|d| d.trim_matches(|c: char| c == '"' || c.is_whitespace()))
         .filter(|d| !d.is_empty())
         .collect();
-    if doan.is_empty() || doan.iter().map(|d| d.chars().count()).sum::<usize>() < TRICH_TOI_THIEU {
+    // Mỗi đoạn (giữa các "...") phải đủ dài: vài ký tự rời rạc thì đâu cũng khớp.
+    if doan.is_empty() || doan.iter().any(|d| d.chars().count() < TRICH_TOI_THIEU) {
         return false;
     }
     let mut tu = 0;
@@ -279,7 +280,18 @@ pub fn chuan_hoa_giam_khao(tho: &Value, vb: &VanBanCham, gia_lap: bool) -> BTree
         loi.sort_by_key(|l| hang_muc_do(l["muc_do"].as_str().unwrap_or("")));
         let de_xuat = muc["diem"].as_f64().filter(|d| d.is_finite());
         let mut ly_do: Vec<String> = vec![];
-        let so_bc = bang_chung.iter().filter(|b| b["kiem_duoc"] == true).count();
+        // Đếm trích dẫn KHÁC NHAU (theo chương và câu đã chuẩn hóa): lặp lại một câu không thành hai bằng chứng.
+        let so_bc = bang_chung
+            .iter()
+            .filter(|b| b["kiem_duoc"] == true)
+            .map(|b| {
+                (
+                    b["chuong"].as_str().unwrap_or("").to_string(),
+                    chuan_hoa_trich(b["trich_dan"].as_str().unwrap_or("")),
+                )
+            })
+            .collect::<BTreeSet<_>>()
+            .len();
         let bia = bang_chung.len() - so_bc;
         if bia > 0 {
             ly_do.push(format!(
@@ -367,12 +379,13 @@ pub fn tong_hop(giam_khao: &[(String, BTreeMap<String, Value>)], nguon_that: boo
                 }
             }
         };
-        // Lỗi gộp từ mọi giám khảo, bỏ trùng theo (trích dẫn, mô tả); trùng thì giữ mức nặng nhất.
-        let mut vi_tri: BTreeMap<(String, String), usize> = BTreeMap::new();
+        // Lỗi gộp từ mọi giám khảo, bỏ trùng theo (chương, trích dẫn, mô tả); trùng thì giữ mức nặng nhất.
+        let mut vi_tri: BTreeMap<(String, String, String), usize> = BTreeMap::new();
         let mut loi: Vec<Value> = vec![];
         for (ten, v) in &ds {
             for l in v["loi"].as_array().into_iter().flatten() {
                 let k = (
+                    l["chuong"].as_str().unwrap_or("").to_string(),
                     chuan_hoa_trich(l["trich_dan"].as_str().unwrap_or("")),
                     chuan_hoa_trich(l["mo_ta"].as_str().unwrap_or("")),
                 );
@@ -858,6 +871,25 @@ mod tests {
         assert_eq!(
             k["diem_tong"], 5.0,
             "P0 của giám khảo thứ hai không bị bỏ khi gộp trùng"
+        );
+    }
+
+    #[test]
+    fn trich_lap_hay_vun_khong_duoc_tinh() {
+        let v = chuan_hoa_trich("Tô Bình mở cửa hàng. Trời mưa rất to. Con mèo kêu meo meo.");
+        assert!(kiem_trich("Tô Bình mở...Con mèo kêu", &v));
+        assert!(!kiem_trich("T...ô...B...ì", &v), "mảnh quá ngắn không tính");
+        let mut t = tho_du(9.8);
+        t["tieu_chi"][0] = tc_tho(
+            "cot_truyen",
+            9.8,
+            &["Trời mưa rất to", "Trời mưa  rất to"],
+            &[],
+        );
+        let c = chuan_hoa_giam_khao(&t, &vb(), false);
+        assert_eq!(
+            c["cot_truyen"]["diem"], 8.9,
+            "một câu lặp lại chỉ là 1 bằng chứng"
         );
     }
 
