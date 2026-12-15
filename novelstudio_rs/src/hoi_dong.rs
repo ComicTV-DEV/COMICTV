@@ -196,10 +196,18 @@ fn cau_hinh_hd(cfg: &CauHinh) -> CauHinhHd {
     });
     CauHinhHd {
         so_chuong_moi_lo: c["so_chuong_moi_lo"].as_u64().unwrap_or(3).clamp(1, 10) as usize,
-        chuyen_gia: HOI_DONG
-            .iter()
-            .filter(|g| chon.as_ref().is_none_or(|ds| ds.iter().any(|x| x == g.ma)))
-            .collect(),
+        chuyen_gia: {
+            let ds: Vec<&'static ChuyenGia> = HOI_DONG
+                .iter()
+                .filter(|g| chon.as_ref().is_none_or(|ds| ds.iter().any(|x| x == g.ma)))
+                .collect();
+            // Danh sách rỗng hoặc toàn tên lạ: dùng đủ 12 chuyên gia (schema enum rỗng là không hợp lệ).
+            if ds.is_empty() {
+                HOI_DONG.iter().collect()
+            } else {
+                ds
+            }
+        },
         chuyen_gia_cg: buoc("model_chuyen_gia", 6000),
         chu_toa: buoc("model_chu_toa", 12000),
         viet_lai: buoc("model_viet_lai", 32000),
@@ -286,11 +294,67 @@ fn rel_tho(thu_muc: &str, muc: &str) -> String {
     )
 }
 
-/// Tệp ghi kèm model/effort của request đã tạo ra kết quả thô, để ước tính biết kết quả cũ
-/// còn dùng lại được không (đổi model/effort thì chay_job gửi job mới, phải tính tiền lại).
-fn rel_yeu_cau(thu_muc: &str, muc: &str) -> String {
-    let r = rel_tho(thu_muc, muc);
-    format!("{}.yeu_cau.json", r.trim_end_matches(".json"))
+/// Tệp "dấu" ghi kèm mỗi kết quả thô: model/effort đã dùng, hash kết quả, và hash kết quả của
+/// các bước trước mà request đã đọc. Ước tính dùng nó để biết kết quả cũ còn dùng lại được không:
+/// đổi model/effort, hoặc một bước trước có kết quả khác, thì chay_job sẽ gửi job mới (tốn tiền).
+fn rel_dau(rel: &str) -> String {
+    format!("{}.yeu_cau.json", rel.trim_end_matches(".json"))
+}
+
+fn hash_ket_qua(da: &DuAn, rel: &str) -> Option<String> {
+    doc(da, &rel_dau(rel)).and_then(|d| d["sha_ket_qua"].as_str().map(String::from))
+}
+
+/// Các kết quả thô mà request của từng bước đọc vào (để vô hiệu hóa khi bước trước đổi).
+fn dep_phan_tich_lo(ten: &[String]) -> Vec<String> {
+    ten.iter().map(|t| rel_tho("phan_tich", t)).collect()
+}
+
+fn dep_chu_toa(lo: &str, ten: &[String], cg: &[&ChuyenGia]) -> Vec<String> {
+    let mut d = dep_phan_tich_lo(ten);
+    d.extend(
+        cg.iter()
+            .map(|g| rel_tho("chuyen_gia", &format!("{lo}:{}", g.ma))),
+    );
+    d
+}
+
+fn dep_viet_lai(lo: &str, ten: &[String], i: usize) -> Vec<String> {
+    let mut d = dep_phan_tich_lo(ten);
+    d.push(rel_tho("chu_toa", &format!("{lo}:chu_toa")));
+    if i > 0 {
+        d.push(rel_tho("viet_lai", &ten[i - 1]));
+    }
+    d
+}
+
+fn dep_giam_khao(ban: &str, ten: &[String]) -> Vec<String> {
+    if ban == "bien_tap" {
+        ten.iter().map(|t| rel_tho("viet_lai", t)).collect()
+    } else {
+        vec![]
+    }
+}
+
+/// Kết quả thô `rel` còn dùng lại được (không phải gửi lại): có kết quả, cùng model/effort,
+/// mọi bước trước nó đọc đều còn dùng được và kết quả của chúng không đổi kể từ khi gửi.
+fn con_dung(
+    da: &DuAn,
+    rel: &str,
+    c: &CauHinhBuoc,
+    deps: &[String],
+    xong: &BTreeMap<String, bool>,
+) -> bool {
+    let Some(d) = doc(da, &rel_dau(rel)) else {
+        return false;
+    };
+    da.p(rel).is_ok_and(|p| p.exists())
+        && d["model"] == c.model.as_str()
+        && d["effort"] == c.effort.as_str()
+        && deps.iter().all(|r| {
+            xong.get(r).copied().unwrap_or(false)
+                && hash_ket_qua(da, r).is_some_and(|h| d["phu_thuoc"][r] == h.as_str())
+        })
 }
 
 impl GiaiDoan for GiaiDoanLuu {
@@ -305,6 +369,7 @@ impl GiaiDoan for GiaiDoanLuu {
 }
 
 /// Gửi một request (hoặc dùng lại kết quả cũ cùng nội dung). Trả (kết quả, job_id, model).
+#[allow(clippy::too_many_arguments)]
 fn goi_claude(
     cfg: &CauHinh,
     da: &DuAn,
@@ -313,6 +378,7 @@ fn goi_claude(
     muc: &str,
     hanh_dong: &str,
     rq: Value,
+    deps: &[String],
 ) -> KetQua<(Value, String, String)> {
     let usd = uoc_tinh_usd(cfg, &rq)?;
     let model = rq["model"].as_str().unwrap_or("").to_string();
@@ -320,10 +386,18 @@ fn goi_claude(
     let mut bdp = bo_dieu_phoi(cfg, da)?;
     bdp.giai_doan
         .insert(ten_gd.clone(), Arc::new(GiaiDoanLuu { thu_muc, kiem }));
-    let dau = json!({"model": model, "effort": rq["output_config"]["effort"]});
+    let effort = rq["output_config"]["effort"].clone();
+    // Hash kết quả các bước trước ĐÚNG lúc dựng request này (trước khi gửi).
+    let phu_thuoc: serde_json::Map<String, Value> = deps
+        .iter()
+        .map(|r| (r.clone(), json!(hash_ket_qua(da, r))))
+        .collect();
     let job = chay_job(&bdp, NCC, &ten_gd, muc, hanh_dong, rq, usd)?;
-    let kq = doc_json(&da.p(&rel_tho(thu_muc, muc))?)?;
-    ghi_json_nguyen_tu(&da.p(&rel_yeu_cau(thu_muc, muc))?, &dau)?;
+    let rel = rel_tho(thu_muc, muc);
+    let kq = doc_json(&da.p(&rel)?)?;
+    let dau = json!({"model": model, "effort": effort,
+        "sha_ket_qua": sha256_chuoi(&serde_json::to_string(&kq)?), "phu_thuoc": phu_thuoc});
+    ghi_json_nguyen_tu(&da.p(&rel_dau(&rel))?, &dau)?;
     Ok((kq, job, model))
 }
 
@@ -409,6 +483,7 @@ fn chay_phan_tich(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value
                 ten,
                 "phan_tich_noi_bo",
                 rq,
+                &[],
             )?;
             json!({"chuong": ten, "nguon_tao": "claude", "model": model, "job_id": job, "sha256_van_ban": sha256_chuoi(vb), "du_lieu": kq})
         } else {
@@ -642,6 +717,7 @@ fn chay_phan_bien(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value
                 &format!("{}:{}", lo.ma, cg.ma),
                 "phan_tich_noi_bo",
                 rq,
+                &dep_phan_tich_lo(&chuong),
             )?;
             json!({"chuyen_gia": cg.ma, "ten": cg.ten, "nguon_tao": "claude", "model": model, "job_id": job,
                 "nhan_xet": kq["nhan_xet"], "diem_manh": kq["diem_manh"], "van_de": danh_dau_trich(&kq["van_de"], &vb),
@@ -693,6 +769,7 @@ fn chay_phan_bien(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value
             &format!("{}:chu_toa", lo.ma),
             "phan_tich_noi_bo",
             rq,
+            &dep_chu_toa(&lo.ma, &chuong, &hd.chuyen_gia),
         )?;
         let mut kq = kq;
         kq["van_de_chot"] = danh_dau_trich(&kq["van_de_chot"], &vb);
@@ -841,8 +918,9 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
     let bible = bible_lo(da, lo);
     let mut ds = vec![];
     let mut duoi_truoc = String::new();
-    for (ten, goc) in &lo.chuong {
+    for (vi_tri, (ten, goc)) in lo.chuong.iter().enumerate() {
         let n = goc.chars().count();
+        let mut khong_bang_chung: Vec<Value> = vec![];
         let v = if that {
             let chi_dan: Vec<&Value> = k["chi_dan_viet_lai"]
                 .as_array()
@@ -858,8 +936,19 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
                 .flatten()
                 .filter(|x| x["chuong"] == ten.as_str() && x["kiem_duoc"] != false)
                 .collect();
+            // Phương án và chỉ dẫn là văn xuôi, không có trích dẫn để đối chiếu máy. Vì vậy người viết
+            // lại được báo rõ các phê bình đã bị loại vì không có bằng chứng, để không làm theo chúng
+            // dù chỉ dẫn có nhắc lại; danh sách này được ghi vào bản biên tập để chủ dự án xem.
+            let loai_bo: Vec<Value> = k["van_de_chot"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|x| x["chuong"] == ten.as_str() && x["kiem_duoc"] == false)
+                .map(|x| json!({"mo_ta": x["mo_ta"], "trich_dan": x["trich_dan"]}))
+                .collect();
+            khong_bang_chung = loai_bo.clone();
             let nd = format!(
-                "Phương án hội đồng (JSON):\n{}\n\nChỉ dẫn cho chương này:\n{}\n\nVấn đề đã chốt của chương (JSON):\n{}\n\nHồ sơ phân tích lô (JSON):\n{}\n{}\n=== Chương gốc ({ten}) ===\n{goc}\n",
+                "Phương án hội đồng (JSON):\n{}\n\nChỉ dẫn cho chương này:\n{}\n\nVấn đề đã chốt của chương (JSON):\n{}\n\nPhê bình BỊ LOẠI vì trích dẫn không có trong chương (KHÔNG được sửa theo các điểm này, kể cả khi phương án hay chỉ dẫn nhắc lại; mọi thay đổi phải dựa vào vấn đề đã chốt ở trên hoặc giữ nguyên bản gốc) (JSON):\n{}\n\nHồ sơ phân tích lô (JSON):\n{}\n{}\n=== Chương gốc ({ten}) ===\n{goc}\n",
                 serde_json::to_string(&k["phuong_an"])?,
                 chi_dan
                     .iter()
@@ -867,6 +956,7 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
                     .collect::<Vec<_>>()
                     .join("\n"),
                 serde_json::to_string(&van_de)?,
+                serde_json::to_string(&loai_bo)?,
                 serde_json::to_string(&bible)?,
                 if duoi_truoc.is_empty() {
                     String::new()
@@ -887,6 +977,7 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
                 ten,
                 "tao_tai_san_noi_bo",
                 rq,
+                &dep_viet_lai(&lo.ma, &lo.ten_chuong(), vi_tri),
             )?;
             let mut vb = kq["van_ban"].as_str().unwrap_or("").trim().to_string();
             let tieu_de = dong_dau(goc);
@@ -894,7 +985,8 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
                 vb = format!("{tieu_de}\n\n{vb}");
             }
             json!({"chuong": ten, "lo": lo.ma, "nguon_tao": "claude", "model": model, "job_id": job,
-                "sha256_goc": sha256_chuoi(goc), "van_ban": vb, "thay_doi": kq["thay_doi"]})
+                "sha256_goc": sha256_chuoi(goc), "van_ban": vb, "thay_doi": kq["thay_doi"],
+                "phe_binh_bi_loai": khong_bang_chung})
         } else {
             let vb: String = goc
                 .lines()
@@ -1018,6 +1110,7 @@ fn cham_mot_ban(
                 &format!("{}:{ban}:{}", lo.ma, gk.ma),
                 "phan_tich_noi_bo",
                 rq,
+                &dep_giam_khao(ban, &ten),
             )?;
             tho.push(json!({"giam_khao": gk.ma, "model": model, "job_id": job, "nhan_xet_chung": kq["nhan_xet_chung"]}));
             ket.push((
@@ -1647,14 +1740,6 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
             .and_then(|p| p.metadata().ok())
             .map_or(0.0, |m| m.len() as f64)
     };
-    // Chỉ coi là "đã xong" khi có kết quả thô VÀ nó được tạo bằng đúng model/effort đang cấu hình;
-    // kết quả cũ thiếu dấu hoặc khác cấu hình thì tính như việc mới (cận trên an toàn).
-    let tho_co = |thu_muc: &str, muc: &str, c: &CauHinhBuoc| {
-        chi_con_lai
-            && da.p(&rel_tho(thu_muc, muc)).is_ok_and(|p| p.exists())
-            && doc(da, &rel_yeu_cau(thu_muc, muc))
-                .is_some_and(|d| d["model"] == c.model.as_str() && d["effort"] == c.effort.as_str())
-    };
     let chon = |g: &str| giai_doan == "tat_ca" || giai_doan == g;
     let mut dong: BTreeMap<(&str, String), DongUoc> = BTreeMap::new();
     let mut cong = |gd: &'static str, model: &str, vao: f64, ra: f64, dk: f64| {
@@ -1670,12 +1755,55 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
         let j = (i + hd.so_chuong_moi_lo - 1).min(pv.den);
         let lo = format!("C{i:05}-{j:05}");
         let ten: Vec<&String> = ds[i - 1..j].iter().collect();
+        // Việc nào còn dùng lại được kết quả cũ (theo thứ tự phụ thuộc trong lô). Khi không ở chế độ
+        // "chỉ phần còn lại" thì mọi việc đều tính tiền.
+        let ten_s: Vec<String> = ten.iter().map(|t| (*t).clone()).collect();
+        let mut xong: BTreeMap<String, bool> = BTreeMap::new();
+        if chi_con_lai {
+            let mut dat = |r: String, c: &CauHinhBuoc, deps: Vec<String>| {
+                let v = con_dung(da, &r, c, &deps, &xong);
+                xong.insert(r, v);
+            };
+            for t in &ten_s {
+                dat(rel_tho("phan_tich", t), &wf1, vec![]);
+            }
+            for g in &hd.chuyen_gia {
+                dat(
+                    rel_tho("chuyen_gia", &format!("{lo}:{}", g.ma)),
+                    &hd.chuyen_gia_cg,
+                    dep_phan_tich_lo(&ten_s),
+                );
+            }
+            dat(
+                rel_tho("chu_toa", &format!("{lo}:chu_toa")),
+                &hd.chu_toa,
+                dep_chu_toa(&lo, &ten_s, &hd.chuyen_gia),
+            );
+            for (vt, t) in ten_s.iter().enumerate() {
+                dat(
+                    rel_tho("viet_lai", t),
+                    &hd.viet_lai,
+                    dep_viet_lai(&lo, &ten_s, vt),
+                );
+            }
+            for ban in ["goc", "bien_tap"] {
+                for (g, cgk) in GIAM_KHAO.iter().zip(&hd.giam_khao) {
+                    dat(
+                        rel_tho("giam_khao", &format!("{lo}:{ban}:{}", g.ma)),
+                        cgk,
+                        dep_giam_khao(ban, &ten_s),
+                    );
+                }
+            }
+        }
+        let tho_co =
+            |thu_muc: &str, muc: &str| xong.get(&rel_tho(thu_muc, muc)).copied().unwrap_or(false);
         let dai: Vec<f64> = ten.iter().map(|t| co(t)).collect();
         let c: f64 = dai.iter().sum();
         let b = (c * 0.25).min(40_000.0);
         if chon("phan_tich") {
             for (t, l) in ten.iter().zip(&dai) {
-                if !tho_co("phan_tich", t, &wf1) {
+                if !tho_co("phan_tich", t) {
                     cong(
                         "phan_tich",
                         &wf1.model,
@@ -1688,7 +1816,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
         }
         if chon("phan_bien") {
             for g in &hd.chuyen_gia {
-                if !tho_co("chuyen_gia", &format!("{lo}:{}", g.ma), &hd.chuyen_gia_cg) {
+                if !tho_co("chuyen_gia", &format!("{lo}:{}", g.ma)) {
                     cong(
                         "phan_bien",
                         &hd.chuyen_gia_cg.model,
@@ -1698,7 +1826,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
                     );
                 }
             }
-            if !tho_co("chu_toa", &format!("{lo}:chu_toa"), &hd.chu_toa) {
+            if !tho_co("chu_toa", &format!("{lo}:chu_toa")) {
                 cong(
                     "phan_bien",
                     &hd.chu_toa.model,
@@ -1710,7 +1838,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
         }
         if chon("viet_lai") {
             for (t, l) in ten.iter().zip(&dai) {
-                if !tho_co("viet_lai", t, &hd.viet_lai) {
+                if !tho_co("viet_lai", t) {
                     cong(
                         "viet_lai",
                         &hd.viet_lai.model,
@@ -1733,7 +1861,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
             };
             for ban in ["goc", "bien_tap"].iter().take(so_ban) {
                 for (g, cgk) in GIAM_KHAO.iter().zip(&hd.giam_khao) {
-                    if !tho_co("giam_khao", &format!("{lo}:{ban}:{}", g.ma), cgk) {
+                    if !tho_co("giam_khao", &format!("{lo}:{ban}:{}", g.ma)) {
                         cong(
                             "cham_diem",
                             &cgk.model,
@@ -1804,14 +1932,14 @@ pub fn chay(
     if giai_doan == "xuat_ho_so" {
         return xuat_ho_so(da, pv, cau_hinh_hd(cfg).so_chuong_moi_lo);
     }
-    kiem_dau_vao(
-        da,
-        if matches!(giai_doan, "viet_lai" | "tat_ca") {
-            "kich_ban"
-        } else {
-            "bible"
-        },
-    )?;
+    // Phân tích, phản biện, chấm điểm cần quyền phân tích; viết lại cần quyền tạo tài sản;
+    // cả quy trình cần cả hai.
+    if giai_doan != "viet_lai" {
+        kiem_dau_vao(da, "bible")?;
+    }
+    if matches!(giai_doan, "viet_lai" | "tat_ca") {
+        kiem_dau_vao(da, "kich_ban")?;
+    }
     let that = dung_claude(cfg);
     if that {
         // Chặn từ đầu nếu phần còn lại có thể vượt ngân sách còn lại của truyện: không để chạy dở giữa chừng.

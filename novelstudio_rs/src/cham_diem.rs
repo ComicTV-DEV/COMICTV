@@ -367,8 +367,8 @@ pub fn tong_hop(giam_khao: &[(String, BTreeMap<String, Value>)], nguon_that: boo
                 }
             }
         };
-        // Lỗi gộp từ mọi giám khảo, bỏ trùng theo (trích dẫn, mô tả).
-        let mut da_co = BTreeSet::new();
+        // Lỗi gộp từ mọi giám khảo, bỏ trùng theo (trích dẫn, mô tả); trùng thì giữ mức nặng nhất.
+        let mut vi_tri: BTreeMap<(String, String), usize> = BTreeMap::new();
         let mut loi: Vec<Value> = vec![];
         for (ten, v) in &ds {
             for l in v["loi"].as_array().into_iter().flatten() {
@@ -376,10 +376,19 @@ pub fn tong_hop(giam_khao: &[(String, BTreeMap<String, Value>)], nguon_that: boo
                     chuan_hoa_trich(l["trich_dan"].as_str().unwrap_or("")),
                     chuan_hoa_trich(l["mo_ta"].as_str().unwrap_or("")),
                 );
-                if da_co.insert(k) {
-                    let mut l = l.clone();
-                    l["giam_khao"] = json!(ten);
-                    loi.push(l);
+                let mut l = l.clone();
+                l["giam_khao"] = json!(ten);
+                match vi_tri.get(&k) {
+                    Some(&i) => {
+                        let nang = |x: &Value| hang_muc_do(x["muc_do"].as_str().unwrap_or(""));
+                        if nang(&l) < nang(&loi[i]) {
+                            loi[i] = l;
+                        }
+                    }
+                    None => {
+                        vi_tri.insert(k, loi.len());
+                        loi.push(l);
+                    }
                 }
             }
         }
@@ -829,6 +838,27 @@ mod tests {
         assert_eq!(c["logic"]["loi"][0]["kiem_duoc"], false);
         let k = tong_hop(&[("a".into(), c)], true);
         assert_eq!(k["diem_tong"], 9.8, "P0 bịa không kéo tổng về 5");
+    }
+
+    #[test]
+    fn loi_trung_giu_muc_nang_nhat() {
+        let mut a = tho_du(9.8);
+        a["tieu_chi"][3] = tc_tho("logic", 9.8, &["Trời mưa rất to", "Con mèo kêu"], &["P2"]);
+        let mut b = tho_du(9.8);
+        b["tieu_chi"][3] = tc_tho("logic", 9.8, &["Trời mưa rất to", "Con mèo kêu"], &["P2"]);
+        b["tieu_chi"][3]["loi"][0]["muc_do"] = json!("P0");
+        b["tieu_chi"][3]["loi"][0]["mo_ta"] = json!("lỗi P2");
+        let k = tong_hop(
+            &[
+                ("a".into(), chuan_hoa_giam_khao(&a, &vb(), false)),
+                ("b".into(), chuan_hoa_giam_khao(&b, &vb(), false)),
+            ],
+            true,
+        );
+        assert_eq!(
+            k["diem_tong"], 5.0,
+            "P0 của giám khảo thứ hai không bị bỏ khi gộp trùng"
+        );
     }
 
     #[test]

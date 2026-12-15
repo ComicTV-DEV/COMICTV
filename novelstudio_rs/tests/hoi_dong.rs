@@ -365,12 +365,20 @@ fn hoi_dong_gia_lap_roi_chay_that_qua_cong() {
         hoi_dong::uoc_tinh(&cfg, &a, pv, "tat_ca", true)["so_lan_goi"],
         0
     );
-    // Đổi model chủ tọa: kết quả cũ không còn khớp request, ước tính phải tính lại lần gọi đó.
+    // Đổi model chủ tọa: chủ tọa phải gửi lại, và mọi bước sau đọc kết luận của chủ tọa cũng vậy
+    // (3 chương viết lại + 2 giám khảo chấm bản biên tập). Chấm bản gốc không phụ thuộc: dùng lại.
     let mut cfg_moi = cfg.clone();
     cfg_moi.chung["hoi_dong"]["model_chu_toa"] = serde_json::json!("claude-haiku-5-5");
     assert_eq!(
         hoi_dong::uoc_tinh(&cfg_moi, &a, pv, "tat_ca", true)["so_lan_goi"],
-        1
+        1 + 3 + 2
+    );
+    // Danh sách chuyên gia rỗng: không tạo enum rỗng, dùng đủ hội đồng (ước tính vẫn 0 lần gọi mới).
+    let mut cfg_rong = cfg.clone();
+    cfg_rong.chung["hoi_dong"]["chuyen_gia"] = serde_json::json!([]);
+    assert_eq!(
+        hoi_dong::uoc_tinh(&cfg_rong, &a, pv, "tat_ca", true)["so_lan_goi"],
+        0
     );
     // Xuất hồ sơ chương 1–2: không lấy điểm của lô C00001-00003 (vượt ra ngoài phạm vi).
     let pv12 = PhamVi::tao(&a, Some(1), Some(2), false).unwrap();

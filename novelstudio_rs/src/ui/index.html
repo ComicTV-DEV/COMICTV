@@ -568,11 +568,13 @@ function tomTat(x) {
 }
 
 /* ---------- Hội đồng thẩm định ---------- */
-let hdTu = 1, hdDen = 3;
+let hdTu = 1, hdDen = 3, hdMa = null;
 const GD_HD = {phan_tich: "Phân tích chi tiết", phan_bien: "Hội đồng phản biện", viet_lai: "Viết lại", cham_diem: "Chấm điểm", xuat_ho_so: "Xuất hồ sơ tiền kỳ", tat_ca: "Cả quy trình"};
 const NG = v => v === "claude" ? "Claude" : v === "gia_lap" ? "giả lập" : "—";
 const diemHd = b => !b ? "—" : b.diem_tong != null ? `<b>${b.diem_tong}</b>${b.dat_muc_tieu ? " ✓" : ""}` : `~${b.diem_tham_khao ?? "—"} <span class="nho">(tham khảo)</span>`;
 async function theThamDinh(dangChay) {
+  // Đổi dự án: phạm vi cũ có thể vượt số chương của dự án mới, nên về lại mặc định.
+  if (hdMa !== ma) { hdMa = ma; hdTu = 1; hdDen = 3; }
   const d = await api(`/api/du_an/${ma}/hoi_dong?tu=${hdTu}&den=${hdDen}`);
   hdTu = d.pham_vi.tu; hdDen = d.pham_vi.den;
   const u = d.uoc_tinh, ca = d.uoc_tinh_ca_truyen || {};
