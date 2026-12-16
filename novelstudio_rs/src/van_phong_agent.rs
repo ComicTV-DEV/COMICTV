@@ -91,7 +91,7 @@ pub const AGENT: [VaiAgent; 22] = [
         "Đăng YouTube, Facebook, TikTok",
         "Đăng bài",
         "xuat_ban",
-        3,
+        0,
     ),
     ("doc_binh_luan", "Đọc bình luận", "Đọc", "cong_dong", 5),
     ("tra_loi", "Trả lời bình luận", "Trả lời", "cong_dong", 5),
@@ -129,6 +129,9 @@ pub fn agent_cua_viec(viec: &str, buoc: &[TrangThaiBuoc]) -> &'static str {
         } else {
             "chu_toa"
         };
+    }
+    if viec == "dang_bai" {
+        return "dang_bai";
     }
     if let Some(v) = viec.strip_prefix("phim:") {
         return match v {
@@ -177,12 +180,27 @@ fn viec_cho_cua_du_an(cfg: &CauHinh, da: &DuAn, buoc: &[TrangThaiBuoc]) -> Vec<V
             );
         }
     }
+    for b in crate::dang_bai::ds(da).unwrap_or_default() {
+        let lk = format!("#/dang-bai/{ma}");
+        match b["trang_thai"].as_str() {
+            Some("cho_duyet") => ds.push(json!({"agent": "dang_bai", "du_an": ma, "tieu_de": td, "loai": "duyet_bai",
+                "noi_dung": format!("Bài {} “{}” chờ anh duyệt đăng.", b["nen_tang"].as_str().unwrap_or(""), b["tieu_de"].as_str().unwrap_or("")),
+                "lien_ket": lk, "nut": "Duyệt bài"})),
+            Some("loi") => ds.push(json!({"agent": "dang_bai", "du_an": ma, "tieu_de": td, "loai": "loi_dang",
+                "noi_dung": format!("Đăng “{}” lỗi: {}", b["tieu_de"].as_str().unwrap_or(""), b["loi"].as_str().unwrap_or("")),
+                "lien_ket": lk, "nut": "Xem bài"})),
+            _ => {}
+        }
+    }
     ds
 }
 
 /// Loại sự kiện nhật ký đáng hiện trong văn phòng (bỏ các bản ghi kỹ thuật như mã băm, khóa chống trùng).
-const SU_KIEN_HIEN: [&str; 4] = [
+const SU_KIEN_HIEN: [&str; 7] = [
     "buoc_xong",
+    "tao_bai_dang",
+    "duyet_bai_dang",
+    "dang_bai",
     "nhap_truyen",
     "danh_gia_phat_hanh",
     "chi_phi_thuc_te",
@@ -217,7 +235,7 @@ pub fn tong_hop(cfg: &CauHinh, viec: &[ViecNen], lich_su: &[Value]) -> Value {
                     .map(|e| json!({"ma": da.project_id, "luc": e["luc"], "loai": e["loai"], "du_lieu": e["du_lieu"]})),
             );
         }
-        if let Some(v) = viec.iter().find(|v| v.du_an == da.project_id) {
+        for v in viec.iter().filter(|v| v.du_an == da.project_id) {
             let ag = agent_cua_viec(&v.viec, &buoc);
             if !v.xong {
                 let mo_ta = v
@@ -228,7 +246,8 @@ pub fn tong_hop(cfg: &CauHinh, viec: &[ViecNen], lich_su: &[Value]) -> Value {
                     ag,
                     (
                         "lam".into(),
-                        json!({"du_an": da.project_id, "tieu_de": da.tieu_de(), "viec": mo_ta, "bat_dau": v.bat_dau, "lien_ket": format!("#/xuong/{}", da.project_id)}),
+                        json!({"du_an": da.project_id, "tieu_de": da.tieu_de(), "viec": mo_ta, "bat_dau": v.bat_dau,
+                            "lien_ket": format!("#/{}/{}", if ag == "dang_bai" { "dang-bai" } else { "xuong" }, da.project_id)}),
                     ),
                 );
                 if v.viec == "tat_ca" && ag != "giam_doc" {
