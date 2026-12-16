@@ -162,6 +162,43 @@ pub fn tong_chi_tu_nhat_ky(su_kien: &[Value]) -> (f64, f64) {
     (da_chi, giu)
 }
 
+/// Chi phí (đã chi thực tế + đang giữ chỗ) theo nhà cung cấp, chỉ tính sự kiện chi phí có `luc` từ `tu`
+/// (chuỗi ISO UTC cùng dạng `bay_gio_utc`) trở đi. Nhà cung cấp lấy từ sự kiện `dispatch_intent` của job.
+/// Dùng để trừ dần số dư ước tính của nhà cung cấp không có API đọc số dư.
+pub fn chi_theo_nha_cung_cap(su_kien: &[Value], tu: Option<&str>) -> BTreeMap<String, f64> {
+    let mut ncc_cua_job: BTreeMap<String, String> = BTreeMap::new();
+    for e in su_kien {
+        if e["loai"] == "dispatch_intent"
+            && let (Some(j), Some(n)) =
+                (e["job_id"].as_str(), e["du_lieu"]["nha_cung_cap"].as_str())
+        {
+            ncc_cua_job.insert(j.to_string(), n.to_string());
+        }
+    }
+    let mut theo_ncc: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    for e in su_kien {
+        let sau_moc = tu.is_none_or(|t| e["luc"].as_str().is_some_and(|l| l >= t));
+        if !sau_moc
+            || !matches!(
+                e["loai"].as_str(),
+                Some("chi_phi_du_kien" | "chi_phi_thuc_te")
+            )
+        {
+            continue;
+        }
+        if let Some(n) = e["job_id"].as_str().and_then(|j| ncc_cua_job.get(j)) {
+            theo_ncc.entry(n.clone()).or_default().push(e.clone());
+        }
+    }
+    theo_ncc
+        .into_iter()
+        .map(|(n, ds)| {
+            let (c, g) = tong_chi_tu_nhat_ky(&ds);
+            (n, c + g)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,5 +255,23 @@ mod tests {
             json!({"loai": "chi_phi_thuc_te", "job_id": "j", "du_lieu": {"lan_thu": 1, "usd": null}}),
         ];
         assert_eq!(tong_chi_tu_nhat_ky(&sk), (0.0, 0.5));
+    }
+    #[test]
+    fn chi_theo_nha_cung_cap_tu_moc() {
+        let sk = vec![
+            json!({"loai": "dispatch_intent", "job_id": "a", "du_lieu": {"nha_cung_cap": "anthropic"}}),
+            json!({"loai": "dispatch_intent", "job_id": "b", "du_lieu": {"nha_cung_cap": "gemini_anh"}}),
+            json!({"loai": "chi_phi_du_kien", "job_id": "a", "luc": "2026-12-01T00:00:00Z", "du_lieu": {"lan_thu": 1, "usd": 0.5}}),
+            json!({"loai": "chi_phi_thuc_te", "job_id": "a", "luc": "2026-12-01T00:00:05Z", "du_lieu": {"lan_thu": 1, "usd": 0.3}}),
+            json!({"loai": "chi_phi_du_kien", "job_id": "a", "luc": "2026-12-10T00:00:00Z", "du_lieu": {"lan_thu": 2, "usd": 0.7}}),
+            json!({"loai": "chi_phi_du_kien", "job_id": "b", "luc": "2026-12-10T00:00:00Z", "du_lieu": {"lan_thu": 1, "usd": 0.2}}),
+            json!({"loai": "chi_phi_thuc_te", "job_id": "b", "luc": "2026-12-10T00:00:01Z", "du_lieu": {"lan_thu": 1, "usd": 0.1}}),
+        ];
+        let tat_ca = chi_theo_nha_cung_cap(&sk, None);
+        assert!((tat_ca["anthropic"] - 1.0).abs() < 1e-9);
+        assert!((tat_ca["gemini_anh"] - 0.1).abs() < 1e-9);
+        let tu = chi_theo_nha_cung_cap(&sk, Some("2026-12-05T00:00:00Z"));
+        assert!((tu["anthropic"] - 0.7).abs() < 1e-9);
+        assert!((tu["gemini_anh"] - 0.1).abs() < 1e-9);
     }
 }

@@ -331,3 +331,9 @@ pub fn ghi_khoa(cfg: &CauHinh, ncc: &str, khoa: &str) -> KetQua<(String, bool)> 
     let bi_che = std::env::var(&bien).is_ok_and(|v| !v.is_empty());
     Ok((bien, bi_che))
 }
+
+/// Số dư và trang nạp tiền của cả 5 nhà cung cấp (xem `so_du`). `lam_moi` = hỏi lại Meshy/Kling ngay.
+pub fn so_du(cfg: &CauHinh, lam_moi: bool) -> Value {
+    let ds: Vec<(&str, String)> = DS.iter().map(|n| (n.ma, bien_khoa(cfg, n.ma))).collect();
+    crate::so_du::tat_ca(cfg, &ds, lam_moi)
+}

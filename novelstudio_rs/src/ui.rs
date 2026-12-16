@@ -110,10 +110,13 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         .route("/api/du_an/{ma}/hang_phim", get(hang_phim_tt))
         .route("/api/du_an/{ma}/phim/{viec}", post(hang_phim_chay))
         .route("/api/du_an/{ma}/duyet_shot", post(duyet_shot))
+        .route("/api/du_an/{ma}/hoi_dong_huong", post(chon_huong))
         .route("/api/du_an/{ma}/hoi_dong/{giai_doan}", post(hoi_dong_chay))
         .route("/api/cai_dat", get(doc_cai_dat).post(luu_cai_dat))
         .route("/api/bang_dieu_khien", get(bang_dieu_khien))
         .route("/api/ket_noi/{ncc}/khoa", post(ghi_khoa))
+        .route("/api/ket_noi/so_du", get(xem_so_du))
+        .route("/api/ket_noi/{ncc}/so_du", post(ghi_so_du))
         .route("/tep/{ma}/{*rel}", get(tep))
         .layer(DefaultBodyLimit::max(1 << 30))
         .layer(middleware::from_fn_with_state(st.clone(), bao_ve))
@@ -353,6 +356,40 @@ async fn duyet_shot(
     Ok(Json(v))
 }
 
+#[derive(serde::Deserialize)]
+struct ChonHuong {
+    lo: String,
+    huong: String,
+    #[serde(default)]
+    ghi_chu: Option<String>,
+}
+
+/// Chủ dự án chọn hướng viết lại cho một lô (0 đồng). Không đổi khi đang có bước chạy (Viết lại đọc nó).
+async fn chon_huong(
+    State(st): State<St>,
+    UrlPath(ma): UrlPath<String>,
+    Json(b): Json<ChonHuong>,
+) -> Tl<Json<Value>> {
+    if st.tac_vu.lock().expect("khóa").values().any(|t| !t.xong) {
+        return Err(LoiHttp(
+            StatusCode::CONFLICT,
+            "đang có bước chạy: đợi xong rồi chọn hướng".into(),
+        ));
+    }
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let (_, da) = mo(&st, &ma)?;
+        Ok(crate::hoi_dong::chon_huong(
+            &da,
+            &b.lo,
+            &b.huong,
+            b.ghi_chu.as_deref(),
+        )?)
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
 async fn hoi_dong_chay(
     State(st): State<St>,
     UrlPath((ma, giai_doan)): UrlPath<(String, String)>,
@@ -396,6 +433,52 @@ async fn ghi_khoa(
     let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
         let (bien, bi_che) = crate::bang_dieu_khien::ghi_khoa(&cfg(&st)?, &ncc, &b.khoa)?;
         Ok(json!({"bien": bien, "bien_moi_truong_che": bi_che}))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+#[derive(serde::Deserialize)]
+struct HoiSoDu {
+    #[serde(default)]
+    lam_moi: Option<u8>,
+}
+
+/// Số dư từng nhà cung cấp: Meshy và Kling hỏi API số dư (miễn phí, có giữ kết quả 10 phút), còn lại là
+/// số dư ước tính từ số anh tự ghi trừ chi phí trong nhật ký.
+async fn xem_so_du(State(st): State<St>, Query(q): Query<HoiSoDu>) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        Ok(crate::bang_dieu_khien::so_du(
+            &cfg(&st)?,
+            q.lam_moi == Some(1),
+        ))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+#[derive(serde::Deserialize)]
+struct SoDuMoi {
+    so_du_usd: f64,
+    #[serde(default)]
+    nguong_usd: Option<f64>,
+}
+
+/// Ghi số dư anh đọc trên trang nhà cung cấp (không gửi đi đâu).
+async fn ghi_so_du(
+    State(st): State<St>,
+    UrlPath(ncc): UrlPath<String>,
+    Json(b): Json<SoDuMoi>,
+) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        Ok(crate::so_du::ghi_so_du(
+            &cfg(&st)?,
+            &ncc,
+            b.so_du_usd,
+            b.nguong_usd,
+        )?)
     })
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;

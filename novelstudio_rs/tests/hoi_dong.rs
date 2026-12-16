@@ -71,7 +71,11 @@ fn tra_loi(rq: &Value) -> Value {
         json!({"tranh_luan": [{"chu_de": "nhịp mở đầu", "quan_diem": [{"chuyen_gia": "bien_kich", "y_kien": "nhanh hơn"}, {"chuyen_gia": "van_hoc", "y_kien": "giữ chậm"}], "ket_luan": "giữ chậm nhưng thêm móc câu"}],
             "van_de_chot": [{"muc_do": "P2", "loai": "thieu_chieu_sau", "chuong": ten, "trich_dan": cau(vb, 0), "mo_ta": "thiếu nội tâm", "de_xuat_sua": "thêm suy nghĩ", "chuyen_gia": ["van_hoc", "tam_ly"]}],
             "phuong_an": {"tinh_than_cot_loi": ["tình ông cháu", "ngọn đèn và lời hẹn với biển"], "nang_cap": ["nội tâm Hà Mai"], "cat_bo": []},
-            "chi_dan_viet_lai": ch.iter().map(|(t, _)| json!({"chuong": t, "chi_dan": "thêm nội tâm, giữ sự kiện"})).collect::<Vec<_>>()})
+            "chi_dan_viet_lai": ch.iter().map(|(t, _)| json!({"chuong": t, "chi_dan": "thêm nội tâm, giữ sự kiện"})).collect::<Vec<_>>(),
+            "huong_viet_lai": [
+                {"ma": "giu_cham", "ten": "Giữ nhịp chậm", "mo_ta": "giữ không khí, thêm nội tâm", "thay_doi_chinh": ["thêm nội tâm Hà Mai"], "uu_diem": "sát nguyên tác", "rui_ro": "chậm", "muc_do_thay_doi": "it", "de_xuat": true},
+                {"ma": "dien_anh", "ten": "Nhịp phim", "mo_ta": "cắt nhanh, móc câu", "thay_doi_chinh": ["móc cuối chương"], "uu_diem": "cuốn", "rui_ro": "xa nguyên tác", "muc_do_thay_doi": "nhieu", "de_xuat": false},
+                {"ma": "cam_xuc", "ten": "Đẩy cảm xúc", "mo_ta": "tình ông cháu", "thay_doi_chinh": ["cảnh hồi tưởng"], "uu_diem": "cảm động", "rui_ro": "dài", "muc_do_thay_doi": "vua", "de_xuat": false}]})
     } else if ht.contains("nhà văn kiêm biên tập viên") {
         let (_, vb) = ch.last().unwrap();
         json!({"van_ban": format!("{vb}\nHà Mai nín thở, tim đập dồn như sóng vỗ chân tháp."), "thay_doi": [{"loai": "cam_xuc", "mo_ta": "thêm nội tâm", "ly_do": "hội đồng"}]})
@@ -270,9 +274,60 @@ fn hoi_dong_gia_lap_roi_chay_that_qua_cong() {
     assert!(loi.contains("giả lập"), "{loi}");
     assert!(yc.lock().unwrap().is_empty());
 
-    // 3. Đủ điều kiện: 23 lần gọi, đúng model, kết quả thật thay giả lập.
+    // 3a. Đủ điều kiện: phân tích, 12 chuyên gia, chủ tọa (16 lần gọi), rồi DỪNG chờ chủ dự án chọn hướng.
+    let kq = hoi_dong::chay(&cfg, &a, "tat_ca", pv, &mut |_| {}).unwrap();
+    assert_eq!(kq["lo"][lo]["cho_chon_huong"], true, "{kq}");
+    assert!(kq["lo"][lo].get("viet_lai").is_none());
+    assert_eq!(yc.lock().unwrap().len(), 16);
+    let loi = hoi_dong::chay(&cfg, &a, "viet_lai", pv, &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(loi.contains("chưa chọn hướng"), "{loi}");
+    assert_eq!(
+        yc.lock().unwrap().len(),
+        16,
+        "chưa chọn hướng thì không gửi gì"
+    );
+    let tt = hoi_dong::trang_thai(&cfg, &a, pv);
+    let h = &tt["lo"][0]["huong"];
+    assert_eq!(h["nguon"], "hoi_dong");
+    assert_eq!(h["ds"].as_array().unwrap().len(), 3);
+    assert!(h["da_chon"].is_null());
+    // Hướng không có trong danh sách hoặc tự viết mà không mô tả: từ chối.
+    assert!(hoi_dong::chon_huong(&a, lo, "khong_co", None).is_err());
+    assert!(hoi_dong::chon_huong(&a, lo, "tu_viet", Some("  ")).is_err());
+    assert!(hoi_dong::chon_huong(&a, "../C1", "giu_cham", None).is_err());
+    hoi_dong::chon_huong(&a, lo, "giu_cham", Some("nhấn vào lời hẹn với biển")).unwrap();
+    assert_eq!(
+        hoi_dong::trang_thai(&cfg, &a, pv)["lo"][0]["huong"]["da_chon"]["huong"]["ma"],
+        "giu_cham"
+    );
+
+    // 3b. Chạy tiếp: viết lại theo hướng đã chọn, chấm điểm. Tổng 23 lần gọi, đúng model.
     let kq = hoi_dong::chay(&cfg, &a, "tat_ca", pv, &mut |_| {}).unwrap();
     assert_eq!(kq["che_do"], "claude");
+    {
+        let ds = yc.lock().unwrap();
+        let viet: Vec<&Value> = ds
+            .iter()
+            .filter(|r| {
+                r["system"]
+                    .as_str()
+                    .unwrap()
+                    .contains("nhà văn kiêm biên tập viên")
+            })
+            .collect();
+        assert_eq!(viet.len(), 3);
+        for r in viet {
+            let nd = r["messages"][0]["content"].to_string();
+            assert!(
+                nd.contains("HƯỚNG VIẾT LẠI CHỦ DỰ ÁN ĐÃ CHỌN")
+                    && nd.contains("Giữ nhịp chậm")
+                    && nd.contains("nhấn vào lời hẹn với biển"),
+                "prompt viết lại phải có hướng đã chọn"
+            );
+        }
+    }
     {
         let ds = yc.lock().unwrap();
         assert_eq!(
@@ -372,6 +427,17 @@ fn hoi_dong_gia_lap_roi_chay_that_qua_cong() {
     assert_eq!(
         hoi_dong::uoc_tinh(&cfg_moi, &a, pv, "tat_ca", true)["so_lan_goi"],
         1 + 3 + 2
+    );
+    // Đổi hướng viết lại: 3 chương viết lại + 2 giám khảo chấm bản biên tập phải chạy lại; đổi về thì dùng lại.
+    hoi_dong::chon_huong(&a, lo, "dien_anh", None).unwrap();
+    assert_eq!(
+        hoi_dong::uoc_tinh(&cfg, &a, pv, "tat_ca", true)["so_lan_goi"],
+        3 + 2
+    );
+    hoi_dong::chon_huong(&a, lo, "giu_cham", Some("nhấn vào lời hẹn với biển")).unwrap();
+    assert_eq!(
+        hoi_dong::uoc_tinh(&cfg, &a, pv, "tat_ca", true)["so_lan_goi"],
+        0
     );
     // Danh sách chuyên gia rỗng: không tạo enum rỗng, dùng đủ hội đồng (ước tính vẫn 0 lần gọi mới).
     let mut cfg_rong = cfg.clone();

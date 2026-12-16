@@ -74,6 +74,10 @@ main{padding:28px 36px 70px;max-width:1280px;width:100%;min-width:0}
 .chip{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:2px 10px;font-size:12.5px;font-weight:600;background:var(--tam-2);color:var(--phu);white-space:nowrap}
 .chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .chip.xanh{color:var(--xong);background:#183126}.chip.vang{color:var(--ho-phach);background:#352a14}.chip.do{color:var(--chan);background:#3a1f22}.chip.xam{color:var(--phu)}
+.so-du{border-top:1px solid var(--vien, #2a2f3a);margin-top:14px;padding-top:12px}
+.so-du .so{font-size:22px;font-weight:700}
+.so-du form{display:flex;flex-wrap:wrap;gap:6px;align-items:end;margin-top:8px}
+.so-du input{width:110px}
 .dat{color:var(--xong);font-weight:600}.chua{color:var(--chan);font-weight:600}
 
 /* Dải phim: thứ duy nhất được làm nổi. Mỗi truyện là một cuộn phim 9 khung. */
@@ -220,7 +224,7 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
 
 <script>
 const H = {"X-NovelStudio": "1"};
-let tq = null, bdk = null, ma = null, ct = null, buocChon = null, hen = null, ss = null, caiDat = null, theCon = "san_xuat";
+let tq = null, bdk = null, sd = {}, ma = null, ct = null, buocChon = null, hen = null, ss = null, caiDat = null, theCon = "san_xuat";
 const $ = s => document.querySelector(s);
 const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const usd = x => (Number(x) || 0).toLocaleString("vi", {maximumFractionDigits: 4});
@@ -229,6 +233,48 @@ const TT = {xong: "Xong", chua_chay: "Chưa chạy", can_chay_lai: "Cần chạy
 const HD = {phan_tich_noi_bo: "Phân tích truyện nội bộ", tao_tai_san_noi_bo: "Tạo hình, giọng, video nội bộ", dung_giong: "Dùng giọng đọc AI", dung_anh_tham_chieu: "Dùng ảnh tham chiếu", phat_hanh_cong_khai: "Đăng công khai", kiem_tien: "Kiếm tiền"};
 const TB = {nhap: "Nhập truyện", bible: "Visual Bible", nhan_vat: "Nhân vật", kich_ban: "Kịch bản", hinh: "Hình/clip", long_tieng: "Lồng tiếng", dung_phim: "Dựng phim", kiem_dinh: "Kiểm định", xuat_ban: "Xuất bản", tat_ca: "cả quy trình"};
 const KN = {san_sang: ["xanh", "Sẵn sàng"], chua_co_khoa: ["do", "Chưa có khóa"], chua_xac_minh_gia: ["vang", "Chưa xác minh giá"], cong_dong: ["xam", "Cổng đóng"]};
+
+const SD = {du: ["xanh", "Còn đủ"], sap_het: ["vang", "Sắp hết, nên nạp"], het: ["do", "Hết tiền"], chua_ghi: ["xam", "Chưa ghi số dư"], chua_co_khoa: ["xam", "Chưa có khóa"], loi: ["do", "Không đọc được"]};
+
+/* Số dư một nhà cung cấp: số còn lại, cảnh báo, nút Nạp tiền mở trang chính thức. */
+function theSoDu(k) {
+  const s = sd[k.ma];
+  if (!s) return `<div class="so-du nho">Đang đọc số dư…</div>`;
+  const [mau, nhan] = SD[s.trang_thai] || ["xam", s.trang_thai];
+  let so = "";
+  if (s.loai === "api" && s.con_lai !== undefined) {
+    so = `<div class="so">${usd(s.con_lai)} ${e(s.don_vi)}${s.con_lai_usd !== undefined ? ` <span class="nho">≈ ${usd(s.con_lai_usd)} USD</span>` : ""}${s.tong ? ` <span class="nho">/ ${usd(s.tong)}</span>` : ""}</div>` +
+      (s.du_cho ? `<div class="nho">Đủ cho ${e(s.du_cho)}.</div>` : "") +
+      (s.goi?.length ? `<div class="nho">${s.goi.map(g => `${e(g.ten)}: ${usd(g.con_lai)}/${usd(g.tong)} (${e(g.trang_thai)})`).join(" · ")}</div>` : "");
+  } else if (s.loai === "uoc_tinh" && s.con_lai_usd !== undefined) {
+    so = `<div class="so">≈ ${usd(s.con_lai_usd)} USD</div><div class="nho">Anh ghi ${usd(s.so_du_ghi_usd)} USD lúc ${gio(s.luc_ghi)}, app đã chi ${usd(s.da_chi_sau_khi_ghi_usd)} USD từ đó. Cảnh báo dưới ${usd(s.nguong_usd)} USD.</div>`;
+  }
+  const form = s.loai === "uoc_tinh" || s.loai === "api" && s.don_vi === "credit" ? `<form onsubmit="ghiSoDu(event,'${e(k.ma)}')">
+      ${s.loai === "uoc_tinh" ? `<label class="nho">Số dư trên trang nhà cung cấp (USD)<br><input name="so_du" type="number" min="0" step="0.01" required value="${s.so_du_tu_ghi?.so_du_usd ?? ""}"></label>` : ""}
+      <label class="nho">Cảnh báo dưới (USD)<br><input name="nguong" type="number" min="0" step="0.5" value="${s.nguong_usd ?? 2}"></label>
+      <button class="nut nho">${s.loai === "uoc_tinh" ? "Ghi số dư" : "Lưu ngưỡng"}</button></form>` : "";
+  return `<div class="so-du"><div class="hang" style="justify-content:space-between"><b>Số dư</b><span class="chip ${mau}">${nhan}</span></div>
+    ${so}${s.loi && typeof s.loi === "string" ? `<div class="bao loi" style="margin:6px 0">${e(s.loi)}</div>` : ""}
+    <p class="nho" style="margin:6px 0">${e(s.ghi_chu || "")}</p>
+    <div class="hang"><a class="nut ${["sap_het", "het"].includes(s.trang_thai) ? "chinh" : "nhe"} nho" href="${e(s.trang_nap)}" target="_blank" rel="noopener">Nạp tiền</a>
+      ${s.loai === "api" ? `<button class="nut nhe nho" type="button" onclick="taiSoDu(true).catch(baoLoi)">Làm mới</button>` : ""}</div>${form}</div>`;
+}
+
+async function taiSoDu(lamMoi) {
+  sd = await api("/api/ket_noi/so_du" + (lamMoi ? "?lam_moi=1" : ""));
+  if (location.hash.startsWith("#/ket-noi")) for (const k of bdk.ket_noi) { const o = document.getElementById("sd-" + k.ma); if (o) o.innerHTML = theSoDu(k); }
+}
+
+async function ghiSoDu(ev, ncc) {
+  ev.preventDefault();
+  const f = ev.target, s = sd[ncc] || {};
+  const nguong = f.nguong.value === "" ? null : Number(f.nguong.value);
+  const so = f.so_du ? Number(f.so_du.value) : (s.so_du_tu_ghi?.so_du_usd ?? 0);
+  try {
+    await api(`/api/ket_noi/${ncc}/so_du`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({so_du_usd: so, nguong_usd: nguong})});
+    thongBao("Đã ghi.", "on"); await taiSoDu(false);
+  } catch (x) { baoLoi(x); }
+}
 
 async function api(url, opt = {}) {
   const r = await fetch(url, {...opt, headers: {...H, ...(opt.headers || {})}});
@@ -330,13 +376,18 @@ async function moBangDieuKhien() {
       ${g.loi.length ? `<div class="bao loi" style="margin-top:10px">Cổng an toàn lỗi, app coi như đóng: ${e(g.loi.join("; "))}</div>` : ""}
     </section>
     <section class="khoi"><header><h2>Kết nối</h2><a class="nho" href="#/ket-noi">Quản lý</a></header><div class="bang-ncc">` +
-      bdk.ket_noi.map(k => `<a href="#/ket-noi"><span class="ten">${e(k.ten)}</span><span class="nho">${e(k.buoc)}</span><span class="chip ${KN[k.trang_thai][0]}">${KN[k.trang_thai][1]}</span></a>`).join("") +
+      bdk.ket_noi.map(k => `<a href="#/ket-noi"><span class="ten">${e(k.ten)}</span><span class="nho">${e(k.buoc)}<span class="sd-tom" data-ma="${e(k.ma)}"></span></span><span class="chip ${KN[k.trang_thai][0]}">${KN[k.trang_thai][1]}</span></a>`).join("") +
     `</div></section>
     <section class="khoi"><h2>Máy này</h2><div style="display:grid;gap:6px;font-size:14px">
       <div><span class="den ${tq.ffmpeg.ok ? "xanh" : "do"}"></span>FFmpeg ${tq.ffmpeg.ok ? "sẵn sàng" : "chưa có: " + e(tq.ffmpeg.loi)}</div>
       <div><span class="den ${bdk.bi_mat.ton_tai && !bdk.bi_mat.nam_trong_du_an ? "xanh" : "vang"}"></span>Tệp khóa ${bdk.bi_mat.ton_tai ? "đã có" : "chưa tạo"}${bdk.bi_mat.nam_trong_du_an ? " nhưng nằm trong thư mục dự án (app bỏ qua)" : ""}</div>
       <div class="nho">Thư mục dự án: ${e(tq.goc)}</div></div></section></div></div>`;
   $("#chinh").innerHTML = h;
+  taiSoDu(false).then(() => document.querySelectorAll(".sd-tom").forEach(o => {
+    const x = sd[o.dataset.ma]; if (!x) return;
+    const con = x.loai === "api" && x.con_lai !== undefined ? `${usd(x.con_lai)} ${x.don_vi}` : x.con_lai_usd !== undefined ? `≈ ${usd(x.con_lai_usd)} USD` : "";
+    o.innerHTML = (con ? ` · còn ${e(con)}` : "") + (["sap_het", "het"].includes(x.trang_thai) ? ` · <b class="chua">${SD[x.trang_thai][1]}</b>` : "");
+  })).catch(() => {});
 }
 
 /* ---------- Kết nối API ---------- */
@@ -362,12 +413,13 @@ async function moKetNoi() {
           <span class="nho">${k.gia_da_xac_minh ? "Anh đã xác minh giá đang dùng." : `So với <a href="${e(k.trang_gia)}" target="_blank" rel="noopener">trang giá chính thức</a>, rồi chạy trong PowerShell:${k.lenh_xac_minh.map(lenh).join("")}`}</span></li>
         <li><span class="o ${k.cong_mo ? "xong" : ""}">${k.cong_mo ? "✓" : "3"}</span><b>Cổng chi phí</b>
           <span class="nho">${k.cong_mo ? "Đang mở cho nhà cung cấp này." : `Đang đóng. Chủ dự án mở bằng lệnh (hỏi tên và bắt gõ CO):${lenh(k.lenh_mo_cong)}`}</span></li>
-      </ol></div>
+      </ol><div id="sd-${e(k.ma)}">${theSoDu(k)}</div></div>
       <div><table><thead><tr><th>Đang dùng</th><th>Đơn giá</th></tr></thead><tbody>${k.gia.map(g => `<tr><td>${e(g.model)}</td><td>${e(g.don_gia)}<br><span class="${g.da_xac_minh ? "dat" : "chua"}" style="font-size:12.5px">${g.da_xac_minh ? "đã xác minh" : "chưa xác minh"}</span></td></tr>`).join("")}</tbody></table>
       <p class="nho" style="margin:10px 0 0">Đổi model hay giọng ở <a href="#/cai-dat">Cài đặt sản xuất</a>.${k.tuy_chon ? " Phần này tùy chọn: không mở cổng thì cả tập vẫn chạy bằng ảnh tĩnh." : ""}</p></div></section>`;
   }).join("") + `</div>
     <p class="nho" style="margin-top:18px">Mỗi lần mở cổng sẽ ghi đè ngân sách chung và trần mỗi việc, nên dùng cùng một bộ số cho mọi nhà cung cấp. Đóng tất cả: ${"<code>NovelStudio.exe cong dong-api</code>"}.</p>`;
   $("#chinh").innerHTML = h;
+  taiSoDu(false).catch(baoLoi);
 }
 
 async function luuKhoa(ev, ncc) {
@@ -596,6 +648,7 @@ async function theThamDinh(dangChay) {
   h += `<div class="cuon-bang"><table style="margin-top:16px"><thead><tr><th>Lô</th><th>Phân tích</th><th>Chuyên gia</th><th>Chủ tọa</th><th>Biên tập</th><th>Điểm gốc</th><th>Điểm biên tập</th></tr></thead><tbody>` +
     d.lo.map(l => `<tr><td>${e(l.ma)}</td><td>${l.phan_tich.length}/${l.chuong.length} ${NG(l.phan_tich[0])}</td><td>${l.chuyen_gia}/${d.chuyen_gia.length}</td><td>${NG(l.chu_toa)}</td>
       <td>${l.bien_tap.length}/${l.chuong.length} ${NG(l.bien_tap[0])}</td><td>${diemHd(l.cham_diem?.goc)}</td><td>${diemHd(l.cham_diem?.bien_tap)}${l.cham_diem?.tieu_chi_tut?.length ? ` <span class="chua">tụt: ${e(l.cham_diem.tieu_chi_tut.join(", "))}</span>` : ""}</td></tr>`).join("") + `</tbody></table></div>`;
+  h += d.lo.map(l => theHuong(l, dangChay, that)).join("");
   const co = [...d.lo].reverse().find(l => l.cham_diem);
   if (co) {
     const b = co.cham_diem.bien_tap || co.cham_diem.goc;
@@ -610,6 +663,40 @@ async function theThamDinh(dangChay) {
     h += `<p class="ghi" style="margin-top:12px">Hồ sơ tiền kỳ gần nhất (chương ${d.bao_cao.pham_vi.tu}–${d.bao_cao.pham_vi.den}): ${s.nhan_vat} nhân vật, ${s.dia_diem} địa điểm, ${s.vat_pham} vật phẩm, ${s.su_kien} sự kiện, ${s.phan_canh} phân cảnh, ${s.mau_thuan} mâu thuẫn chờ duyệt.${d.bao_cao.bien_tap?.tep ? " Tiểu thuyết đã biên tập: " + e(d.bao_cao.bien_tap.tep) + " (nhập lại bằng “Thêm truyện mới” để làm phim từ bản này)." : ""}</p>`;
   }
   return h + `</section>`;
+}
+const MD_TD = {it: "thay đổi ít", vua: "thay đổi vừa", nhieu: "thay đổi nhiều"};
+/* Hướng viết lại của một lô: hội đồng đề xuất (hoặc 3 hướng mẫu), anh chọn rồi mới viết lại thật. */
+function theHuong(l, dangChay, that) {
+  const hg = l.huong;
+  if (!hg || !l.chu_toa) return "";
+  const chon = hg.da_chon?.huong?.ma;
+  const tuViet = chon === "tu_viet";
+  return `<div class="khoi" style="margin-top:16px"><header><h3 style="margin:0">Lô ${e(l.ma)}: chọn hướng viết lại</h3>
+      <span class="chip ${chon ? "xanh" : "vang"}">${chon ? "Đã chọn: " + e(hg.da_chon.huong.ten) : "Chưa chọn"}</span></header>
+    <p class="ghi">${hg.nguon === "hoi_dong" ? "Chủ tọa hội đồng đề xuất các hướng dưới đây cho lô này." : "Hướng mẫu (hội đồng chưa chạy thật bằng Claude nên chưa có hướng riêng cho lô này)."}
+      ${that ? "Viết lại thật chỉ chạy khi lô đã có hướng." : ""}${hg.het_hieu_luc ? ` <b class="chua">Hướng chọn trước đây không còn trong danh sách mới, hãy chọn lại.</b>` : ""}</p>
+    <form onsubmit="chonHuong(event,'${e(l.ma)}')"><div style="display:grid;gap:10px">` +
+    hg.ds.map(x => `<label class="khoi" style="display:block;cursor:pointer;margin:0;${chon === x.ma ? "border-color:var(--xong)" : ""}">
+      <input type="radio" name="huong" value="${e(x.ma)}" ${chon === x.ma || !chon && x.de_xuat ? "checked" : ""}>
+      <b>${e(x.ten)}</b> <span class="nho">${e(MD_TD[x.muc_do_thay_doi] || "")}</span>${x.de_xuat ? ` <span class="chip vang">Hội đồng đề xuất</span>` : ""}
+      <div class="ghi" style="margin:6px 0">${e(x.mo_ta)}</div>
+      ${(x.thay_doi_chinh || []).length ? `<ul class="nho" style="margin:0 0 6px">${x.thay_doi_chinh.map(t => `<li>${e(t)}</li>`).join("")}</ul>` : ""}
+      <div class="nho">Ưu: ${e(x.uu_diem)} · Rủi ro: ${e(x.rui_ro)}</div></label>`).join("") +
+    `<label class="khoi" style="display:block;cursor:pointer;margin:0;${tuViet ? "border-color:var(--xong)" : ""}"><input type="radio" name="huong" value="tu_viet" ${tuViet ? "checked" : ""}> <b>Tự viết hướng khác</b>
+      <div class="nho">Mô tả hướng anh muốn ở ô ghi chú bên dưới.</div></label></div>
+    <label class="nho" style="display:block;margin-top:10px">Ghi chú thêm cho người viết lại (không bắt buộc; bắt buộc nếu tự viết hướng)<br>
+      <textarea name="ghi_chu" rows="2" maxlength="2000" style="width:100%">${e(tuViet ? hg.da_chon.huong.mo_ta : hg.da_chon?.ghi_chu || "")}</textarea></label>
+    <div class="hang" style="margin-top:8px"><button class="nut chinh nho" ${dangChay ? "disabled" : ""}>${chon ? "Đổi hướng" : "Chọn hướng này"}</button>
+      ${chon ? `<span class="nho">Đổi hướng thì lần Viết lại sau sẽ viết lại lô này theo hướng mới (tốn thêm tiền nếu chạy thật).</span>` : ""}</div></form></div>`;
+}
+async function chonHuong(ev, lo) {
+  ev.preventDefault();
+  const f = ev.target, huong = f.huong.value;
+  if (!huong) { thongBao("Chọn một hướng trước.", "canh"); return; }
+  try {
+    const r = await api(`/api/du_an/${ma}/hoi_dong_huong`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({lo, huong, ghi_chu: f.ghi_chu.value})});
+    thongBao(`Đã chọn hướng “${r.huong.ten}” cho lô ${lo}. Giờ bấm Viết lại.`, "on"); await taiChiTiet();
+  } catch (x) { baoLoi(x); }
 }
 async function chayHd(gd) { try { await api(`/api/du_an/${ma}/hoi_dong/${gd}?tu=${hdTu}&den=${hdDen}`, {method: "POST"}); await taiChiTiet(); } catch (x) { baoLoi(x); } }
 

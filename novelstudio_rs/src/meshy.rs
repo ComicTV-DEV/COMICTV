@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 pub const NCC: &str = "meshy";
 pub const URL_CHINH_THUC: &str = "https://api.meshy.ai";
 pub const MODEL_MAC_DINH: &str = "meshy-7.5";
-const BIEN_URL_TEST: &str = "NOVELSTUDIO_MESHY_URL";
+pub(crate) const BIEN_URL_TEST: &str = "NOVELSTUDIO_MESHY_URL";
 const BIEN_NHIP_TEST: &str = "NOVELSTUDIO_MESHY_NHIP_MS";
 const GLB_TOI_DA_BYTE: u64 = 300 * 1024 * 1024;
 /// Credit ước tính cho phần gắn xương (cận trên).
@@ -54,7 +54,7 @@ pub fn muc_cau_hinh_mac_dinh() -> Value {
     })
 }
 
-fn url_hop_le(u: &str) -> bool {
+pub(crate) fn url_hop_le(u: &str) -> bool {
     u == URL_CHINH_THUC
         || u.strip_prefix("http://127.0.0.1:")
             .is_some_and(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
