@@ -15,7 +15,9 @@ use crate::du_an::DuAn;
 use crate::loi::{KetQua, Loi};
 use crate::quy_trinh::{NHAC_THU_VIEN, ten_nhac_hop_le};
 use crate::tien_ich::{doc_json, ghi_json_nguyen_tu};
-use crate::{buoc_claude, chi_phi, claude, gemini_anh, google_tts, hinh_anh, kling, long_tieng};
+use crate::{
+    buoc_claude, chi_phi, claude, gemini_anh, google_tts, hinh_anh, kling, long_tieng, meshy,
+};
 use serde_json::{Map, Value, json};
 
 /// Giọng tiếng Việt gợi ý (người dùng vẫn gõ được tên giọng khác cùng loại có giá).
@@ -72,11 +74,15 @@ pub fn doc(cfg: &CauHinh) -> Value {
             "am_luong_nhac": crate::quy_trinh::am_luong_nhac(cfg),
             "dung_3d": crate::dung_3d::bat(cfg),
             "phim3d_rong": crate::dung_3d::khung_render(cfg).rong,
+            "phim3d_dong_co": crate::dung_3d::khung_render(cfg).dong_co,
+            "phim3d_thiet_bi": crate::dung_3d::khung_render(cfg).thiet_bi,
+            "meshy_model": crate::mo_hinh_3d::model(cfg),
         },
         "lua_chon": {
             "claude": khoa_bang_gia(cfg, claude::NCC),
             "anh": khoa_bang_gia(cfg, gemini_anh::NCC),
             "clip": khoa_bang_gia(cfg, kling::NCC),
+            "meshy": khoa_bang_gia(cfg, meshy::NCC),
             "giong": GIONG_GOI_Y,
             "nhac": ds_nhac(cfg),
         },
@@ -186,6 +192,19 @@ pub fn luu(cfg: &CauHinh, thay: &Value) -> KetQua<Vec<String>> {
                     ));
                 }
             },
+            "phim3d_dong_co" => match v.as_str() {
+                Some(s @ ("BLENDER_EEVEE" | "CYCLES")) => ("phim3d", "dong_co", json!(s)),
+                _ => return Err(Loi::CauHinh("bộ render: BLENDER_EEVEE hoặc CYCLES".into())),
+            },
+            "phim3d_thiet_bi" => match v.as_str() {
+                Some(s @ ("CPU" | "GPU")) => ("phim3d", "thiet_bi", json!(s)),
+                _ => return Err(Loi::CauHinh("thiết bị render: CPU hoặc GPU".into())),
+            },
+            "meshy_model" => {
+                let s = chuoi(v, k)?;
+                trong_danh_sach(cfg, meshy::NCC, s, k)?;
+                ("phim3d", "meshy_model", json!(s))
+            }
             _ => {
                 return Err(Loi::CauHinh(format!(
                     "mục '{k}' không đổi được ở trang Cài đặt"
@@ -219,6 +238,12 @@ fn don_gia(ncc: &str, g: &Value) -> String {
         google_tts::NCC => format!("${vao} mỗi 1 triệu ký tự"),
         gemini_anh::NCC => format!("${} mỗi ảnh", vao / 1e6),
         kling::NCC => format!("${} mỗi giây clip", vao / 1e6),
+        meshy::NCC => format!(
+            "${} mỗi credit, {} credit mỗi mô hình (+{} gắn xương)",
+            vao / 1e6,
+            g["credit_moi_mo_hinh"].as_u64().unwrap_or(0),
+            meshy::CREDIT_GAN_XUONG
+        ),
         _ => format!("{vao} / {ra}"),
     }
 }

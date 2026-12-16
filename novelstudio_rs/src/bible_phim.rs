@@ -162,6 +162,8 @@ fn character_bible(cfg: &CauHinh, vb: &Value, hs: Option<&Value>) -> Value {
                 "anh_tham_chieu": c["anh_tham_chieu"].clone(),
                 // Mô hình 3D của nhân vật (GLB/glTF do người chọn, ví dụ tải từ Meshy): animatic dùng thay khối.
                 "mo_hinh_3d": c["mo_hinh_3d"].clone(),
+                // Tên động tác (animation) trong tệp GLB có xương để chạy lặp trong shot; trống = động tác đầu tiên.
+                "dong_tac": c["dong_tac"].clone(),
             });
             let thieu = can_bo_sung(
                 &o,
@@ -387,6 +389,32 @@ fn gan_tham_chieu_da_tao(da: &DuAn, nv: &mut Value) {
     }
 }
 
+/// Nhân vật chưa có mô hình 3D do người chọn thì dùng mô hình app đã tạo qua Meshy (nếu còn tệp).
+fn gan_mo_hinh_da_tao(da: &DuAn, nv: &mut Value) {
+    let Some(ml) = doc(da, crate::mo_hinh_3d::REL_MUC_LUC) else {
+        return;
+    };
+    for n in nv["nhan_vat"].as_array_mut().into_iter().flatten() {
+        if n["mo_hinh_3d"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            continue;
+        }
+        let Some(rel) = mang(&ml["nhan_vat"])
+            .into_iter()
+            .find(|m| m["ten"] == n["ten"])
+            .and_then(|m| m["tep"].as_str().map(String::from))
+        else {
+            continue;
+        };
+        if da.p(&rel).is_ok_and(|p| p.is_file()) {
+            n["mo_hinh_3d"] = json!(rel);
+            n["mo_hinh_3d_nguon"] = json!("tao_boi_app");
+        }
+    }
+}
+
 /// Dựng 7 Bible từ dữ liệu hiện có (không ghi file).
 pub fn dung(cfg: &CauHinh, da: &DuAn) -> KetQua<Vec<(&'static str, Value)>> {
     let vb = doc(da, CAC_BUOC[1].moc).unwrap_or(json!({}));
@@ -398,6 +426,7 @@ pub fn dung(cfg: &CauHinh, da: &DuAn) -> KetQua<Vec<(&'static str, Value)>> {
         .unwrap_or_default();
     let mut nv = character_bible(cfg, &vb, hs_nv.as_ref());
     gan_tham_chieu_da_tao(da, &mut nv);
+    gan_mo_hinh_da_tao(da, &mut nv);
     let mau = color_bible(cfg, &nv);
     Ok(vec![
         ("nhan_vat", nv),

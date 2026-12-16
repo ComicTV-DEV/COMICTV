@@ -104,6 +104,34 @@ Chưa làm ở giai đoạn này và vì sao:
 - Rig và thư viện động tác: mô hình GLB đã rig vẫn nhập được nhưng app chưa điều khiển xương; nhân vật chỉ di chuyển theo khối điện ảnh.
 - Blender bản Debian thiếu numpy nên không nhập được glTF (bản Windows chính thức có sẵn, không ảnh hưởng máy anh).
 
+## 3d. Giai đoạn 4 (đã làm)
+
+| Phần | Tệp | Làm gì |
+|---|---|---|
+| Khẩu hình | `src/khau_hinh.rs`, `blender/dung_canh.py` | Rhubarb Lip Sync 1.14 (MIT, 0 đồng, chạy trên máy) đọc lời đọc bước 6, cắt đúng đoạn của từng shot thoại (người nói phải có trong shot), bộ nhận dạng `phonetic` vì lời thoại là tiếng Việt, ra chuỗi 9 hình miệng A-H, X. Animatic: khối thay thế có miệng mở/khép theo khung; mô hình GLB có shape key tên `A..H/X`, `mouth_A`, `viseme_A` thì bật đúng key. Âm thanh không đổi thì dùng lại. Ra `12_dung_phim_va_render/khau_hinh/<shot>.json`; khẩu hình đổi thì shot render lại. Rhubarb tìm ở `media.rhubarb`, `rhubarb/` cạnh exe, `C:/NovelStudio_local/rhubarb`, PATH. |
+| Nhân vật có xương | `blender/dung_canh.py`, `bible_phim` | GLB có xương và động tác: chạy lặp động tác `phim.nhan_vat.<tên>.dong_tac` (trống = động tác đầu tiên) suốt shot. Vật phụ của bộ nhập (hình dáng xương ẩn) không tính vào chiều cao. |
+| Render card đồ họa | `dung_3d`, `blender/dung_canh.py`, Cài đặt | `phim3d.thiet_bi` = `GPU`: Cycles tự chọn OPTIX, CUDA, HIP, ONEAPI hoặc METAL; không có thì CPU và ghi cảnh báo. `phim3d.dong_co` chọn EEVEE hoặc Cycles. Khử nhiễu chỉ bật khi bản Blender có OpenImageDenoise. Thiết bị không nằm trong mã băm (không đổi nội dung hình). Máy anh hiện có Intel UHD 730 nên Cycles chạy CPU; EEVEE vẫn dùng card. |
+| Meshy | `src/meshy.rs`, `src/mo_hinh_3d.rs` | Nhà cung cấp `meshy` (khóa `MESHY_API_KEY`, dán ở trang Kết nối API). Ảnh nguồn: `phim.nhan_vat.<tên>.anh_3d`, ảnh tham chiếu người chốt, hoặc tờ 4 góc app vẽ được cắt lấy góc chính diện. REST v2: `image-to-3d` (meshy-7.5, texture 2K, a-pose) rồi `rigging` (người hai chân, hoặc `loai_xuong` = `quadruped`/`khong`), tải GLB gốc, bản có xương, bản đi bộ vào `05_thu_vien_dung_chung/mo_hinh/`. Character Bible tự dùng bản có xương (người chọn tệp vẫn thắng). Gắn xương hỏng vẫn giữ mô hình. Tốn tiền: cổng `meshy`, giá đã xác minh, ngân sách, nhật ký; đã gửi mà hết giờ thì không gửi lại mù. Giá ghi: 1 credit ~ 0,02 USD, 30 credit/mô hình + 5 gắn xương (~0,70 USD/nhân vật), CHƯA xác minh. |
+| Giao diện | `ui.rs`, `index.html`, `cai_dat.rs`, `hang_phim.rs` | Nút "Khẩu hình" và "Tạo mô hình 3D" (có ước tính USD, thiếu khóa/cổng/giá thì nói rõ) ở thẻ Hãng phim 3D; Cài đặt có bộ render, thiết bị render, model Meshy; Meshy có ô dán khóa ở Kết nối API; công đoạn Rigging, Animation báo đúng hiện trạng. |
+| Máy anh | `C:/NovelStudio_local/` | Đã cài Blender 5.3.1 bản không cần cài (khớp SHA-256 chính thức) và Rhubarb 1.14.0 (khớp SHA-256 bản phát hành GitHub), ngoài OneDrive. App tự tìm cả hai. |
+
+Lệnh mới:
+
+```
+NovelStudio.exe khau-hinh NV001                # khẩu hình, 0 đồng (cần lời đọc bước 6)
+NovelStudio.exe mo-hinh-3d NV001 --uoc-tinh    # ước tính Meshy, không gửi gì
+NovelStudio.exe xac-minh-gia meshy-7.5 --nha-cung-cap meshy
+NovelStudio.exe cong mo-api --nha-cung-cap meshy --ngan-sach-usd 5 --tran-moi-viec-usd 1
+NovelStudio.exe mo-hinh-3d NV001               # tạo mô hình + gắn xương (tốn tiền)
+```
+
+Kiểm: Rhubarb thật trên âm thanh có nhịp (khẩu hình gắn đúng người nói, người dẫn truyện và shot không thoại không gắn, chạy lại dùng lại, render Blender ghi `khau_hinh`); GLB có xương + shape key dựng bằng Blender (động tác chạy, chiều cao đúng, shape key bật, GPU không có thì về CPU); máy chủ Meshy giả (cổng đóng, giá chưa xác minh không gửi; ảnh người chốt gửi nguyên, tờ 4 góc cắt còn 336 px; gắn xương người hai chân có chiều cao, thú bốn chân hỏng vẫn giữ mô hình; tải không kèm khóa; chi phí 0,70 và 0,60 USD theo credit; Bible tự dùng mô hình; chạy lại không gửi; khóa không lọt vào dự án).
+
+Chưa làm và vì sao:
+- Gọi Meshy thật: chờ anh dán khóa, đối chiếu giá và mở cổng.
+- Diễn xuất thân và mặt chi tiết (text-to-motion, Audio2Face): cần GPU mạnh, để sau khi anh nâng cấp máy.
+- AI stylize video từ animatic: chưa chọn công cụ có giá và giấy phép rõ.
+
 ## 4. Kiến trúc đích
 
 ```
@@ -188,7 +216,7 @@ Phần cứng:
 4. ✅ Giai đoạn 2: nút trên giao diện cho Bible, QA shot, duyệt shot.
 
 **SHOULD HAVE**
-5. 🟡 Giai đoạn 3 (một phần): nhân vật chính 3D (Meshy hoặc TRELLIS.2), rig, thư viện động tác, khẩu hình Rhubarb, render Blender có nhân vật thật. Đã có: nhập mô hình GLB vào animatic. Chưa: gọi Meshy API, rig, khẩu hình.
+5. ✅ Giai đoạn 3-4: nhân vật chính 3D qua Meshy API (sau cổng) hoặc tệp GLB, gắn xương tự động, chạy động tác trong GLB, khẩu hình Rhubarb, render Blender có nhân vật thật, render bằng card đồ họa khi có. Còn lại: diễn xuất thân/mặt chi tiết.
 6. ✅ Giai đoạn 3: QA bằng AI thị giác (Claude đọc ảnh render so với Character Bible), sau cổng và ngân sách như các bước trả phí khác; vẫn cần người duyệt cuối.
 7. ✅ Biên tập văn học: bước Claude đánh dấu từng đoạn thiếu tự nhiên (có vị trí, lý do) trước khi viết lại.
 8. Phủ phong cách bằng video AI lên render Blender cho shot quan trọng.
@@ -200,7 +228,7 @@ Phần cứng:
 
 ## 8. Chưa làm và chưa kiểm (nói thẳng)
 
-- Blender đã chạy thật (animatic khối, nhập GLB). Meshy API, rig, khẩu hình vẫn chưa làm.
+- Blender đã chạy thật (animatic khối, nhập GLB, khẩu hình, động tác) trong container bằng Blender 4.0.2; trên máy anh đã cài Blender 5.3.1. Meshy mới kiểm bằng máy chủ giả, chưa gọi thật (chờ khóa, giá, cổng).
 - Chưa chạy bước 4 với Claude thật để xem khối điện ảnh có đủ hay; test dùng máy chủ Claude giả.
 - QA máy chưa chấm được chuyển động và vật lý (cần hình động): luôn cần người xem rồi duyệt.
 - Danh sách 32 cụm "văn AI" là bộ khởi đầu, đo tương đối với bản gốc; cần chỉnh theo phản hồi khi đọc bản viết lại thật.

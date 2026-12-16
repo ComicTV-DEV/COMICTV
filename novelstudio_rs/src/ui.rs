@@ -264,6 +264,9 @@ async fn hang_phim_tt(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<
         };
         v["bible"] = doc(&format!("{}/muc_luc.json", crate::bible_phim::THU_MUC));
         v["uoc_tinh_thi_giac"] = crate::qa_thi_giac::uoc_tinh(&c, &da);
+        v["uoc_tinh_mo_hinh"] = crate::mo_hinh_3d::uoc_tinh(&c, &da);
+        v["rhubarb"] = json!(crate::khau_hinh::tim_rhubarb(&c).map(|(_, p)| p));
+        v["khau_hinh"] = json!(crate::khau_hinh::da_co(&da));
         Ok(v)
     })
     .await
@@ -277,7 +280,17 @@ async fn hang_phim_chay(
     State(st): State<St>,
     UrlPath((ma, viec)): UrlPath<(String, String)>,
 ) -> Tl<Json<Value>> {
-    if !["bible", "qa", "dung_3d", "tham_chieu", "thi_giac"].contains(&viec.as_str()) {
+    if ![
+        "bible",
+        "qa",
+        "dung_3d",
+        "tham_chieu",
+        "thi_giac",
+        "khau_hinh",
+        "mo_hinh",
+    ]
+    .contains(&viec.as_str())
+    {
         return Err(LoiHttp(
             StatusCode::NOT_FOUND,
             format!("không có việc '{viec}'"),
@@ -289,6 +302,8 @@ async fn hang_phim_chay(
             "bible" => crate::bible_phim::ghi(&c, &da),
             "qa" => crate::qa_phim::ghi_bao_cao(&c, &da),
             "dung_3d" => crate::dung_3d::dung(&c, &da, &mut |s| bao(s)),
+            "khau_hinh" => crate::khau_hinh::tao(&c, &da, &mut |s| bao(s)),
+            "mo_hinh" => crate::mo_hinh_3d::tao(&c, &da, &mut |s| bao(s)),
             "thi_giac" => {
                 let kq = crate::qa_thi_giac::chay(&c, &da, &mut |s| bao(s))?;
                 crate::qa_phim::ghi_bao_cao(&c, &da)?;

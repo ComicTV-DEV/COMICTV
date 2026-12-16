@@ -26,7 +26,12 @@ fn tong_hop_tien_do_ket_noi_va_khong_lo_khoa() {
     unsafe {
         std::env::set_var("NOVELSTUDIO_BI_MAT", &bi_mat);
         std::env::set_var("ANTHROPIC_API_KEY", "khoa-moi-truong-123");
-        for k in ["GOOGLE_TTS_API_KEY", "GEMINI_API_KEY", "KLING_API_KEY"] {
+        for k in [
+            "GOOGLE_TTS_API_KEY",
+            "GEMINI_API_KEY",
+            "KLING_API_KEY",
+            "MESHY_API_KEY",
+        ] {
             std::env::remove_var(k);
         }
     }
@@ -34,7 +39,7 @@ fn tong_hop_tien_do_ket_noi_va_khong_lo_khoa() {
 
     let v = bang_dieu_khien::tong_hop(&cfg);
     assert_eq!(v["chi_so"]["so_truyen"], 0);
-    assert_eq!(v["ket_noi"].as_array().unwrap().len(), 4);
+    assert_eq!(v["ket_noi"].as_array().unwrap().len(), 5);
 
     let da = du_an::tao_du_an(&cfg, "NV901", mau::TIEU_DE, "NovelStudio", "mẫu").unwrap();
     let docx = goc.join("mau.docx");

@@ -273,6 +273,8 @@ pub fn doc_nha_cung_cap(goc: &Path) -> KetQua<Value> {
             .or_insert_with(crate::gemini_anh::muc_cau_hinh_mac_dinh);
         m.entry(crate::kling::NCC)
             .or_insert_with(crate::kling::muc_cau_hinh_mac_dinh);
+        m.entry(crate::meshy::NCC)
+            .or_insert_with(crate::meshy::muc_cau_hinh_mac_dinh);
     }
     Ok(v)
 }
@@ -549,6 +551,15 @@ impl CauHinh {
                         .unwrap_or(TEP_BI_MAT_MAC_DINH),
                 )
             })
+    }
+
+    /// Thư mục máy cục bộ ngoài OneDrive (cạnh tệp khóa, mặc định C:/NovelStudio_local): nơi đặt công cụ
+    /// lớn như Blender, Rhubarb để không bị đồng bộ lên mây.
+    pub fn thu_muc_cuc_bo(&self) -> Option<PathBuf> {
+        self.tep_bi_mat()
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .map(Path::to_path_buf)
     }
 
     fn trong_du_an(&self, p: &Path) -> bool {
