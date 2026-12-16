@@ -37,6 +37,7 @@ pub mod phu_phong_cach;
 pub mod qa_phim;
 pub mod qa_thi_giac;
 pub mod quy_trinh;
+pub mod so_du;
 pub mod tien_ich;
 pub mod trang_thai;
 pub mod ui;

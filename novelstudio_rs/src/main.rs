@@ -112,6 +112,15 @@ enum Viec {
         #[arg(long)]
         uoc_tinh: bool,
     },
+    /// Chọn hướng viết lại cho một lô của hội đồng (mã lô dạng C00001-00003). Không có mã hướng thì in danh
+    /// sách hướng để chọn. Hướng `tu_viet` cần --ghi-chu mô tả hướng của anh. 0 đồng.
+    HoiDongChonHuong {
+        ma: String,
+        lo: String,
+        huong: Option<String>,
+        #[arg(long)]
+        ghi_chu: Option<String>,
+    },
     /// QA điện ảnh từng shot (10 tiêu chí, lỗi có bằng chứng và cách sửa). 0 đồng.
     QaPhim { ma: String },
     /// Người duyệt shot sau khi xem (mã shot, hoặc tat_ca cho mọi shot đang chờ). Shot còn lỗi bị từ chối.
@@ -419,6 +428,45 @@ fn chay(l: Lenh) -> KetQua<()> {
             println!(
                 "Báo cáo chi tiết: {}",
                 qa_phim::REL_BAO_CAO.replace(".json", ".md")
+            );
+            Ok(())
+        }
+        Viec::HoiDongChonHuong {
+            ma,
+            lo,
+            huong,
+            ghi_chu,
+        } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let Some(h) = huong else {
+                let tt = hoi_dong::huong_cua_lo(&da, &lo);
+                for x in tt["ds"].as_array().into_iter().flatten() {
+                    println!(
+                        "- {}: {}{} - {}",
+                        x["ma"].as_str().unwrap_or(""),
+                        x["ten"].as_str().unwrap_or(""),
+                        if x["de_xuat"] == true {
+                            " (đề xuất)"
+                        } else {
+                            ""
+                        },
+                        x["mo_ta"].as_str().unwrap_or("")
+                    );
+                }
+                println!(
+                    "- {}: tự viết hướng của anh (kèm --ghi-chu)",
+                    hoi_dong::HUONG_TU_VIET
+                );
+                if let Some(c) = tt["da_chon"]["huong"]["ten"].as_str() {
+                    println!("Đang chọn: {c}");
+                }
+                return Ok(());
+            };
+            let kq = hoi_dong::chon_huong(&da, &lo, &h, ghi_chu.as_deref())?;
+            println!(
+                "Đã chọn hướng \"{}\" cho lô {lo}. Chạy: NovelStudio.exe hoi-dong {ma} viet_lai",
+                kq["huong"]["ten"].as_str().unwrap_or("")
             );
             Ok(())
         }

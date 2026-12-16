@@ -323,6 +323,7 @@ fn dep_chu_toa(lo: &str, ten: &[String], cg: &[&ChuyenGia]) -> Vec<String> {
 fn dep_viet_lai(lo: &str, ten: &[String], i: usize) -> Vec<String> {
     let mut d = dep_phan_tich_lo(ten);
     d.push(rel_tho("chu_toa", &format!("{lo}:chu_toa")));
+    d.push(rel_huong(lo));
     if i > 0 {
         d.push(rel_tho("viet_lai", &ten[i - 1]));
     }
@@ -339,6 +340,17 @@ fn dep_giam_khao(ban: &str, ten: &[String]) -> Vec<String> {
 
 /// Kết quả thô `rel` còn dùng lại được (không phải gửi lại): có kết quả, cùng model/effort,
 /// mọi bước trước nó đọc đều còn dùng được và kết quả của chúng không đổi kể từ khi gửi.
+/// Phiên bản lời nhắc + schema của từng loại bước. Tăng khi đổi lời nhắc/schema: kết quả cũ có request
+/// khác nên chay_job sẽ gửi lại, ước tính phải biết điều đó. Dấu cũ không ghi phiên bản = 1.
+/// Chủ tọa = 2 từ khi thêm `huong_viet_lai`.
+fn phien_ban_khung(rel: &str) -> u64 {
+    if rel.starts_with(&format!("{THU_MUC_THO}/chu_toa/")) {
+        2
+    } else {
+        1
+    }
+}
+
 fn con_dung(
     da: &DuAn,
     rel: &str,
@@ -350,6 +362,7 @@ fn con_dung(
         return false;
     };
     da.p(rel).is_ok_and(|p| p.exists())
+        && d["phien_ban"].as_u64().unwrap_or(1) == phien_ban_khung(rel)
         && d["model"] == c.model.as_str()
         && d["effort"] == c.effort.as_str()
         && deps.iter().all(|r| {
@@ -396,7 +409,7 @@ fn goi_claude(
     let job = chay_job(&bdp, NCC, &ten_gd, muc, hanh_dong, rq, usd)?;
     let rel = rel_tho(thu_muc, muc);
     let kq = doc_json(&da.p(&rel)?)?;
-    let dau = json!({"model": model, "effort": effort,
+    let dau = json!({"model": model, "effort": effort, "phien_ban": phien_ban_khung(&rel),
         "sha_ket_qua": sha256_chuoi(&serde_json::to_string(&kq)?), "phu_thuoc": phu_thuoc});
     ghi_json_nguyen_tu(&da.p(&rel_dau(&rel))?, &dau)?;
     Ok((kq, job, model))
@@ -625,7 +638,11 @@ Bạn nhận báo cáo độc lập của các chuyên gia. Việc của bạn: 
 1) tranh_luan: nêu những điểm các chuyên gia bất đồng hoặc đề xuất xung đột nhau, ghi quan điểm từng bên và kết luận có lý do; \
 2) van_de_chot: gộp vấn đề trùng, loại vấn đề sai hoặc không đáng, giữ trích dẫn NGUYÊN VĂN từ chương; \
 3) phuong_an: tinh_than_cot_loi (những gì bắt buộc giữ: cốt lõi cốt truyện, chủ đề, tính cách gốc), nang_cap (nâng cấp nhân vật, nội dung, cảm xúc, cao trào, đối thoại, tính điện ảnh), cat_bo (tình tiết thừa nên bỏ); \
-4) chi_dan_viet_lai: cho TỪNG chương một chỉ dẫn viết lại cụ thể, khả thi. \
+4) chi_dan_viet_lai: cho TỪNG chương một chỉ dẫn viết lại cụ thể, khả thi; \
+5) huong_viet_lai: 3 hướng viết lại KHÁC NHAU RÕ RỆT để chủ dự án chọn trước khi viết (ví dụ: bám sát nguyên tác chỉ sửa lỗi; \
+nâng chiều sâu nhân vật và cảm xúc; tối ưu nhịp phim), mỗi hướng có ma ngắn không dấu (chữ thường, số, gạch dưới), ten, mo_ta, \
+thay_doi_chinh (việc cụ thể sẽ làm với lô này), uu_diem, rui_ro, muc_do_thay_doi, và de_xuat = true cho đúng MỘT hướng bạn khuyên chọn. \
+Mọi hướng đều phải giữ tinh_than_cot_loi. \
 Ưu tiên phương án tối ưu cho cả chất lượng văn học lẫn chuyển thể phim. Trả lời bằng tiếng Việt.";
 
 fn schema_chu_toa(chuong: &[String], cg: &[&str]) -> Value {
@@ -637,6 +654,9 @@ fn schema_chu_toa(chuong: &[String], cg: &[&str]) -> Value {
             "trich_dan": chuoi(), "mo_ta": chuoi(), "de_xuat_sua": chuoi(), "chuyen_gia": mang(liet_ke(cg))}))),
         "phuong_an": doi_tuong(json!({"tinh_than_cot_loi": mang(chuoi()), "nang_cap": mang(chuoi()), "cat_bo": mang(chuoi())})),
         "chi_dan_viet_lai": mang(doi_tuong(json!({"chuong": liet_ke(&ch), "chi_dan": chuoi()}))),
+        "huong_viet_lai": mang(doi_tuong(json!({"ma": chuoi(), "ten": chuoi(), "mo_ta": chuoi(),
+            "thay_doi_chinh": mang(chuoi()), "uu_diem": chuoi(), "rui_ro": chuoi(),
+            "muc_do_thay_doi": liet_ke(&MUC_DO_THAY_DOI), "de_xuat": {"type": "boolean"}}))),
     }))
 }
 
@@ -658,6 +678,7 @@ fn kiem_chu_toa(ph: &Value, chuong: &[String]) -> Result<(), Vec<String>> {
             loi.push(format!("thiếu chỉ dẫn viết lại cho {c}"));
         }
     }
+    loi.extend(kiem_huong(&ph["huong_viet_lai"]));
     if loi.is_empty() { Ok(()) } else { Err(loi) }
 }
 
@@ -858,7 +879,189 @@ fn bien_ban_md(lo: &Lo, bao_cao: &[Value], ct: &Value) -> String {
     for c in k["chi_dan_viet_lai"].as_array().into_iter().flatten() {
         md.push_str(&format!("- {}: {}\n", s(&c["chuong"]), s(&c["chi_dan"])));
     }
+    let huong = k["huong_viet_lai"]
+        .as_array()
+        .filter(|a| !a.is_empty())
+        .cloned()
+        .unwrap_or_else(huong_mau);
+    md.push_str("\n## Hướng viết lại để chủ dự án chọn\n");
+    for h in &huong {
+        md.push_str(&format!(
+            "\n**{}** ({}, thay đổi {}){}\n\n{}\n- Ưu điểm: {}\n- Rủi ro: {}\n",
+            s(&h["ten"]),
+            s(&h["ma"]),
+            s(&h["muc_do_thay_doi"]),
+            if h["de_xuat"] == true {
+                " - hội đồng đề xuất"
+            } else {
+                ""
+            },
+            s(&h["mo_ta"]),
+            s(&h["uu_diem"]),
+            s(&h["rui_ro"])
+        ));
+        for t in h["thay_doi_chinh"].as_array().into_iter().flatten() {
+            md.push_str(&format!("- {}\n", s(t)));
+        }
+    }
     md
+}
+
+// ------------------------------------------------------------------ Hướng viết lại (chủ dự án chọn)
+
+pub const MUC_DO_THAY_DOI: [&str; 3] = ["it", "vua", "nhieu"];
+/// Mã hướng khi chủ dự án tự viết hướng của mình.
+pub const HUONG_TU_VIET: &str = "tu_viet";
+const GHI_CHU_TOI_DA: usize = 2000;
+
+/// Ba hướng mẫu (0 đồng): dùng khi chủ tọa đang là giả lập hoặc kết luận cũ chưa có hướng.
+pub fn huong_mau() -> Vec<Value> {
+    vec![
+        json!({"ma": "bam_sat", "ten": "Bám sát nguyên tác", "muc_do_thay_doi": "it", "de_xuat": false,
+            "mo_ta": "Giữ gần như nguyên sự kiện, thứ tự cảnh và lời thoại; chỉ sửa lỗi logic, mâu thuẫn, câu văn vụng và lỗi đã chốt.",
+            "thay_doi_chinh": ["sửa các vấn đề đã chốt có trích dẫn", "làm mượt câu văn, giữ giọng tác giả", "không thêm cảnh mới"],
+            "uu_diem": "An toàn, người đọc cũ nhận ra ngay, ít rủi ro lệch nguyên tác.",
+            "rui_ro": "Điểm chất lượng tăng ít; đoạn lê thê vẫn còn khi lên phim."}),
+        json!({"ma": "nang_nhan_vat", "ten": "Nâng chiều sâu nhân vật và cảm xúc", "muc_do_thay_doi": "vua", "de_xuat": true,
+            "mo_ta": "Giữ sự kiện chính, thêm nội tâm, động cơ rõ, đối thoại có giọng riêng từng người, đẩy cao trào cảm xúc.",
+            "thay_doi_chinh": ["thêm suy nghĩ và động cơ ở các bước ngoặt", "viết lại thoại cho mỗi nhân vật một giọng", "làm rõ quan hệ giữa các nhân vật"],
+            "uu_diem": "Nhân vật đáng nhớ hơn, cân bằng giữa giữ nguyên tác và nâng chất lượng.",
+            "rui_ro": "Chương dài hơn; cần kiểm để nội tâm không lấn nhịp truyện."}),
+        json!({"ma": "toi_uu_phim", "ten": "Tối ưu nhịp phim", "muc_do_thay_doi": "nhieu", "de_xuat": false,
+            "mo_ta": "Nhịp nhanh, cắt tình tiết thừa, ưu tiên cảnh có hình ảnh mạnh, thoại ngắn, mỗi chương kết bằng một móc câu.",
+            "thay_doi_chinh": ["cắt hoặc gộp đoạn kể lể", "chuyển miêu tả thành hành động thấy được", "thêm móc cuối chương"],
+            "uu_diem": "Dễ chuyển thành kịch bản và shot list, giữ người xem tốt.",
+            "rui_ro": "Xa nguyên tác hơn; mất bớt chi tiết người đọc cũ thích."}),
+    ]
+}
+
+fn ma_huong_hop_le(m: &str) -> bool {
+    !m.is_empty()
+        && m.len() <= 40
+        && m.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+fn kiem_huong(ds: &Value) -> Vec<String> {
+    let Some(a) = ds.as_array() else {
+        return vec!["thiếu huong_viet_lai".into()];
+    };
+    let mut loi = vec![];
+    if !(2..=4).contains(&a.len()) {
+        loi.push(format!("cần 2 đến 4 hướng viết lại, có {}", a.len()));
+    }
+    let mut ma = BTreeSet::new();
+    for (i, h) in a.iter().enumerate() {
+        let m = h["ma"].as_str().unwrap_or("");
+        if !ma_huong_hop_le(m) || m == HUONG_TU_VIET {
+            loi.push(format!("hướng {}: mã '{m}' không hợp lệ", i + 1));
+        } else if !ma.insert(m) {
+            loi.push(format!("hướng {}: mã '{m}' bị trùng", i + 1));
+        }
+        for k in ["ten", "mo_ta"] {
+            if rong(&h[k]) {
+                loi.push(format!("hướng {}: thiếu {k}", i + 1));
+            }
+        }
+    }
+    loi
+}
+
+fn rel_huong(lo: &str) -> String {
+    format!("{THU_MUC}/hoi_dong/{lo}/huong_chon.json")
+}
+
+/// Mã lô hợp lệ: Cxxxxx-yyyyy (chặn đường dẫn lạ).
+fn ma_lo_hop_le(lo: &str) -> bool {
+    let b = lo.as_bytes();
+    b.len() == 12
+        && b[0] == b'C'
+        && b[6] == b'-'
+        && b[1..6].iter().chain(&b[7..]).all(u8::is_ascii_digit)
+}
+
+/// Các hướng của lô: của hội đồng (chủ tọa chạy thật, có hướng) hoặc ba hướng mẫu.
+fn ds_huong(da: &DuAn, lo: &str) -> (Vec<Value>, &'static str) {
+    let ct = doc(da, &rel_hd(lo, "chu_toa"));
+    match ct.as_ref().and_then(|c| {
+        (c["nguon_tao"] == "claude")
+            .then(|| c["ket_luan"]["huong_viet_lai"].as_array().cloned())
+            .flatten()
+            .filter(|a| !a.is_empty())
+    }) {
+        Some(a) => (a, "hoi_dong"),
+        None => (huong_mau(), "mau"),
+    }
+}
+
+/// Hướng đã chọn của lô, nếu còn hiệu lực (vẫn nằm trong danh sách hiện tại, hoặc hướng tự viết).
+pub fn huong_da_chon(da: &DuAn, lo: &str) -> Option<Value> {
+    let c = doc(da, &rel_huong(lo))?;
+    if c["huong"]["ma"] == HUONG_TU_VIET {
+        return Some(c);
+    }
+    let (ds, _) = ds_huong(da, lo);
+    ds.iter().any(|h| *h == c["huong"]).then_some(c)
+}
+
+/// Trạng thái chọn hướng của một lô cho giao diện.
+pub fn huong_cua_lo(da: &DuAn, lo: &str) -> Value {
+    let (ds, nguon) = ds_huong(da, lo);
+    let chon = huong_da_chon(da, lo);
+    let cu = doc(da, &rel_huong(lo));
+    json!({"nguon": nguon, "ds": ds, "da_chon": chon,
+        "het_hieu_luc": chon.is_none() && cu.is_some()})
+}
+
+/// Chủ dự án chọn hướng viết lại cho lô `lo` (0 đồng, không gửi gì). `ma_huong` = mã một hướng trong
+/// danh sách, hoặc `tu_viet` kèm `ghi_chu` là hướng tự viết. Ghi chú thêm (nếu có) đi kèm hướng vào
+/// prompt viết lại. Đổi hướng thì bản viết lại cũ không còn dùng lại được (lần chạy sau viết lại).
+pub fn chon_huong(da: &DuAn, lo: &str, ma_huong: &str, ghi_chu: Option<&str>) -> KetQua<Value> {
+    if !ma_lo_hop_le(lo) {
+        return Err(Loi::DuAn(format!("mã lô lạ: {lo}")));
+    }
+    let ghi_chu = ghi_chu.map(str::trim).filter(|g| !g.is_empty());
+    if ghi_chu.is_some_and(|g| g.chars().count() > GHI_CHU_TOI_DA) {
+        return Err(Loi::DuAn(format!("ghi chú dài quá {GHI_CHU_TOI_DA} ký tự")));
+    }
+    let (ds, nguon) = ds_huong(da, lo);
+    let huong = if ma_huong == HUONG_TU_VIET {
+        let g = ghi_chu.ok_or_else(|| {
+            Loi::DuAn("hướng tự viết cần mô tả: anh muốn viết lại theo hướng nào".into())
+        })?;
+        json!({"ma": HUONG_TU_VIET, "ten": "Hướng anh tự viết", "mo_ta": g})
+    } else {
+        ds.iter()
+            .find(|h| h["ma"] == ma_huong)
+            .cloned()
+            .ok_or_else(|| {
+                Loi::DuAn(format!(
+                    "lô {lo} không có hướng '{ma_huong}'; chọn: {}",
+                    ds.iter()
+                        .filter_map(|h| h["ma"].as_str())
+                        .chain([HUONG_TU_VIET])
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ))
+            })?
+    };
+    let ghi = json!({"lo": lo, "huong": huong, "nguon": if ma_huong == HUONG_TU_VIET { "chu_du_an" } else { nguon },
+        "ghi_chu": if ma_huong == HUONG_TU_VIET { Value::Null } else { json!(ghi_chu) }, "luc": bay_gio_utc()});
+    let rel = rel_huong(lo);
+    ghi_json_nguyen_tu(&da.p(&rel)?, &ghi)?;
+    // "Dấu" như kết quả thô: ước tính biết bản viết lại cũ (theo hướng khác) không dùng lại được.
+    let sha = sha256_chuoi(&serde_json::to_string(&json!([
+        ghi["huong"],
+        ghi["ghi_chu"]
+    ]))?);
+    ghi_json_nguyen_tu(&da.p(&rel_dau(&rel))?, &json!({"sha_ket_qua": sha}))?;
+    da.nhat_ky.ghi(
+        "hoi_dong_chon_huong",
+        json!({"lo": lo, "ma": ghi["huong"]["ma"], "nguon": ghi["nguon"]}),
+        None,
+        None,
+    )?;
+    Ok(ghi)
 }
 
 // ------------------------------------------------------------------ 3. Viết lại
@@ -918,6 +1121,13 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
             lo.ma
         )));
     }
+    let huong = huong_da_chon(da, &lo.ma);
+    if that && huong.is_none() {
+        return Err(Loi::DuAn(format!(
+            "lô {} chưa chọn hướng viết lại: vào tab Thẩm định truyện chọn một hướng (hoặc lệnh hoi-dong-chon-huong), rồi chạy Viết lại",
+            lo.ma
+        )));
+    }
     let hd = cau_hinh_hd(cfg);
     let k = &ct["ket_luan"];
     let bible = bible_lo(da, lo);
@@ -961,8 +1171,13 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
                 .collect();
             khong_bang_chung = loai_bo.clone();
             let dna = van_phong::tom_tat_cho_prompt(&van_phong::style_dna(goc, &ten_lo));
+            let h = huong.as_ref().map_or(
+                Value::Null,
+                |c| json!({"huong": c["huong"], "ghi_chu_chu_du_an": c["ghi_chu"]}),
+            );
             let nd = format!(
-                "{dna}\n\nPhương án hội đồng (JSON):\n{}\n\nChỉ dẫn cho chương này:\n{}\n\nVấn đề đã chốt của chương (JSON):\n{}\n\nPhê bình BỊ LOẠI vì trích dẫn không có trong chương (KHÔNG được sửa theo các điểm này, kể cả khi phương án hay chỉ dẫn nhắc lại; mọi thay đổi phải dựa vào vấn đề đã chốt ở trên hoặc giữ nguyên bản gốc) (JSON):\n{}\n\nHồ sơ phân tích lô (JSON):\n{}\n{}{}\n=== Chương gốc ({ten}) ===\n{goc}\n",
+                "{dna}\n\nHƯỚNG VIẾT LẠI CHỦ DỰ ÁN ĐÃ CHỌN (bắt buộc làm theo; phương án hay chỉ dẫn mâu thuẫn với hướng này thì theo hướng này, nhưng vẫn giữ tinh thần cốt lõi) (JSON):\n{}\n\nPhương án hội đồng (JSON):\n{}\n\nChỉ dẫn cho chương này:\n{}\n\nVấn đề đã chốt của chương (JSON):\n{}\n\nPhê bình BỊ LOẠI vì trích dẫn không có trong chương (KHÔNG được sửa theo các điểm này, kể cả khi phương án hay chỉ dẫn nhắc lại; mọi thay đổi phải dựa vào vấn đề đã chốt ở trên hoặc giữ nguyên bản gốc) (JSON):\n{}\n\nHồ sơ phân tích lô (JSON):\n{}\n{}{}\n=== Chương gốc ({ten}) ===\n{goc}\n",
+                serde_json::to_string(&h)?,
                 serde_json::to_string(&k["phuong_an"])?,
                 chi_dan
                     .iter()
@@ -1012,7 +1227,7 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
             }
             json!({"chuong": ten, "lo": lo.ma, "nguon_tao": "claude", "model": model, "job_id": job,
                 "sha256_goc": sha256_chuoi(goc), "van_ban": vb, "thay_doi": kq["thay_doi"],
-                "phe_binh_bi_loai": khong_bang_chung})
+                "phe_binh_bi_loai": khong_bang_chung, "huong": huong.as_ref().map(|c| c["huong"].clone())})
         } else {
             let vb: String = goc
                 .lines()
@@ -1860,6 +2075,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
         let ten_s: Vec<String> = ten.iter().map(|t| (*t).clone()).collect();
         let mut xong: BTreeMap<String, bool> = BTreeMap::new();
         if chi_con_lai {
+            xong.insert(rel_huong(&lo), huong_da_chon(da, &lo).is_some());
             let mut dat = |r: String, c: &CauHinhBuoc, deps: Vec<String>| {
                 let v = con_dung(da, &r, c, &deps, &xong);
                 xong.insert(r, v);
@@ -1879,6 +2095,7 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
                 &hd.chu_toa,
                 dep_chu_toa(&lo, &ten_s, &hd.chuyen_gia),
             );
+
             for (vt, t) in ten_s.iter().enumerate() {
                 dat(
                     rel_tho("viet_lai", t),
@@ -2131,6 +2348,19 @@ Thu hẹp phạm vi (--tu/--den) hoặc tăng ngân sách: NovelStudio.exe ngan-
             if giai_doan != "tat_ca" && giai_doan != gd {
                 continue;
             }
+            // Cả quy trình chạy thật: dừng lô ở bước chọn hướng, chủ dự án chọn rồi chạy tiếp.
+            if giai_doan == "tat_ca"
+                && that
+                && gd == "viet_lai"
+                && huong_da_chon(da, &lo.ma).is_none()
+            {
+                bao(format!(
+                    "lô {}: chờ anh chọn hướng viết lại, chưa viết lại và chưa chấm điểm",
+                    lo.ma
+                ));
+                lo_kq.insert("cho_chon_huong".into(), json!(true));
+                break;
+            }
             let r = match gd {
                 "phan_tich" => chay_phan_tich(cfg, da, lo, that),
                 "phan_bien" => chay_phan_bien(cfg, da, lo, that),
@@ -2172,6 +2402,7 @@ pub fn trang_thai(cfg: &CauHinh, da: &DuAn, pv: PhamVi) -> Value {
                 "phan_tich": l.chuong.iter().filter_map(|(t, _)| nguon(rel_phan_tich(t))).collect::<Vec<_>>(),
                 "chuyen_gia": hd.chuyen_gia.iter().filter_map(|g| nguon(rel_hd(&l.ma, g.ma))).count(),
                 "chu_toa": nguon(rel_hd(&l.ma, "chu_toa")),
+                "huong": huong_cua_lo(da, &l.ma),
                 "bien_tap": l.chuong.iter().filter_map(|(t, g)| doc_bien_tap(da, t, g).map(|v| v["nguon_tao"].clone())).collect::<Vec<_>>(),
                 "cham_diem": cham.as_ref().map(|c| json!({"nguon_tao": c["nguon_tao"], "goc": tom(&c["goc"]), "bien_tap": tom(&c["bien_tap"]),
                     "tieu_chi_tut": c["so_sanh"]["tieu_chi_tut"].clone()}))}));
@@ -2232,7 +2463,38 @@ mod tests {
             .as_array_mut()
             .unwrap()
             .push(json!({"chuong": "c2.txt", "chi_dan": "y"}));
+        // Thiếu hướng viết lại để chủ dự án chọn: chưa đạt.
+        assert!(kiem_chu_toa(&ct, &ch).is_err());
+        ct["huong_viet_lai"] = json!(huong_mau());
         assert!(kiem_chu_toa(&ct, &ch).is_ok());
+    }
+
+    #[test]
+    fn huong_viet_lai_phai_hop_le() {
+        assert!(kiem_huong(&json!(huong_mau())).is_empty());
+        let mot = json!([huong_mau()[0]]);
+        assert!(!kiem_huong(&mot).is_empty());
+        let mut trung = huong_mau();
+        trung[1]["ma"] = json!("bam_sat");
+        assert!(
+            kiem_huong(&json!(trung))
+                .iter()
+                .any(|l| l.contains("trùng"))
+        );
+        let mut la = huong_mau();
+        la[0]["ma"] = json!("../x");
+        assert!(!kiem_huong(&json!(la)).is_empty());
+        la[0]["ma"] = json!(HUONG_TU_VIET);
+        assert!(!kiem_huong(&json!(la)).is_empty());
+        assert!(ma_lo_hop_le("C00001-00003"));
+        for x in [
+            "C00001-0003",
+            "../00001-00003",
+            "C0000a-00003",
+            "C00001/00003",
+        ] {
+            assert!(!ma_lo_hop_le(x), "{x}");
+        }
     }
 
     #[test]
