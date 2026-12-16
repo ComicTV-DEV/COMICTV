@@ -13,7 +13,8 @@ use crate::cong::{cong_ket_noi_ngoai, cong_quyen};
 use crate::du_an::{self, DuAn};
 use crate::loi::{KetQua, Loi};
 use crate::{
-    buoc_claude, chi_phi, claude, gemini_anh, google_tts, hinh_anh, kling, long_tieng, quy_trinh,
+    buoc_claude, chi_phi, claude, gemini_anh, google_tts, hinh_anh, kling, long_tieng, meshy,
+    quy_trinh,
 };
 use serde_json::{Value, json};
 
@@ -28,7 +29,7 @@ struct NhaCungCap {
     tuy_chon: bool,
 }
 
-const DS: [NhaCungCap; 4] = [
+const DS: [NhaCungCap; 5] = [
     NhaCungCap {
         ma: claude::NCC,
         ten: "Claude (Anthropic)",
@@ -65,6 +66,15 @@ const DS: [NhaCungCap; 4] = [
         trang_gia: "https://kling.ai/dev/pricing",
         tuy_chon: true,
     },
+    NhaCungCap {
+        ma: meshy::NCC,
+        ten: "Meshy (mô hình 3D)",
+        dung_cho: "Tạo mô hình 3D nhân vật từ ảnh tham chiếu và gắn xương",
+        buoc: "Hãng phim 3D, tùy chọn",
+        lay_khoa: "https://www.meshy.ai/settings/api",
+        trang_gia: "https://docs.meshy.ai/api/pricing",
+        tuy_chon: true,
+    },
 ];
 
 fn bien_khoa(cfg: &CauHinh, ncc: &str) -> String {
@@ -72,6 +82,7 @@ fn bien_khoa(cfg: &CauHinh, ncc: &str) -> String {
         claude::NCC => claude::ten_bien_khoa(cfg),
         gemini_anh::NCC => gemini_anh::ten_bien_khoa(cfg),
         google_tts::NCC => google_tts::ten_bien_khoa(cfg),
+        meshy::NCC => meshy::ten_bien_khoa(cfg),
         _ => kling::ten_bien_khoa(cfg),
     }
 }
@@ -91,6 +102,7 @@ fn gia_dang_dung(cfg: &CauHinh, ncc: &str) -> Vec<Value> {
                 .map(|g| google_tts::loai_giong(g).map_or("?", |l| l).to_string())
                 .collect()
         }
+        meshy::NCC => vec![crate::mo_hinh_3d::model(cfg)],
         _ => vec![hinh_anh::model_clip(cfg)],
     };
     let mut ds: Vec<Value> = vec![];

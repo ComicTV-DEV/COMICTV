@@ -67,6 +67,9 @@ pub struct KhungRender {
     pub fps: u64,
     pub dong_co: String,
     pub mau: u64,
+    /// Thiết bị render Cycles: "CPU" hoặc "GPU" (tự chọn OPTIX/CUDA/HIP/ONEAPI/METAL, không có thì quay về CPU).
+    /// Không nằm trong mã băm vì không đổi nội dung hình.
+    pub thiet_bi: String,
 }
 
 /// `phim3d.{rong, cao, dong_co, mau}` trong cau_hinh.json; fps theo `media.fps` như bản dựng 2D.
@@ -90,6 +93,15 @@ pub fn khung_render(cfg: &CauHinh) -> KhungRender {
             .clamp(1, 60),
         dong_co: dong_co.into(),
         mau: so("mau", 16, 1, 512),
+        thiet_bi: match c["thiet_bi"]
+            .as_str()
+            .unwrap_or("CPU")
+            .to_uppercase()
+            .as_str()
+        {
+            "GPU" | "TU_DONG" | "AUTO" => "GPU".into(),
+            _ => "CPU".into(),
+        },
     }
 }
 
@@ -438,8 +450,8 @@ fn phong_nen(boi_canh: &str, trong_nha: bool, phia: f64, bang_mau: &[V3]) -> Vec
 struct Bible {
     nhan_vat: Vec<Value>,
     bang_mau: Vec<V3>,
-    /// slug tên nhân vật -> (đường dẫn tuyệt đối tệp GLB/glTF, sha256).
-    mo_hinh: BTreeMap<String, (String, String)>,
+    /// slug tên nhân vật -> (đường dẫn tuyệt đối tệp GLB/glTF, sha256, tên động tác chọn sẵn).
+    mo_hinh: BTreeMap<String, (String, String, String)>,
 }
 
 fn doc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Bible> {
@@ -478,7 +490,11 @@ fn doc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Bible> {
             .map_err(|e| Loi::DuAn(format!("không đọc được mô hình 3D {rel}: {e}")))?;
         mo_hinh.insert(
             crate::tien_ich::tao_slug(ten),
-            (p.display().to_string(), sha256_bytes(&b)),
+            (
+                p.display().to_string(),
+                sha256_bytes(&b),
+                n["dong_tac"].as_str().unwrap_or("").trim().to_string(),
+            ),
         );
     }
     Ok(Bible {
@@ -489,7 +505,13 @@ fn doc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Bible> {
 }
 
 /// Kế hoạch cảnh của một shot. `None` nếu shot không có khối điện ảnh.
-fn ke_hoach_shot(sh: &Value, b: &Bible, k: &KhungRender) -> Option<Value> {
+/// `khau`: khẩu hình của người nói trong shot (từ `khau_hinh::khung_shot`), gắn vào khối nhân vật đó.
+fn ke_hoach_shot(
+    sh: &Value,
+    b: &Bible,
+    k: &KhungRender,
+    khau: Option<&(String, Vec<Value>)>,
+) -> Option<Value> {
     let da = &sh["dien_anh"];
     if !da.is_object() {
         return None;
@@ -548,11 +570,17 @@ fn ke_hoach_shot(sh: &Value, b: &Bible, k: &KhungRender) -> Option<Value> {
             json!({"ten": ten, "loai": "nhan_vat", "vi_tri": v(vt), "cao_m": r4(cao),
             "mau": v(mau), "huong_rad": r4(huong), "trong_bible": bnv.is_some()}),
         );
-        if let (Some((tep, sha)), Some(k)) = (
+        if let (Some((tep, sha, dong_tac)), Some(k)) = (
             b.mo_hinh.get(&crate::tien_ich::tao_slug(ten)),
             khoi.last_mut(),
         ) {
-            k["mo_hinh"] = json!({"tep": tep, "sha256": sha});
+            k["mo_hinh"] = json!({"tep": tep, "sha256": sha, "dong_tac": dong_tac});
+        }
+        if let (Some((nguoi, cues)), Some(k)) = (khau, khoi.last_mut())
+            && crate::tien_ich::tao_slug(nguoi) == crate::tien_ich::tao_slug(ten)
+            && !cues.is_empty()
+        {
+            k["khau_hinh"] = json!(cues);
         }
     }
     for (i, ten) in mang(&da["dao_cu"])
@@ -710,7 +738,13 @@ pub fn ke_hoach(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let mut ds = vec![];
     let mut bo_qua = vec![];
     for sh in &shots {
-        match ke_hoach_shot(sh, &b, &k) {
+        let khau = sh["ma_shot"].as_str().and_then(|ma| {
+            let n = ((sh["thoi_luong"].as_f64().unwrap_or(3.0).clamp(0.5, 60.0) * k.fps as f64)
+                .round() as u64)
+                .max(1);
+            crate::khau_hinh::khung_shot(da, ma, k.fps, n)
+        });
+        match ke_hoach_shot(sh, &b, &k, khau.as_ref()) {
             Some(p) => ds.push(p),
             None => bo_qua.push(sh["ma_shot"].clone()),
         }
@@ -727,7 +761,7 @@ pub fn ke_hoach(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     }
     Ok(
         json!({"tap": TAP, "phien_ban": 1, "project_id": da.project_id,
-        "khung": {"rong": k.rong, "cao": k.cao, "fps": k.fps, "dong_co": k.dong_co, "mau": k.mau},
+        "khung": {"rong": k.rong, "cao": k.cao, "fps": k.fps, "dong_co": k.dong_co, "mau": k.mau, "thiet_bi": k.thiet_bi},
         "shots": ds}),
     )
 }
@@ -892,6 +926,9 @@ pub fn dung(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Val
             "thoi_luong": sh["thoi_luong"], "bam": sh["bam"], "dong_co": xong["shots"][0]["dong_co"],
             "blender": xong["blender"],
             "mo_hinh_3d": xong["mo_hinh_da_nap"].clone(),
+            "khau_hinh": xong["khau_hinh_da_gan"].clone(),
+            "dong_tac": xong["dong_tac_da_chay"].clone(),
+            "thiet_bi": xong["shots"][0]["thiet_bi"].clone(),
             "canh_bao": xong["canh_bao"].clone()}));
     }
     std::fs::remove_dir_all(&tam)?;
@@ -961,6 +998,7 @@ mod tests {
             fps: 24,
             dong_co: "BLENDER_EEVEE".into(),
             mau: 16,
+            thiet_bi: "CPU".into(),
         }
     }
 
@@ -986,7 +1024,7 @@ mod tests {
     }
 
     fn p(da: Value) -> Value {
-        ke_hoach_shot(&shot(da), &b(), &k()).unwrap()
+        ke_hoach_shot(&shot(da), &b(), &k(), None).unwrap()
     }
 
     fn so(v: &Value) -> Vec<f64> {
@@ -1112,7 +1150,28 @@ mod tests {
         let b2 = p(json!({}));
         assert_eq!(a, b2);
         assert_ne!(a["bam"], p(json!({"tieu_cu_mm": 85}))["bam"]);
-        assert!(ke_hoach_shot(&json!({"ma_shot": "X"}), &b(), &k()).is_none());
+        assert!(ke_hoach_shot(&json!({"ma_shot": "X"}), &b(), &k(), None).is_none());
+    }
+
+    #[test]
+    fn khau_hinh_gan_dung_nguoi_noi_va_doi_bam() {
+        let sh = shot(json!({"nhan_vat": ["Tô Bình", "Hà Mai"]}));
+        let khong = ke_hoach_shot(&sh, &b(), &k(), None).unwrap();
+        let khau = (
+            "Hà Mai".to_string(),
+            vec![
+                json!({"khung": 1, "hinh": "X"}),
+                json!({"khung": 5, "hinh": "D"}),
+            ],
+        );
+        let co = ke_hoach_shot(&sh, &b(), &k(), Some(&khau)).unwrap();
+        assert!(co["khoi"][0].get("khau_hinh").is_none());
+        assert_eq!(co["khoi"][1]["khau_hinh"][1]["hinh"], "D");
+        assert_ne!(co["bam"], khong["bam"]);
+        // Người nói không có trong shot: không gắn gì.
+        let la = ("Người Lạ".to_string(), khau.1.clone());
+        let ngoai = ke_hoach_shot(&sh, &b(), &k(), Some(&la)).unwrap();
+        assert_eq!(ngoai["bam"], khong["bam"]);
     }
 
     #[test]

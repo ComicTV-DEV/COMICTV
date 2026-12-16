@@ -89,6 +89,16 @@ enum Viec {
         #[arg(long)]
         chi_ke_hoach: bool,
     },
+    /// Khẩu hình theo lời thoại (Rhubarb Lip Sync, 0 đồng): cần lời đọc bước 6 và Rhubarb cạnh exe.
+    #[command(name = "khau-hinh")]
+    KhauHinh { ma: String },
+    /// Tạo mô hình 3D nhân vật qua Meshy (TỐN TIỀN: cần cổng meshy). --uoc-tinh: chỉ ước tính.
+    #[command(name = "mo-hinh-3d")]
+    MoHinh3d {
+        ma: String,
+        #[arg(long)]
+        uoc_tinh: bool,
+    },
     /// Kiểm hình từng shot bằng AI thị giác (Claude, TỐN TIỀN: cần cổng anthropic). --uoc-tinh: chỉ ước tính.
     QaThiGiac {
         ma: String,
@@ -346,6 +356,24 @@ fn chay(l: Lenh) -> KetQua<()> {
                 novelstudio::bien_tap_van::uoc_tinh(&cfg, &da, pv)
             } else {
                 novelstudio::bien_tap_van::chay(&cfg, &da, pv, &mut |s| eprintln!("{s}"))?
+            };
+            println!("{}", serde_json::to_string_pretty(&kq)?);
+            Ok(())
+        }
+        Viec::KhauHinh { ma } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let kq = novelstudio::khau_hinh::tao(&cfg, &da, &mut |s| eprintln!("{s}"))?;
+            println!("{}", serde_json::to_string_pretty(&kq)?);
+            Ok(())
+        }
+        Viec::MoHinh3d { ma, uoc_tinh } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let kq = if uoc_tinh {
+                novelstudio::mo_hinh_3d::uoc_tinh(&cfg, &da)
+            } else {
+                novelstudio::mo_hinh_3d::tao(&cfg, &da, &mut |s| eprintln!("{s}"))?
             };
             println!("{}", serde_json::to_string_pretty(&kq)?);
             Ok(())

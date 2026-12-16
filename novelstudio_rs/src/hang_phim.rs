@@ -144,16 +144,16 @@ pub const HOI_DONG_SAN_XUAT: [Vai; 31] = [
         "3D Modeler",
         "tạo hình",
         "dựng mô hình 3D",
-        "",
-        "chua",
+        "tạo mô hình nhân vật qua Meshy (mo-hinh-3d) hoặc nhận tệp .glb",
+        "co",
     ),
     v(
         "character_rigger",
         "Character Rigger",
         "tạo hình",
         "xương, skin, blendshape mặt",
-        "",
-        "chua",
+        "Meshy gắn xương tự động; animatic chạy động tác có sẵn trong .glb",
+        "co",
     ),
     v(
         "animation_director",
@@ -168,8 +168,8 @@ pub const HOI_DONG_SAN_XUAT: [Vai; 31] = [
         "Character Animator",
         "diễn hoạt",
         "diễn hoạt nhân vật",
-        "clip Kling cho cảnh cao trào (2D AI)",
-        "ban_2d",
+        "khẩu hình theo lời thoại (Rhubarb) + động tác .glb trong animatic; clip Kling cho cảnh cao trào",
+        "co",
     ),
     v(
         "mocap_specialist",
@@ -551,7 +551,7 @@ pub const CONG_CU: [CongCuNgoai; 21] = [
     cc(
         "meshy",
         "Meshy API",
-        "REST: ảnh->3D, rigging tự động, animation",
+        "đã nối: ảnh tham chiếu -> mô hình .glb + gắn xương (sau cổng meshy)",
         "thương mại",
         "20-30 credit/mô hình, rig 5, animation 3/động tác",
         "không",
@@ -605,7 +605,7 @@ pub const CONG_CU: [CongCuNgoai; 21] = [
     cc(
         "rhubarb",
         "Rhubarb Lip Sync",
-        "CLI: âm thanh -> 9 hình miệng",
+        "đã nối: khau-hinh, đóng gói thư mục rhubarb cạnh exe",
         "MIT",
         "0",
         "có",
@@ -653,7 +653,8 @@ fn doc(da: &DuAn, rel: &str) -> Option<Value> {
     da.p(rel).ok().and_then(|p| doc_json(&p).ok())
 }
 
-/// Tìm Blender: `media.blender` trong cấu hình, cạnh file .exe (thư mục `blender/`), PATH, rồi nơi cài mặc định
+/// Tìm Blender: `media.blender` trong cấu hình, cạnh file .exe (thư mục `blender/`), thư mục máy cục bộ
+/// (`C:/NovelStudio_local/blender`, bản không cần cài), PATH, rồi nơi cài mặc định
 /// trên Windows (`Program Files\Blender Foundation\Blender x.y`, bản mới nhất). Trả về lệnh + phiên bản nếu chạy được.
 pub fn tim_blender(cfg: &CauHinh) -> Option<(String, String)> {
     let mut thu: Vec<String> = cfg.chung["media"]["blender"]
@@ -666,6 +667,9 @@ pub fn tim_blender(cfg: &CauHinh) -> Option<(String, String)> {
         .ok()
         .and_then(|e| e.parent().map(|p| p.to_path_buf()))
     {
+        thu.push(d.join("blender").join(&ten).to_string_lossy().into_owned());
+    }
+    if let Some(d) = cfg.thu_muc_cuc_bo() {
         thu.push(d.join("blender").join(&ten).to_string_lossy().into_owned());
     }
     thu.push("blender".into());
@@ -759,6 +763,61 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
                 Some(_) => ("gia_lap", "đã dựng nhưng còn phần giả lập".into()),
                 None => ("chua_chay", "chưa dựng phim (bước 7)".into()),
             },
+            "rigging" | "animation" => {
+                let shots = animatic
+                    .as_ref()
+                    .and_then(|a| a["shots"].as_array().cloned())
+                    .unwrap_or_default();
+                let gom = |k: &str| -> Vec<String> {
+                    let mut v: Vec<String> = shots
+                        .iter()
+                        .flat_map(|s| s[k].as_array().cloned().unwrap_or_default())
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect();
+                    v.sort();
+                    v.dedup();
+                    v
+                };
+                let (dong_tac, khau) = (gom("dong_tac"), gom("khau_hinh"));
+                if ma == "rigging" {
+                    if dong_tac.is_empty() {
+                        (
+                            "chua_co",
+                            "chưa có nhân vật có xương: tạo mô hình qua Meshy (tự gắn xương) hoặc dùng tệp .glb có xương".into(),
+                        )
+                    } else {
+                        (
+                            "mot_phan",
+                            format!(
+                                "nhân vật có xương đang chạy động tác: {}",
+                                dong_tac.join("; ")
+                            ),
+                        )
+                    }
+                } else if khau.is_empty() && dong_tac.is_empty() {
+                    (
+                        "chua_co",
+                        "chưa có diễn hoạt: bấm \"Khẩu hình\" (Rhubarb, 0 đồng) rồi dựng lại animatic".into(),
+                    )
+                } else {
+                    (
+                        "mot_phan",
+                        format!(
+                            "khẩu hình theo lời thoại: {}; động tác: {}. Diễn xuất thân/mặt chi tiết chưa có",
+                            if khau.is_empty() {
+                                "chưa".into()
+                            } else {
+                                khau.join(", ")
+                            },
+                            if dong_tac.is_empty() {
+                                "chưa".into()
+                            } else {
+                                dong_tac.join("; ")
+                            }
+                        ),
+                    )
+                }
+            }
             "modeling" => {
                 let da_nap: std::collections::BTreeSet<String> = animatic
                     .as_ref()
@@ -771,7 +830,7 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
                 if da_nap.is_empty() {
                     (
                         "chua_co",
-                        "chưa có mô hình 3D: đặt tệp .glb (ví dụ tải từ Meshy) rồi ghi đường dẫn vào phim.nhan_vat.<tên>.mo_hinh_3d; animatic sẽ dùng thay khối".into(),
+                        "chưa có mô hình 3D: bấm \"Tạo mô hình 3D\" (Meshy, cần khóa) hoặc ghi tệp .glb vào phim.nhan_vat.<tên>.mo_hinh_3d; animatic sẽ dùng thay khối".into(),
                     )
                 } else {
                     (
