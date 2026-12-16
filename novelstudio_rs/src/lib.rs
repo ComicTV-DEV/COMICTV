@@ -3,6 +3,7 @@
 pub mod adapter;
 pub mod bang_dieu_khien;
 pub mod bible_phim;
+pub mod bien_tap_van;
 pub mod buoc_claude;
 pub mod cai_dat;
 pub mod cau_hinh;
@@ -30,6 +31,7 @@ pub mod mau;
 pub mod nhap_truyen;
 pub mod nhat_ky;
 pub mod qa_phim;
+pub mod qa_thi_giac;
 pub mod quy_trinh;
 pub mod tien_ich;
 pub mod trang_thai;

@@ -24,6 +24,8 @@ pub struct ClaudeApi {
     khoa: String,
     goc_url: String,
     agent: ureq::Agent,
+    /// Thư mục dự án: để thay ảnh `tep_du_an` trong request bằng dữ liệu ảnh lúc gửi.
+    thu_muc: Option<std::path::PathBuf>,
 }
 
 fn url_hop_le(u: &str) -> bool {
@@ -78,7 +80,61 @@ impl ClaudeApi {
             khoa,
             goc_url,
             agent: b.build().into(),
+            thu_muc: None,
         })
+    }
+    pub fn voi_du_an(mut self, thu_muc: std::path::PathBuf) -> Self {
+        self.thu_muc = Some(thu_muc);
+        self
+    }
+
+    /// Thay khối ảnh `{"type":"image","source":{"type":"tep_du_an","tep":..,"sha256":..}}` bằng ảnh
+    /// base64 đọc từ thư mục dự án. Nhật ký và dấu vân tay chỉ giữ đường dẫn + sha256 (không phình),
+    /// còn ảnh đổi sau khi tạo việc thì không gửi (tránh trả tiền cho đánh giá sai ảnh).
+    fn mo_anh(&self, than: &Value) -> Result<Value, String> {
+        let mut v = than.clone();
+        for m in v["messages"].as_array_mut().into_iter().flatten() {
+            for k in m["content"].as_array_mut().into_iter().flatten() {
+                if k["type"] != "image" || k["source"]["type"] != "tep_du_an" {
+                    continue;
+                }
+                let rel = k["source"]["tep"]
+                    .as_str()
+                    .ok_or("khối ảnh thiếu đường dẫn")?
+                    .to_string();
+                let thu_muc = self
+                    .thu_muc
+                    .as_ref()
+                    .ok_or("request có ảnh nhưng không biết thư mục dự án")?;
+                let p =
+                    crate::duong_dan::giai_quyet(thu_muc, &rel, true).map_err(|e| e.to_string())?;
+                let b = std::fs::read(&p).map_err(|e| format!("không đọc được {rel}: {e}"))?;
+                if Some(crate::tien_ich::sha256_bytes(&b).as_str())
+                    != k["source"]["sha256"].as_str()
+                {
+                    return Err(format!("ảnh {rel} đã đổi sau khi tạo việc: chạy lại"));
+                }
+                let mime =
+                    mime_anh(&b).ok_or_else(|| format!("{rel} không phải PNG, JPEG hay WebP"))?;
+                use base64::Engine;
+                *k = json!({"type": "image", "source": {"type": "base64", "media_type": mime,
+                    "data": base64::engine::general_purpose::STANDARD.encode(&b)}});
+            }
+        }
+        Ok(v)
+    }
+}
+
+/// Kiểu ảnh theo chữ ký đầu tệp (không tin đuôi tệp).
+pub fn mime_anh(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(b"\x89PNG") {
+        Some("image/png")
+    } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if b.len() > 12 && &b[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
     }
 }
 
@@ -201,6 +257,16 @@ impl BoChuyenDoi for ClaudeApi {
                 ..PhanHoi::moi(LoaiPhanHoi::LoiNoiDung, 0)
             });
         }
+        let than = &match self.mo_anh(than) {
+            Ok(v) => v,
+            Err(e) => {
+                return Ok(PhanHoi {
+                    usage: khong_tinh_tien(),
+                    ghi_chu: e,
+                    ..PhanHoi::moi(LoaiPhanHoi::LoiNoiDung, 0)
+                });
+            }
+        };
         let chuoi = serde_json::to_string(than).map_err(|e| LoiGui::KhongRo(e.to_string()))?;
         let mut rq = self
             .agent

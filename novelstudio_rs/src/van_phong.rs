@@ -118,7 +118,7 @@ pub const XUNG_HO: [&str; 30] = [
     "chúng ta",
 ];
 
-fn tach_cau(vb: &str) -> Vec<&str> {
+pub(crate) fn tach_cau(vb: &str) -> Vec<&str> {
     vb.split_inclusive(['.', '!', '?', '…', '\n'])
         .map(str::trim)
         .filter(|c| c.chars().any(char::is_alphabetic))
@@ -133,7 +133,7 @@ fn doan(vb: &str) -> Vec<&str> {
 }
 
 /// Tách từ (âm tiết) chữ thường, bỏ dấu câu.
-fn tu(vb: &str) -> Vec<String> {
+pub(crate) fn tu(vb: &str) -> Vec<String> {
     vb.split(|c: char| !c.is_alphanumeric())
         .filter(|t| !t.is_empty())
         .map(str::to_lowercase)

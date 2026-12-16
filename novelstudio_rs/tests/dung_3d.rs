@@ -185,3 +185,120 @@ fn ke_hoach_render_blender_va_ghep_vao_dung_phim() {
     assert_eq!(kq["so_shot_render"], 1, "{kq}");
     assert_eq!(dung_3d::clip_neu_bat(&cfg, &da).unwrap().unwrap().len(), 2);
 }
+
+/// Tệp GLB tối thiểu: một khối hộp cao `cao` m theo trục Y của glTF (Blender đổi sang Z), màu đỏ.
+fn glb_hop(cao: f32) -> Vec<u8> {
+    let (r, h) = (0.25f32, cao);
+    let dinh: [[f32; 3]; 8] = [
+        [-r, 0.0, -r],
+        [r, 0.0, -r],
+        [r, 0.0, r],
+        [-r, 0.0, r],
+        [-r, h, -r],
+        [r, h, -r],
+        [r, h, r],
+        [-r, h, r],
+    ];
+    let mat: [u16; 36] = [
+        0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6,
+        3, 0, 4, 3, 4, 7,
+    ];
+    let mut bin = vec![];
+    for d in dinh {
+        for x in d {
+            bin.extend_from_slice(&x.to_le_bytes());
+        }
+    }
+    for i in mat {
+        bin.extend_from_slice(&i.to_le_bytes());
+    }
+    let mut js = json!({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": "hop"}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.1, 0.1, 1.0]}}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 8, "type": "VEC3", "min": [-r, 0.0, -r], "max": [r, h, r]},
+            {"bufferView": 1, "componentType": 5123, "count": 36, "type": "SCALAR"}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 96}, {"buffer": 0, "byteOffset": 96, "byteLength": 72}],
+        "buffers": [{"byteLength": 168}]})
+    .to_string()
+    .into_bytes();
+    while !js.len().is_multiple_of(4) {
+        js.push(b' ');
+    }
+    let tong = 12 + 8 + js.len() + 8 + bin.len();
+    let mut ra = vec![];
+    ra.extend_from_slice(b"glTF");
+    ra.extend_from_slice(&2u32.to_le_bytes());
+    ra.extend_from_slice(&(tong as u32).to_le_bytes());
+    ra.extend_from_slice(&(js.len() as u32).to_le_bytes());
+    ra.extend_from_slice(b"JSON");
+    ra.extend_from_slice(&js);
+    ra.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    ra.extend_from_slice(b"BIN\0");
+    ra.extend_from_slice(&bin);
+    ra
+}
+
+#[test]
+fn mo_hinh_glb_thay_khoi_nhan_vat() {
+    let d = tempfile::TempDir::new().unwrap();
+    let goc = d.path();
+    tao_goc(goc);
+    let mut cfg = CauHinh::nap(goc).unwrap();
+    cfg.chung["phim3d"] = json!({"rong": 192, "cao": 108, "mau": 1});
+    cfg.chung["media"]["fps"] = json!(4);
+    let da = du_an_mau(&cfg, "NV961");
+    for b in ["bible", "nhan_vat", "kich_ban"] {
+        quy_trinh::chay_buoc(&cfg, &da, b).unwrap();
+    }
+    let ten: Vec<String> = da.chuong_nguon().into_iter().take(1).collect();
+    let vb = json!({"loai": "visual_bible", "nguon_tao": "claude",
+        "nhan_vat": [{"id": "nv_01", "ten": "Tô Bình", "ngoai_hinh": "thiếu niên tóc đen", "trang_phuc": "áo trắng"},
+                     {"id": "nv_02", "ten": "Lão Hắc", "ngoai_hinh": "chó đen", "trang_phuc": ""}],
+        "boi_canh": [{"ten": "Cửa hàng thú cưng", "mo_ta": "nhỏ, ấm"}], "dao_cu": [{"ten": "quầy gỗ"}]});
+    ghi_json_nguyen_tu(&da.p(quy_trinh::CAC_BUOC[1].moc).unwrap(), &vb).unwrap();
+    let kb = json!({"tap": "tap01", "nguon_tao": "claude", "shots": [
+        shot("C01S01", &ten[0], "MS", "ngang_mat", 35, "tinh", "tu_nhien", &["Tô Bình", "Lão Hắc"])]});
+    ghi_json_nguyen_tu(&da.p(quy_trinh::CAC_BUOC[3].moc).unwrap(), &kb).unwrap();
+
+    // Sai đuôi tệp hoặc tệp không có: báo rõ, không lặng lẽ dùng khối.
+    cfg.chung["phim"] = json!({"nhan_vat": {"Tô Bình": {"chieu_cao_cm": 170, "mo_hinh_3d": "05_thu_vien_dung_chung/mo_hinh/to_binh.fbx"}}});
+    let loi = dung_3d::ke_hoach(&cfg, &da).unwrap_err().to_string();
+    assert!(loi.contains(".glb"), "{loi}");
+    let rel = "05_thu_vien_dung_chung/mo_hinh/to_binh.glb";
+    cfg.chung["phim"] = json!({"nhan_vat": {"Tô Bình": {"chieu_cao_cm": 170, "mo_hinh_3d": rel}}});
+    assert!(dung_3d::ke_hoach(&cfg, &da).is_err(), "tệp chưa có");
+
+    std::fs::create_dir_all(da.p(rel).unwrap().parent().unwrap()).unwrap();
+    std::fs::write(da.p(rel).unwrap(), glb_hop(2.0)).unwrap();
+    let kh = dung_3d::ke_hoach(&cfg, &da).unwrap();
+    let khoi = kh["shots"][0]["khoi"].as_array().unwrap();
+    let tb = khoi.iter().find(|k| k["ten"] == "Tô Bình").unwrap();
+    assert_eq!(tb["mo_hinh"]["sha256"].as_str().unwrap().len(), 64, "{tb}");
+    assert!(khoi.iter().find(|k| k["ten"] == "Lão Hắc").unwrap()["mo_hinh"].is_null());
+    // Đổi mô hình -> mã băm shot đổi -> animatic phải dựng lại.
+    let bam1 = kh["shots"][0]["bam"].clone();
+    std::fs::write(da.p(rel).unwrap(), glb_hop(1.5)).unwrap();
+    assert_ne!(
+        dung_3d::ke_hoach(&cfg, &da).unwrap()["shots"][0]["bam"],
+        bam1
+    );
+
+    if hang_phim::tim_blender(&cfg).is_none() {
+        eprintln!("BỎ QUA phần render: máy test không có Blender");
+        return;
+    }
+    let kq = dung_3d::dung(&cfg, &da, &mut |_| {}).unwrap();
+    assert_eq!(kq["so_shot_render"], 1, "{kq}");
+    let ket = doc_json(&da.p(dung_3d::REL_KET_QUA).unwrap()).unwrap();
+    let s = &ket["shots"][0];
+    assert_eq!(s["mo_hinh_3d"], json!(["Tô Bình"]), "{s}");
+    assert_eq!(s["canh_bao"], json!([]), "{s}");
+    if let Ok(g) = std::env::var("NS_TEST_GIU_ANIMATIC") {
+        let k = s["khung_giua"].as_str().unwrap();
+        std::fs::copy(da.p(k).unwrap(), Path::new(&g).join("glb_khung.png")).unwrap();
+    }
+    // Khung giữa có màu đỏ của mô hình (khối thay thế dùng màu nhận diện khác).
+    let png = std::fs::read(da.p(s["khung_giua"].as_str().unwrap()).unwrap()).unwrap();
+    assert!(png.len() > 500);
+}

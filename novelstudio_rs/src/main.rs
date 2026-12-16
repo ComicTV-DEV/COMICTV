@@ -64,6 +64,19 @@ enum Viec {
         #[arg(long)]
         uoc_tinh: bool,
     },
+    /// Biên tập văn học: đánh dấu đoạn văn thiếu tự nhiên (trích nguyên văn, vị trí, lý do, gợi ý) trước khi
+    /// viết lại. Cổng Claude đóng: chỉ máy (0 đồng). --uoc-tinh: chỉ in ước tính.
+    BienTap {
+        ma: String,
+        #[arg(long)]
+        tu: Option<usize>,
+        #[arg(long)]
+        den: Option<usize>,
+        #[arg(long)]
+        ca_truyen: bool,
+        #[arg(long)]
+        uoc_tinh: bool,
+    },
     /// Mô hình hãng phim: hội đồng sản xuất, dây chuyền 14 công đoạn, công cụ; có mã dự án thì kèm tiến độ.
     HangPhim { ma: Option<String> },
     /// Dựng 7 Bible điện ảnh (nhân vật, môi trường, đạo cụ, hoạt hình, camera, ánh sáng, màu). 0 đồng.
@@ -75,6 +88,12 @@ enum Viec {
         ma: String,
         #[arg(long)]
         chi_ke_hoach: bool,
+    },
+    /// Kiểm hình từng shot bằng AI thị giác (Claude, TỐN TIỀN: cần cổng anthropic). --uoc-tinh: chỉ ước tính.
+    QaThiGiac {
+        ma: String,
+        #[arg(long)]
+        uoc_tinh: bool,
     },
     /// QA điện ảnh từng shot (10 tiêu chí, lỗi có bằng chứng và cách sửa). 0 đồng.
     QaPhim { ma: String },
@@ -309,6 +328,37 @@ fn chay(l: Lenh) -> KetQua<()> {
                 serde_json::json!({"so_shot": kh["shots"].as_array().map_or(0, Vec::len), "ke_hoach": novelstudio::dung_3d::REL_KE_HOACH})
             } else {
                 novelstudio::dung_3d::dung(&cfg, &da, &mut |s| eprintln!("{s}"))?
+            };
+            println!("{}", serde_json::to_string_pretty(&kq)?);
+            Ok(())
+        }
+        Viec::BienTap {
+            ma,
+            tu,
+            den,
+            ca_truyen,
+            uoc_tinh,
+        } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let pv = hoi_dong::PhamVi::tao(&da, tu, den, ca_truyen)?;
+            let kq = if uoc_tinh {
+                novelstudio::bien_tap_van::uoc_tinh(&cfg, &da, pv)
+            } else {
+                novelstudio::bien_tap_van::chay(&cfg, &da, pv, &mut |s| eprintln!("{s}"))?
+            };
+            println!("{}", serde_json::to_string_pretty(&kq)?);
+            Ok(())
+        }
+        Viec::QaThiGiac { ma, uoc_tinh } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let kq = if uoc_tinh {
+                novelstudio::qa_thi_giac::uoc_tinh(&cfg, &da)
+            } else {
+                let kq = novelstudio::qa_thi_giac::chay(&cfg, &da, &mut |s| eprintln!("{s}"))?;
+                qa_phim::ghi_bao_cao(&cfg, &da)?;
+                kq
             };
             println!("{}", serde_json::to_string_pretty(&kq)?);
             Ok(())

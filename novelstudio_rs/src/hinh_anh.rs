@@ -67,7 +67,7 @@ fn mo_ta_shot(shot: &Value) -> String {
 /// Ảnh tham chiếu dùng được cho từng nhân vật (khóa = slug tên): (đường dẫn trong dự án, sha256).
 /// Lấy từ Character Bible: ảnh người chốt (`phim.nhan_vat.<tên>.anh_tham_chieu`, đường dẫn trong dự án)
 /// hoặc ảnh app đã tạo. Tệp không còn thì bỏ qua (không gửi ảnh thiếu).
-fn tham_chieu_theo_ten(
+pub(crate) fn tham_chieu_theo_ten(
     cfg: &CauHinh,
     da: &DuAn,
 ) -> KetQua<std::collections::BTreeMap<String, (String, String)>> {

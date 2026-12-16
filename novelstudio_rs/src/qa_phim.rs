@@ -479,6 +479,7 @@ pub fn danh_gia(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
             .is_some_and(|o| o.values().all(|v| v.as_f64().is_none_or(|d| d >= DIEM_DAT)));
         let sha = bam_shot(da, sh, anh.as_ref().and_then(|a| a.get(ma)), &b);
         let duyet = pd.get(&doi_tuong(ma));
+        let ai = crate::qa_thi_giac::ket_qua_shot(da, ma, anh.as_ref().and_then(|a| a.get(ma)));
         let trang_thai = if co_chan || !du_diem {
             "loi"
         } else {
@@ -499,7 +500,8 @@ pub fn danh_gia(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
             "diem_trung_binh_may": if so.is_empty() { Value::Null } else { json!((so.iter().sum::<f64>() / so.len() as f64 * 10.0).round() / 10.0) },
             "diem": diem, "loi": l,
             "chua_cham_may": TIEU_CHI.iter().filter(|(t, _)| diem[*t].is_null()).map(|(t, _)| *t).collect::<Vec<_>>(),
-            "nguoi_duyet": duyet.map(|p| p["nguoi_duyet"].clone()), "luc_duyet": duyet.map(|p| p["luc"].clone())}));
+            "nguoi_duyet": duyet.map(|p| p["nguoi_duyet"].clone()), "luc_duyet": duyet.map(|p| p["luc"].clone()),
+            "goi_y_ai": ai.as_ref().map(|v| json!({"tom_tat": v["tom_tat"], "loi": v["loi"], "model": v["model"]}))}));
     }
     let tat_ca_duyet =
         !shots.is_empty() && dem.get("da_duyet").copied().unwrap_or(0) == shots.len();
@@ -534,6 +536,16 @@ fn bao_cao_md(v: &Value) -> String {
                 s(l, "tieu_chi"),
                 s(l, "mo_ta"),
                 l["bang_chung"],
+                s(l, "de_xuat_sua")
+            ));
+        }
+        for l in sh["goi_y_ai"]["loi"].as_array().into_iter().flatten() {
+            md.push_str(&format!(
+                "- (AI thị giác) [{}] {} tại {}: {} - sửa: {}\n",
+                s(l, "muc_do"),
+                s(l, "tieu_chi"),
+                s(l, "vi_tri"),
+                s(l, "mo_ta"),
                 s(l, "de_xuat_sua")
             ));
         }
