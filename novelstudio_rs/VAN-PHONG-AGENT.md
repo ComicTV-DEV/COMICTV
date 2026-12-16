@@ -109,6 +109,12 @@ quả phải để người bấm, hiện rõ việc sẽ làm, ghi lại quyế
   phí của truyện anh chọn). Trả lời có cấu trúc `{tra_loi, de_xuat}`; đề xuất bị lọc lại trên máy (loại lạ,
   trang lạ, truyện không có thật đều bỏ).
 - Lịch sử (200 tin mỗi người) và ghi nhớ (50 dòng) ở `<thư mục máy cục bộ>/tro_chuyen/`, ngoài OneDrive.
+- "Ai trả lời" có 3 lựa chọn: Dữ liệu trong app (miễn phí), Claude Code tài khoản của anh, Claude qua khóa API.
+  Claude Code: `src/claude_code.rs` gọi đúng chương trình `claude` chính hãng anh đã cài và đăng nhập
+  (`claude -p --output-format json --json-schema ... --tools "" --strict-mcp-config --no-session-persistence`),
+  không có công cụ, không MCP, bỏ ANTHROPIC_API_KEY khỏi môi trường để chắc dùng gói của anh. App không bao giờ
+  đọc hay lưu phiên đăng nhập Claude. Tính vào quỹ Agent SDK hằng tháng của gói. Tìm `claude` ở
+  NOVELSTUDIO_CLAUDE_CODE, `media.claude_code`, `~/.local/bin`, PATH; model `tro_chuyen.claude_code_model` (mặc định sonnet).
 - Sau này: thêm công cụ đọc cho Marketing (GĐ4) và Bình luận (GĐ5); có thể mở cổng MCP để bộ não dùng
   công cụ ngoài, vẫn theo 3 mức trên.
 

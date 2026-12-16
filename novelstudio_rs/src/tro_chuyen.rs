@@ -25,6 +25,26 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+/// Ai trả lời: dữ liệu app (miễn phí), Claude qua khóa API (có cổng, ngân sách), hay Claude Code trên máy
+/// anh (tài khoản Claude của anh, quỹ Agent SDK của gói).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DongCo {
+    NoiBo,
+    Api,
+    ClaudeCode,
+}
+
+impl DongCo {
+    pub fn tu_chuoi(s: &str) -> KetQua<Self> {
+        match s {
+            "noi_bo" | "" => Ok(Self::NoiBo),
+            "api" => Ok(Self::Api),
+            "claude_code" => Ok(Self::ClaudeCode),
+            _ => Err(Loi::CauHinh(format!("cách trả lời '{s}' không có"))),
+        }
+    }
+}
+
 pub const NGUOI: [(&str, &str); 2] = [("giam_doc", "Giám đốc sản xuất"), ("claude", "Claude")];
 const GIAI_DOAN: &str = "tro_chuyen";
 const LICH_SU_TOI_DA: usize = 200;
@@ -734,7 +754,7 @@ pub fn hoi(
     cau_hoi: &str,
     anh: &Value,
     da: Option<&DuAn>,
-    dung_ai: bool,
+    dong_co: DongCo,
 ) -> KetQua<Value> {
     ten_nguoi(nguoi)?;
     let cau = cau_hoi.trim();
@@ -756,7 +776,33 @@ pub fn hoi(
     }) {
         them_ghi_nho(cfg, &nd)?;
         json!({"vai": "tro_ly", "noi_dung": format!("Em đã ghi nhớ: {nd}"), "nguon": "noi_bo", "de_xuat": []})
-    } else if dung_ai {
+    } else if dong_co == DongCo::ClaudeCode {
+        let tt = crate::claude_code::trang_thai(cfg);
+        if tt["co_the"] != true {
+            return Err(Loi::CauHinh(format!(
+                "chưa dùng được Claude Code: {}",
+                tt["ly_do"].as_str().unwrap_or("")
+            )));
+        }
+        let rq = tao_request(cfg, nguoi, cau, anh, &nho, &ls);
+        let nd = rq["messages"][0]["content"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        let (kq, usd) = crate::claude_code::hoi(
+            cfg,
+            &thu_muc(cfg)?.join("claude_code"),
+            &he_thong(nguoi),
+            &schema(),
+            &nd,
+        )?;
+        if !kq["tra_loi"].as_str().is_some_and(|s| !s.trim().is_empty()) {
+            return Err(Loi::CauHinh("Claude Code trả lời rỗng, thử lại".into()));
+        }
+        json!({"vai": "tro_ly", "noi_dung": kq["tra_loi"], "nguon": "claude_code",
+            "model": crate::claude_code::model(cfg), "usd_goi": usd,
+            "de_xuat": loc_de_xuat(&kq["de_xuat"], anh)})
+    } else if dong_co == DongCo::Api {
         let da =
             da.ok_or_else(|| Loi::CauHinh("chọn một truyện để ghi chi phí tin nhắn AI".into()))?;
         let tt = trang_thai_ai(cfg);
