@@ -332,6 +332,13 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:650}
 .cong-cu li{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start}
 .ghi-nho li{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:start;padding:6px 0;border-top:1px solid var(--vien-nhat);font-size:13.5px}
 .ghi-nho{list-style:none;margin:0 0 8px;padding:0}
+.dong-co{border:0;padding:0;margin:0;display:grid;gap:8px}
+.dong-co legend{padding:0;margin-bottom:6px}
+.dong-co label{display:grid!important;grid-template-columns:auto 1fr;gap:10px;align-items:start;padding:9px 10px;border-radius:var(--r-nho);border:1px solid var(--vien-nhat);cursor:pointer}
+.dong-co label:has(input:checked){border-color:var(--muc);background:var(--nhan-nhat)}
+.dong-co label:has(input:disabled){opacity:.6;cursor:not-allowed}
+.dong-co input{margin-top:3px;accent-color:var(--nhan)}
+.dong-co b{display:block;font-weight:700}
 @media (prefers-reduced-motion:reduce){.qua-cau,.qua-cau.nghi,.tin.moi{animation:none}}
 @media (max-width:1100px){.tc{grid-template-columns:1fr}.tc-khung{height:70vh}}
 @media (max-width:760px){.tc-dau{flex-wrap:wrap;padding:12px}.tc-dau p{display:none}.chon-nguoi{margin-left:0;width:100%;display:flex}.chon-nguoi button{flex:1;text-align:center;white-space:nowrap}.qua-cau.lon{width:40px;height:40px}.qua-cau.lon::after{inset:6px}.tin{max-width:92%}.tc-tin,.tc-nhap{padding-left:12px;padding-right:12px}.tc-goi-y{padding:0 12px 8px}.nut-chat{right:12px;bottom:12px}}
@@ -730,7 +737,8 @@ function veTin(t, moi) {
   const nd = e(t.noi_dung || "").replace(/\n/g, "<br>");
   let nguon = "";
   if (t.vai === "tro_ly") nguon = t.nguon === "claude"
-    ? `<span class="nguon">Claude (${e(t.model)}), tối đa ~${(+t.usd_toi_da || 0).toFixed(4)} USD, ghi vào ${e(t.du_an)}</span>`
+    ? `<span class="nguon">Claude qua khóa API (${e(t.model)}), tối đa ~${(+t.usd_toi_da || 0).toFixed(4)} USD, ghi vào ${e(t.du_an)}</span>`
+    : t.nguon === "claude_code" ? `<span class="nguon">Claude Code, tài khoản của anh (${e(t.model)}), ~${(+t.usd_goi || 0).toFixed(4)} USD trong quỹ của gói</span>`
     : `<span class="nguon">Trả lời từ dữ liệu trong app, miễn phí</span>`;
   const dx = (t.de_xuat || []).map((d, i) => `<button class="nut nho${d.loai === "chay_buoc" ? "" : " nhe"}" data-dx-loai="${e(d.loai)}" data-dx-gt="${e(d.gia_tri)}">${e(d.nhan)}</button>`).join("");
   return `<div class="tin ${t.vai === "anh" ? "anh" : "tro_ly"}${moi ? " moi" : ""}">${nd}${nguon}${dx ? `<div class="de-xuat">${dx}</div>` : ""}</div>`;
@@ -740,9 +748,11 @@ async function moTroChuyen(nguoi) {
   if (nguoi === "giam_doc" || nguoi === "claude") tcNguoi = nguoi;
   localStorage.setItem("tc_nguoi", tcNguoi);
   tcDuLieu = await api(`/api/tro_chuyen/${tcNguoi}`);
-  const d = tcDuLieu, ai = d.ai, ten = d.nguoi.find(n => n.ma === tcNguoi).ten;
+  const d = tcDuLieu, ai = d.ai, cc = d.claude_code, ten = d.nguoi.find(n => n.ma === tcNguoi).ten;
   const dsTruyen = d.truyen_ai;
   const truyenAi = localStorage.getItem("tc_du_an") || dsTruyen[0]?.ma || "";
+  let dc = localStorage.getItem("tc_dong_co") || (cc.co_the ? "claude_code" : "noi_bo");
+  if ((dc === "claude_code" && !cc.co_the) || (dc === "api" && !ai.co_the)) dc = "noi_bo";
   $("#chinh").innerHTML = `<div class="dau"><div><h1>Trò chuyện</h1><p>Hỏi Giám đốc sản xuất hoặc Claude về mọi thứ trong xưởng. Em đọc trạng thái app, nhớ điều anh dặn, và chỉ đề xuất việc để anh bấm, không tự làm.</p></div></div>
     <div class="tc"><section class="khoi tc-khung" aria-label="Khung trò chuyện">
       <div class="tc-dau"><span class="qua-cau lon" id="tc-cau" aria-hidden="true"></span><div><h2>${e(ten)}</h2><p>${e(TC_MO_TA[tcNguoi])}</p></div>
@@ -755,11 +765,18 @@ async function moTroChuyen(nguoi) {
         <button class="nut chinh" id="tc-gui">Gửi</button></form>
     </section>
     <aside class="cot">
-      <section class="khoi"><h2>Bộ não</h2>
-        ${ai.co_the ? `<p class="ghi">Có thể dùng Claude (${e(ai.model)}). Mỗi tin AI ghi chi phí vào nhật ký của truyện anh chọn, và như mọi bước AI khác, nội dung gửi đi (tình hình app, điều anh dặn, vài lượt gần nhất) được lưu nguyên văn trong nhật ký đó để đối soát.</p>` :
-          `<p class="ghi">Đang trả lời từ dữ liệu trong app, miễn phí. Muốn trò chuyện tự do bằng AI: ${e(ai.ly_do || "")}.</p>`}
-        <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="tc-ai" ${ai.co_the && localStorage.getItem("tc_ai") !== "0" ? "checked" : ""} ${ai.co_the ? "" : "disabled"}>Dùng AI (tốn phí)</label>
-        <label class="luoi-form" style="margin-top:10px;display:grid"><span>Ghi chi phí vào truyện</span><select id="tc-du-an" ${ai.co_the && dsTruyen.length ? "" : "disabled"}>${dsTruyen.length ? "" : `<option value="">Chưa có truyện nào đã khai quyền</option>`}${dsTruyen.map(x => `<option value="${e(x.ma)}" ${x.ma === truyenAi ? "selected" : ""}>${e(x.ma)}: ${e(x.tieu_de)}</option>`).join("")}</select></label>
+      <section class="khoi"><h2>Ai trả lời</h2>
+        <fieldset class="dong-co"><legend class="nho">Chọn cách em trả lời</legend>
+          <label><input type="radio" name="tc-dc" value="noi_bo" ${dc === "noi_bo" ? "checked" : ""}><span><b>Dữ liệu trong app</b><span class="nho">Miễn phí, trả lời các câu thường gặp.</span></span></label>
+          <label><input type="radio" name="tc-dc" value="claude_code" ${dc === "claude_code" ? "checked" : ""} ${cc.co_the ? "" : "disabled"}><span><b>Claude Code, tài khoản của anh</b><span class="nho">${cc.co_the ? `Dùng gói Claude anh đã đăng nhập (model ${e(cc.model)}), tính vào quỹ Agent SDK hằng tháng của gói. Không cần khóa API.` : "Chưa thấy Claude Code trên máy. Cài theo hướng dẫn bên dưới."}</span></span></label>
+          <label><input type="radio" name="tc-dc" value="api" ${dc === "api" ? "checked" : ""} ${ai.co_the ? "" : "disabled"}><span><b>Claude qua khóa API</b><span class="nho">${ai.co_the ? `Model ${e(ai.model)}, trả theo từng tin, ghi vào nhật ký chi phí của truyện chọn bên dưới (nội dung gửi đi được lưu nguyên văn ở đó để đối soát).` : e(ai.ly_do || "")}</span></span></label>
+        </fieldset>
+        <label class="luoi-form" id="tc-chon-truyen" style="margin-top:10px;display:${dc === "api" ? "grid" : "none"}"><span>Ghi chi phí vào truyện</span><select id="tc-du-an" ${dsTruyen.length ? "" : "disabled"}>${dsTruyen.length ? "" : `<option value="">Chưa có truyện nào đã khai quyền</option>`}${dsTruyen.map(x => `<option value="${e(x.ma)}" ${x.ma === truyenAi ? "selected" : ""}>${e(x.ma)}: ${e(x.tieu_de)}</option>`).join("")}</select></label>
+        ${cc.co_the ? "" : `<details class="nho" style="margin-top:10px"><summary>Cài Claude Code (một lần)</summary><ol class="hd-buoc">
+          <li>Mở PowerShell, chạy lệnh cài chính thức: ${lenh("irm https://claude.ai/install.ps1 | iex")}</li>
+          <li>Gõ <code>claude</code>, chọn đăng nhập bằng tài khoản Claude (gói Pro hoặc Max) và làm theo trình duyệt.</li>
+          <li>Đóng rồi mở lại NovelStudio. App tìm <code>%USERPROFILE%\\.local\\bin\\claude.exe</code>.</li></ol>
+          <p>App không bao giờ thấy mật khẩu hay token của anh: đăng nhập nằm trong Claude Code. Khi gọi, Claude Code bị tắt mọi công cụ nên chỉ trả lời, không đọc hay sửa gì trên máy.</p></details>`}
         <div class="hang" style="margin-top:12px"><button class="nut nho nhe" type="button" id="tc-xoa">Xóa cuộc trò chuyện này</button></div></section>
       <section class="khoi"><h2>Điều anh đã dặn</h2><ul class="ghi-nho" id="tc-nho"></ul>
         <form class="hang" id="tc-nho-form"><input id="tc-nho-o" maxlength="300" placeholder="Ví dụ: đăng tập mới lúc 20h" style="flex:1;min-width:0" aria-label="Điều cần ghi nhớ"><button class="nut nho">Ghi nhớ</button></form></section>
@@ -772,7 +789,10 @@ async function moTroChuyen(nguoi) {
   o.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#tc-form").requestSubmit(); } });
   o.addEventListener("input", () => { o.style.height = "auto"; o.style.height = Math.min(o.scrollHeight, 140) + "px"; });
   $("#tc-form").addEventListener("submit", ev => { ev.preventDefault(); guiTin(o.value); });
-  $("#tc-ai").addEventListener("change", ev => localStorage.setItem("tc_ai", ev.target.checked ? "1" : "0"));
+  document.querySelectorAll('input[name="tc-dc"]').forEach(x => x.addEventListener("change", ev => {
+    localStorage.setItem("tc_dong_co", ev.target.value);
+    $("#tc-chon-truyen").style.display = ev.target.value === "api" ? "grid" : "none";
+  }));
   $("#tc-du-an").addEventListener("change", ev => localStorage.setItem("tc_du_an", ev.target.value));
   $("#tc-xoa").addEventListener("click", async () => { try { await api(`/api/tro_chuyen/${tcNguoi}/xoa`, {method: "POST"}); await moTroChuyen(); } catch (x) { baoLoi(x); } });
   $("#tc-nho-form").addEventListener("submit", async ev => { ev.preventDefault(); try { veGhiNho((await api("/api/ghi_nho", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({noi_dung: $("#tc-nho-o").value})})).ghi_nho); $("#tc-nho-o").value = ""; } catch (x) { baoLoi(x); } });
@@ -793,10 +813,10 @@ async function guiTin(chu) {
   o.value = ""; o.style.height = "auto"; $("#tc-gui").disabled = true; cau.classList.add("nghi");
   khung.insertAdjacentHTML("beforeend", `<div class="tin tro_ly moi" id="tc-dang"><span class="nho">Đang nghĩ…</span></div>`);
   khung.scrollTop = khung.scrollHeight;
-  const aiBat = $("#tc-ai").checked;
+  const dc = document.querySelector('input[name="tc-dc"]:checked')?.value || "noi_bo";
   try {
     const r = await api(`/api/tro_chuyen/${tcNguoi}`, {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({noi_dung: chu, dung_ai: aiBat, du_an: aiBat ? $("#tc-du-an").value : null})});
+      body: JSON.stringify({noi_dung: chu, dong_co: dc, du_an: dc === "api" ? $("#tc-du-an").value : null})});
     $("#tc-dang").outerHTML = veTin(r.tin, true);
     if (/^(ghi nhớ|ghi nho|nhớ rằng|nho rang|nhớ|nho):/i.test(chu)) veGhiNho((await api(`/api/tro_chuyen/${tcNguoi}`)).ghi_nho);
   } catch (x) {

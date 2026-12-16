@@ -11,6 +11,7 @@ pub mod cham_diem;
 pub mod chi_phi;
 pub mod chong_trung;
 pub mod claude;
+pub mod claude_code;
 pub mod cong;
 pub mod dang_bai;
 pub mod dien_anh;

@@ -467,6 +467,7 @@ async fn tro_chuyen_tt(State(st): State<St>, UrlPath(nguoi): UrlPath<String>) ->
         Ok(json!({"lich_su": crate::tro_chuyen::lich_su(&c, &nguoi)?,
             "ghi_nho": crate::tro_chuyen::ghi_nho(&c)?,
             "ai": crate::tro_chuyen::trang_thai_ai(&c),
+            "claude_code": crate::claude_code::trang_thai(&c),
             "cong_cu": crate::tro_chuyen::so_cong_cu(),
             "truyen_ai": crate::bang_dieu_khien::tong_hop(&c)["du_an"].as_array().into_iter().flatten()
                 .filter(|d| d["quyen_ok"] == true)
@@ -485,6 +486,9 @@ struct TinMoi {
     du_an: Option<String>,
     #[serde(default)]
     dung_ai: bool,
+    /// noi_bo | api | claude_code. Thiếu thì theo `dung_ai` (bản cũ của trang).
+    #[serde(default)]
+    dong_co: Option<String>,
 }
 
 async fn tro_chuyen_hoi(
@@ -495,10 +499,14 @@ async fn tro_chuyen_hoi(
     let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
         let c = cfg(&st)?;
         let anh = anh_chup_he_thong(&st, &c);
-        let (Some(ma), true) = (b.du_an.clone(), b.dung_ai) else {
-            return Ok(
-                json!({"tin": crate::tro_chuyen::hoi(&c, &nguoi, &b.noi_dung, &anh, None, false)?}),
-            );
+        let dong_co = crate::tro_chuyen::DongCo::tu_chuoi(
+            b.dong_co.as_deref().unwrap_or(if b.dung_ai { "api" } else { "noi_bo" }),
+        )?;
+        let (Some(ma), crate::tro_chuyen::DongCo::Api) = (b.du_an.clone(), dong_co) else {
+            if dong_co == crate::tro_chuyen::DongCo::Api {
+                return Err(LoiHttp(StatusCode::BAD_REQUEST, "chọn một truyện để ghi chi phí tin AI".into()));
+            }
+            return Ok(json!({"tin": crate::tro_chuyen::hoi(&c, &nguoi, &b.noi_dung, &anh, None, dong_co)?}));
         };
         let da = du_an::tim_du_an(&c, &ma)?;
         // Tin AI ghi job và chi phí vào nhật ký truyện này: giữ chỗ như một việc nền (Giám đốc "đang làm")
@@ -535,7 +543,7 @@ async fn tro_chuyen_hoi(
                 cu: Some(cu),
             }
         };
-        Ok(json!({"tin": crate::tro_chuyen::hoi(&c, &nguoi, &b.noi_dung, &anh, Some(&da), true)?}))
+        Ok(json!({"tin": crate::tro_chuyen::hoi(&c, &nguoi, &b.noi_dung, &anh, Some(&da), dong_co)?}))
     })
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;

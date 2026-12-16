@@ -113,7 +113,7 @@ fn tro_chuyen_noi_bo_va_qua_cong_ai() {
         "Tình hình thế nào?",
         &anh(&cfg),
         None,
-        false,
+        tro_chuyen::DongCo::NoiBo,
     )
     .unwrap();
     assert_eq!(tin["nguon"], "noi_bo");
@@ -127,7 +127,7 @@ fn tro_chuyen_noi_bo_va_qua_cong_ai() {
         "ghi nhớ: đăng tập mới lúc 20h",
         &anh(&cfg),
         None,
-        false,
+        tro_chuyen::DongCo::NoiBo,
     )
     .unwrap();
     assert_eq!(
@@ -137,7 +137,17 @@ fn tro_chuyen_noi_bo_va_qua_cong_ai() {
     assert_eq!(tro_chuyen::lich_su(&cfg, "giam_doc").unwrap().len(), 4);
     assert!(cuc_bo.path().join("tro_chuyen/giam_doc.json").is_file());
     assert!(chua(goc, "đăng tập mới".as_bytes()).is_empty());
-    assert!(tro_chuyen::hoi(&cfg, "nguoi_la", "chào", &anh(&cfg), None, false).is_err());
+    assert!(
+        tro_chuyen::hoi(
+            &cfg,
+            "nguoi_la",
+            "chào",
+            &anh(&cfg),
+            None,
+            tro_chuyen::DongCo::NoiBo
+        )
+        .is_err()
+    );
 
     // Cổng đóng: dùng AI bị từ chối, không gửi gì, không để lại câu hỏi treo.
     let loi = tro_chuyen::hoi(
@@ -146,7 +156,7 @@ fn tro_chuyen_noi_bo_va_qua_cong_ai() {
         "Giải thích bước 2",
         &anh(&cfg),
         Some(&da),
-        true,
+        tro_chuyen::DongCo::Api,
     )
     .unwrap_err()
     .to_string();
@@ -177,7 +187,7 @@ fn tro_chuyen_noi_bo_va_qua_cong_ai() {
         "chào",
         &anh(&cfg),
         Some(&chua_quyen),
-        true,
+        tro_chuyen::DongCo::Api,
     )
     .unwrap_err()
     .to_string();
@@ -189,7 +199,7 @@ fn tro_chuyen_noi_bo_va_qua_cong_ai() {
         "Nên làm gì tiếp?",
         &anh(&cfg),
         Some(&da),
-        true,
+        tro_chuyen::DongCo::Api,
     )
     .unwrap();
     assert_eq!(tin["nguon"], "claude");
