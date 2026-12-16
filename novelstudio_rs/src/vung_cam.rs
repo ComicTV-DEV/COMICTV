@@ -128,10 +128,9 @@ pub fn doc_diff(diff: &str) -> Vec<TepDoi> {
                 .or_else(|| dong.strip_prefix("copy to "))
                 .or_else(|| dong.strip_prefix("--- "))
                 .or_else(|| dong.strip_prefix("+++ "))
+                && ten != "/dev/null"
             {
-                if ten != "/dev/null" {
-                    tep.ten_khac.push(ten_sach(ten));
-                }
+                tep.ten_khac.push(ten_sach(ten));
             }
         } else if dong.starts_with("Binary files ") || dong == "GIT binary patch" {
             tep.nhi_phan = true;
