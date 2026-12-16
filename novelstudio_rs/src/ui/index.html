@@ -400,9 +400,10 @@ async function taiChiTiet() {
   }).join("") + `</div></div>`;
   h += `<div class="thanh-chay"><div class="tac-vu" aria-live="polite">${trangThaiTacVu(tv)}</div><span class="chip ${ct.uoc_tinh?.che_do === "claude" ? "vang" : "xam"}">${ct.uoc_tinh?.che_do === "claude" ? "Claude chạy thật ở bước 2 và 4" : "Giả lập, 0 đồng"}</span></div>`;
   if (tv && tv.xong && tv.loi) h += `<div class="bao loi" style="margin-top:12px">${e(tv.loi)}</div>`;
-  const tab = [["san_xuat", "Sản xuất"], ["san_sang", "Chạy thật và chi phí"], ["quyen", "Quyền sử dụng" + (quyenOk ? "" : " ⚠")], ["nhat_ky", "Nhật ký"]];
+  const tab = [["san_xuat", "Sản xuất"], ["tham_dinh", "Thẩm định truyện"], ["san_sang", "Chạy thật và chi phí"], ["quyen", "Quyền sử dụng" + (quyenOk ? "" : " ⚠")], ["nhat_ky", "Nhật ký"]];
   h += `<div class="the-con" role="tablist">${tab.map(([k, t]) => `<button role="tab" aria-selected="${theCon === k}" onclick="theCon='${k}';taiChiTiet().catch(baoLoi)">${t}</button>`).join("")}</div>`;
   if (theCon === "san_xuat") h += theBuoc(ct.buoc.find(b => b.ma === buocChon), dangChay, quyenOk);
+  else if (theCon === "tham_dinh") h += await theThamDinh(dangChay);
   else if (theCon === "san_sang") h += theSanSang();
   else if (theCon === "quyen") h += theQuyen();
   else h += theNhatKy();
@@ -416,7 +417,7 @@ async function taiChiTiet() {
 
 function trangThaiTacVu(tv) {
   if (!tv) return "Bấm từng khung phim để xem và chạy từng bước.";
-  const ten = tv.viec === "tat_ca" ? "Cả quy trình" : (ct.buoc.find(b => b.ma === tv.viec)?.ten || tv.viec);
+  const ten = tv.viec === "tat_ca" ? "Cả quy trình" : tv.viec.startsWith("hoi_dong:") ? "Hội đồng thẩm định (" + (GD_HD[tv.viec.slice(9)] || tv.viec.slice(9)) + ")" : (ct.buoc.find(b => b.ma === tv.viec)?.ten || tv.viec);
   const cuoi = tv.nhat_ky.length ? ": " + e(tv.nhat_ky[tv.nhat_ky.length - 1]) : "";
   if (!tv.xong) return `<b>Đang chạy ${e(ten)}</b>${cuoi}. Bước dựng phim mất vài phút.`;
   return tv.loi ? `<b>${e(ten)}</b> dừng vì lỗi (xem bên dưới).` : `<b>${e(ten)}</b> đã xong.`;
@@ -565,6 +566,47 @@ function tomTat(x) {
   if (x.loai === "chi_phi_thuc_te") return `chi ${d.usd ?? "?"} USD`;
   return (x.loai || "") + " " + JSON.stringify(d).slice(0, 120);
 }
+
+/* ---------- Hội đồng thẩm định ---------- */
+let hdTu = 1, hdDen = 3, hdMa = null;
+const GD_HD = {phan_tich: "Phân tích chi tiết", phan_bien: "Hội đồng phản biện", viet_lai: "Viết lại", cham_diem: "Chấm điểm", xuat_ho_so: "Xuất hồ sơ tiền kỳ", tat_ca: "Cả quy trình"};
+const NG = v => v === "claude" ? "Claude" : v === "gia_lap" ? "giả lập" : "—";
+const diemHd = b => !b ? "—" : b.diem_tong != null ? `<b>${b.diem_tong}</b>${b.dat_muc_tieu ? " ✓" : ""}` : `~${b.diem_tham_khao ?? "—"} <span class="nho">(tham khảo)</span>`;
+async function theThamDinh(dangChay) {
+  // Đổi dự án: phạm vi cũ có thể vượt số chương của dự án mới, nên về lại mặc định.
+  if (hdMa !== ma) { hdMa = ma; hdTu = 1; hdDen = 3; }
+  const d = await api(`/api/du_an/${ma}/hoi_dong?tu=${hdTu}&den=${hdDen}`);
+  hdTu = d.pham_vi.tu; hdDen = d.pham_vi.den;
+  const u = d.uoc_tinh, ca = d.uoc_tinh_ca_truyen || {};
+  const that = d.che_do === "claude";
+  let h = `<section class="khoi"><header><h2>Hội đồng thẩm định, biên tập và chấm điểm</h2><span class="chip ${that ? "vang" : "xam"}">${that ? "Claude chạy thật" : "Giả lập, 0 đồng"}</span></header>
+    <p class="ghi">${d.chuyen_gia.length} chuyên gia (${e(d.chuyen_gia.map(g => g.ten).join(", "))}) đọc độc lập từng lô ${d.so_chuong_moi_lo} chương; chủ tọa nêu chỗ bất đồng và chốt phương án; viết lại từng chương (bản gốc giữ nguyên); hai giám khảo chấm thang 10, mục tiêu 9,5. Điểm chỉ bị luật hạ (trích dẫn phải có thật, lỗi đặt trần, lệch thì lấy điểm thấp), không bao giờ được nâng.</p>
+    <div class="hang"><label>Từ chương <input type="number" id="hdTu" min="1" max="${d.so_chuong_truyen}" value="${hdTu}" style="width:90px"></label>
+      <label>đến <input type="number" id="hdDen" min="1" max="${d.so_chuong_truyen}" value="${hdDen}" style="width:90px"></label>
+      <button class="nut nhe" onclick="hdTu=+$('#hdTu').value;hdDen=+$('#hdDen').value;taiChiTiet().catch(baoLoi)">Xem phạm vi</button></div>
+    <div class="bao ${that ? "canh" : "on"}" style="margin-top:12px">Phạm vi chương ${hdTu}–${hdDen}${that ? "" : " (nếu mở cổng Claude)"}: ${u.so_lan_goi} lần gọi, tối đa <b>${u.usd_toi_da} USD</b>, dự kiến ${u.usd_du_kien} USD.
+      Cả truyện ${d.so_chuong_truyen.toLocaleString("vi")} chương: tối đa ${ca.usd_toi_da ?? "—"} USD, dự kiến ${ca.usd_du_kien ?? "—"} USD (≈ ${ca.usd_moi_chuong_du_kien ?? "—"} USD/chương).
+      ${u.gia_chua_xac_minh?.length ? `<br>Giá chưa xác minh: ${e(u.gia_chua_xac_minh.join(", "))}.` : ""} ${that ? "Chạy thật bị chặn nếu tối đa vượt ngân sách còn lại của truyện." : "Đang đóng cổng nên chạy sẽ là giả lập, 0 đồng."}</div>
+    <div class="hang" style="margin-top:12px">${Object.entries(GD_HD).map(([k, t]) => `<button class="nut ${k === "tat_ca" ? "chinh" : "nhe"}" ${dangChay ? "disabled" : ""} onclick="chayHd('${k}')">${t}</button>`).join("")}</div>`;
+  h += `<div class="cuon-bang"><table style="margin-top:16px"><thead><tr><th>Lô</th><th>Phân tích</th><th>Chuyên gia</th><th>Chủ tọa</th><th>Biên tập</th><th>Điểm gốc</th><th>Điểm biên tập</th></tr></thead><tbody>` +
+    d.lo.map(l => `<tr><td>${e(l.ma)}</td><td>${l.phan_tich.length}/${l.chuong.length} ${NG(l.phan_tich[0])}</td><td>${l.chuyen_gia}/${d.chuyen_gia.length}</td><td>${NG(l.chu_toa)}</td>
+      <td>${l.bien_tap.length}/${l.chuong.length} ${NG(l.bien_tap[0])}</td><td>${diemHd(l.cham_diem?.goc)}</td><td>${diemHd(l.cham_diem?.bien_tap)}${l.cham_diem?.tieu_chi_tut?.length ? ` <span class="chua">tụt: ${e(l.cham_diem.tieu_chi_tut.join(", "))}</span>` : ""}</td></tr>`).join("") + `</tbody></table></div>`;
+  const co = [...d.lo].reverse().find(l => l.cham_diem);
+  if (co) {
+    const b = co.cham_diem.bien_tap || co.cham_diem.goc;
+    h += `<h3 style="margin-top:18px">Lô ${e(co.ma)}: ${co.cham_diem.bien_tap ? "bản biên tập" : "bản gốc"} ${b.diem_tong ?? "chưa đủ tiêu chí"} điểm${b.xep_loai ? " (" + e(b.xep_loai) + ")" : ""}</h3>
+      ${b.dat_muc_tieu ? `<div class="bao on">Đạt mục tiêu 9,5–10.</div>` : `<div class="bao canh">Chưa đạt: ${e((b.ly_do_chua_dat || []).join("; "))}</div>`}
+      <div class="cuon-bang"><table style="margin-top:8px"><thead><tr><th>Tiêu chí</th><th>Trọng số</th><th>Điểm</th></tr></thead><tbody>${(b.tieu_chi || []).map(t => `<tr><td>${e(t.ten)}</td><td>${t.trong_so}%</td><td>${t.diem ?? "—"}${t.bat_dong ? " ⚠ giám khảo bất đồng" : ""}</td></tr>`).join("")}</tbody></table></div>
+      ${(b.ke_hoach || []).length ? `<p style="margin-top:10px"><b>Ưu tiên sửa:</b></p><ul>${b.ke_hoach.map(k => `<li>${e(k.ten)} (${k.diem ?? "—"}): ${e((k.viec || []).map(v => v.sua).filter(Boolean).slice(0, 2).join("; ") || "xem báo cáo chi tiết")}</li>`).join("")}</ul>` : ""}
+      <p class="nho">Báo cáo đầy đủ: 02_danh_gia_truyen/cham_diem/${e(co.ma)}.md · biên bản hội đồng: 02_danh_gia_truyen/hoi_dong/${e(co.ma)}/bien_ban.md · hồ sơ tiền kỳ: 03_so_tay_the_gioi/ho_so_tien_ky/README.md</p>`;
+  }
+  if (d.bao_cao) {
+    const s = d.bao_cao.so_luong || {};
+    h += `<p class="ghi" style="margin-top:12px">Hồ sơ tiền kỳ gần nhất (chương ${d.bao_cao.pham_vi.tu}–${d.bao_cao.pham_vi.den}): ${s.nhan_vat} nhân vật, ${s.dia_diem} địa điểm, ${s.vat_pham} vật phẩm, ${s.su_kien} sự kiện, ${s.phan_canh} phân cảnh, ${s.mau_thuan} mâu thuẫn chờ duyệt.${d.bao_cao.bien_tap?.tep ? " Tiểu thuyết đã biên tập: " + e(d.bao_cao.bien_tap.tep) + " (nhập lại bằng “Thêm truyện mới” để làm phim từ bản này)." : ""}</p>`;
+  }
+  return h + `</section>`;
+}
+async function chayHd(gd) { try { await api(`/api/du_an/${ma}/hoi_dong/${gd}?tu=${hdTu}&den=${hdDen}`, {method: "POST"}); await taiChiTiet(); } catch (x) { baoLoi(x); } }
 
 async function chay(b) { try { await api(`/api/du_an/${ma}/chay/${b}`, {method: "POST"}); await taiChiTiet(); } catch (x) { baoLoi(x); } }
 

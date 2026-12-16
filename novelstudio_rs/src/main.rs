@@ -3,7 +3,7 @@
 use clap::{Parser, Subcommand};
 use novelstudio::cau_hinh::{CauHinh, doi_trang_thai_cong, tim_goc, xac_minh_gia};
 use novelstudio::loi::{KetQua, Loi};
-use novelstudio::{du_an, nhap_truyen, quy_trinh, ui};
+use novelstudio::{du_an, hoi_dong, nhap_truyen, quy_trinh, ui};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
@@ -45,6 +45,25 @@ enum Viec {
     },
     /// Kiểm tra sẵn sàng chạy thật một tập: đơn giá, khóa, cổng, ngân sách, ước tính USD, việc còn thiếu.
     SanSang { ma: String },
+    /// Hội đồng thẩm định, biên tập, chấm điểm truyện (tiền kỳ). Giai đoạn: phan_tich, phan_bien,
+    /// viet_lai, cham_diem, xuat_ho_so hoặc tat_ca. Mặc định 3 chương đầu.
+    HoiDong {
+        ma: String,
+        #[arg(default_value = "tat_ca")]
+        giai_doan: String,
+        /// Chương bắt đầu (đếm từ 1).
+        #[arg(long)]
+        tu: Option<usize>,
+        /// Chương kết thúc (gồm cả chương này).
+        #[arg(long)]
+        den: Option<usize>,
+        /// Cả truyện (mọi chương). Rất tốn nếu chạy thật: xem --uoc-tinh trước.
+        #[arg(long)]
+        ca_truyen: bool,
+        /// Chỉ in ước tính chi phí, không chạy gì.
+        #[arg(long)]
+        uoc_tinh: bool,
+    },
     /// Mở/đóng cổng API trả phí. Chỉ chủ dự án, chạy tay, có hỏi xác nhận.
     Cong {
         #[command(subcommand)]
@@ -187,6 +206,46 @@ fn chay(l: Lenh) -> KetQua<()> {
             let cfg = CauHinh::nap(&goc)?;
             let da = du_an::tim_du_an(&cfg, &ma)?;
             in_san_sang(&novelstudio::cai_dat::san_sang(&cfg, &da));
+            Ok(())
+        }
+        Viec::HoiDong {
+            ma,
+            giai_doan,
+            tu,
+            den,
+            ca_truyen,
+            uoc_tinh,
+        } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let pv = hoi_dong::PhamVi::tao(&da, tu, den, ca_truyen)?;
+            let ut = hoi_dong::uoc_tinh(&cfg, &da, pv, &giai_doan, true);
+            println!(
+                "Chương {}-{}: {} lần gọi Claude, tối đa {} USD, dự kiến {} USD ({} USD/chương).",
+                pv.tu,
+                pv.den,
+                ut["so_lan_goi"],
+                ut["usd_toi_da"],
+                ut["usd_du_kien"],
+                ut["usd_moi_chuong_du_kien"]
+            );
+            for (gd, v) in ut["theo_giai_doan"].as_object().into_iter().flatten() {
+                println!(
+                    "  {gd:<10} {} lần, tối đa {} USD, dự kiến {} USD {}",
+                    v["so_lan_goi"], v["usd_toi_da"], v["usd_du_kien"], v["model"]
+                );
+            }
+            if ut["gia_chua_xac_minh"]
+                .as_array()
+                .is_some_and(|a| !a.is_empty())
+            {
+                println!("  Giá chưa xác minh: {}", ut["gia_chua_xac_minh"]);
+            }
+            if uoc_tinh {
+                return Ok(());
+            }
+            let kq = hoi_dong::chay(&cfg, &da, &giai_doan, pv, &mut |s| println!("- {s}"))?;
+            println!("{}", serde_json::to_string_pretty(&kq)?);
             Ok(())
         }
         Viec::Cong { viec } => {

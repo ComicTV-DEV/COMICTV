@@ -234,3 +234,33 @@ Giao diện làm lại thành 4 trang, nền tối, điều hướng bên trái 
 - **Cài đặt sản xuất** (`#/cai-dat`): chia nhóm Viết, Hình, Giọng đọc, Nhạc nền.
 
 API mới: `GET /api/bang_dieu_khien` (chỉ đọc) và `POST /api/ket_noi/<ncc>/khoa` (ghi khóa), trong `src/bang_dieu_khien.rs`. Cổng, ngân sách, xác minh giá vẫn chỉ bằng dòng lệnh. Mẫu bố cục tham khảo cách các phần mềm quản lý sản xuất phim (Flow Production Tracking/ShotGrid) hiện trạng thái theo từng shot, và nguyên tắc "hiện giá trước khi bấm chạy" của các app tạo video AI.
+
+## Hội đồng thẩm định, biên tập và chấm điểm truyện (15/12/2026)
+
+Làm TRƯỚC khi chuyển thể (tiền kỳ), tách riêng khỏi 9 bước làm phim. Trong app: Xưởng sản xuất → thẻ **Thẩm định truyện**. Dòng lệnh: `NovelStudio.exe hoi-dong <MA> [giai_doan] [--tu N --den M | --ca-truyen] [--uoc-tinh]`.
+
+Đã có trước đây và được tận dụng (không làm trùng): bước 2 Visual Bible (nay trích thêm tuổi, tâm lý, động cơ, quá khứ, quan hệ, thay đổi của nhân vật; loại vật phẩm/vũ khí/trang phục; kiến trúc; thời đại; quy luật thế giới; sự kiện; phân cảnh; hội đồng dùng chung đúng request và bộ kiểm này), bộ điều phối job (cổng, ngân sách, không gửi lại mù), thư mục `02_danh_gia_truyen` (trước bỏ trống).
+
+Năm giai đoạn, chạy theo lô 3 chương (đổi bằng `hoi_dong.so_chuong_moi_lo`):
+
+| Giai đoạn | Làm gì | Gọi Claude mỗi lô 3 chương |
+|---|---|---|
+| `phan_tich` | Hồ sơ từng chương (Haiku, như bước 2) | 3 |
+| `phan_bien` | 12 chuyên gia đọc độc lập: văn học, biên kịch, đạo diễn, thế giới, tâm lý, đối thoại, mỹ thuật, bối cảnh, phục trang, đạo cụ, lịch sử, logic. Chủ tọa ghi chỗ bất đồng, chốt vấn đề, phương án (giữ / nâng cấp / cắt) và chỉ dẫn viết lại từng chương | 12 + 1 |
+| `viet_lai` | Viết lại từng chương theo phương án; giữ tiêu đề chương, cấm tóm tắt (bản mới phải dài ít nhất 60% bản gốc) | 3 |
+| `cham_diem` | Hai giám khảo độc lập (biên tập viên NXB, nhà sản xuất phim) chấm bản gốc và bản biên tập | 4 |
+| `xuat_ho_so` | 0 đồng: Character/World/Prop/Location Bible, Timeline, Scene Breakdown, mâu thuẫn chờ duyệt, tiểu thuyết đã biên tập, báo cáo tổng hợp | 0 |
+
+Khung chấm (src/cham_diem.rs): 11 tiêu chí, trọng số cộng 100: cốt truyện 14, logic 12, nhân vật 12, cảm xúc 10, cấu trúc 8, nhịp độ 8, đối thoại 8, văn phong 8, nhất quán 8, tiềm năng điện ảnh 6, sức hấp dẫn 6. Điểm giám khảo chỉ bị luật hạ, không bao giờ được nâng:
+
+- Trích dẫn bằng chứng được máy đối chiếu từng chữ với văn bản; trích bịa không tính. Không có trích dẫn kiểm được → tối đa 7; chỉ 1 → tối đa 8,9.
+- Lỗi còn mở đặt trần: P0 → 4, P1 → 7, một P2 → 9, hai P2 → 8,5, ba P3 → 9,4. Còn P0 ở đâu đó → tổng tối đa 5.
+- Hai giám khảo lệch quá 1,5 điểm → lấy điểm thấp, ghi "bất đồng, cần người đọc lại". Làm tròn luôn xuống 0,1.
+- "Đạt mục tiêu" chỉ khi: tổng ≥ 9,5, mọi tiêu chí ≥ 9, không bất đồng, và mọi phần là Claude thật. Giả lập không bao giờ đạt (tối đa 8, chỉ đo 3 tiêu chí máy đo được).
+- Báo cáo có kế hoạch nâng điểm xếp theo trọng số × khoảng cách tới 9,5, kèm đề xuất sửa cụ thể; tiêu chí tụt sau biên tập được ghi rõ.
+
+Tiền: chạy thật chỉ khi cổng `anthropic` mở; trước khi gửi gì, cận trên của phần còn lại phải nằm trong ngân sách còn lại của truyện, không thì dừng và báo số. Việc đã xong được dùng lại, không trả lần hai. Cổng đóng thì giả lập 0 đồng, và bản giả lập không bao giờ ghi đè kết quả thật. Model đổi trong `cau_hinh.json`: `"hoi_dong": {"model_chuyen_gia", "model_chu_toa", "model_viet_lai", "model_giam_khao_a", "model_giam_khao_b", "chuyen_gia": [...], "so_chuong_moi_lo": 3}` (mặc định Sonnet 5.5; muốn rẻ hơn có thể bớt chuyên gia).
+
+Ước tính với giá Sonnet 5.5 $2/$10 và Haiku 5.5 $0,10/$0,50 (lệnh `--uoc-tinh` cho số chính xác theo truyện của anh): một lô 3 chương khoảng 26 lần gọi. NV001 có 1.426 chương: chạy cả truyện là hàng chục nghìn lần gọi và vài trăm USD; nên chạy thử chương 1–3 trước, đọc báo cáo, rồi mới mở rộng.
+
+Đầu ra: `02_danh_gia_truyen/` (phan_tich, hoi_dong/<lô>/bien_ban.md, ban_bien_tap, cham_diem/<lô>.md, tieu_thuyet_bien_tap.txt, bao_cao_tong_hop.json) và `03_so_tay_the_gioi/ho_so_tien_ky/` (README.md đọc được, các tệp JSON). Muốn làm phim từ bản đã biên tập: "Thêm truyện mới" rồi chọn `tieu_thuyet_bien_tap.txt` (bản gốc trong 01_tai_lieu_goc không đổi).
