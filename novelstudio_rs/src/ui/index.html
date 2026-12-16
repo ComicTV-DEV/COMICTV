@@ -243,7 +243,7 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
 
 <script>
 const H = {"X-NovelStudio": "1"};
-let tq = null, bdk = null, sd = {}, ma = null, ct = null, buocChon = null, hen = null, ss = null, caiDat = null, theCon = "san_xuat";
+let trangDangMo = null, tq = null, bdk = null, sd = {}, ma = null, ct = null, buocChon = null, hen = null, ss = null, caiDat = null, theCon = "san_xuat";
 const $ = s => document.querySelector(s);
 const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const usd = x => (Number(x) || 0).toLocaleString("vi", {maximumFractionDigits: 4});
@@ -349,12 +349,13 @@ function danhDau() {
 async function dinhTuyen() {
   clearTimeout(hen);
   const [, trang, m] = location.hash.split("/");
+  const trangTruoc = trangDangMo; trangDangMo = trang;
   try {
     if (XUONG[trang]) {
       const dau = m || ma || tq?.du_an.find(d => d.ma)?.ma;
       if (!dau) { veXuongTrong(); danhDau(); return; }
-      if (dau !== ma) { ma = dau; ss = null; buocChon = null; theCon = "san_xuat"; }
-      theCon = XUONG[trang];
+      if (dau !== ma) { ma = dau; ss = null; buocChon = null; theCon = XUONG[trang]; }
+      else if (trang !== trangTruoc) theCon = XUONG[trang];
       danhDau(); await taiChiTiet();
     } else if (trang === "ket-noi") { danhDau(); await moKetNoi(); }
     else if (trang === "cai-dat") { danhDau(); await moCaiDat(); }
