@@ -175,15 +175,37 @@ pub fn chi_theo_nha_cung_cap(su_kien: &[Value], tu: Option<&str>) -> BTreeMap<St
             ncc_cua_job.insert(j.to_string(), n.to_string());
         }
     }
+    // Một lượt gửi (job, lần thử) thuộc về mốc theo lúc GỬI (chi phí dự kiến được ghi ngay trước khi gửi),
+    // không theo lúc ghi chi phí thực tế: lượt gửi trước mốc đã nằm trong số dư anh đọc được.
+    let khoa = |e: &Value| {
+        (
+            e["job_id"].as_str().unwrap_or_default().to_string(),
+            e["du_lieu"]["lan_thu"].as_i64().unwrap_or(0),
+        )
+    };
+    let mut luc_gui: BTreeMap<(String, i64), String> = BTreeMap::new();
+    for e in su_kien {
+        if matches!(
+            e["loai"].as_str(),
+            Some("chi_phi_du_kien" | "chi_phi_thuc_te")
+        ) {
+            let l = e["luc"].as_str().unwrap_or_default().to_string();
+            let cu = luc_gui.entry(khoa(e)).or_insert_with(|| l.clone());
+            if e["loai"] == "chi_phi_du_kien" || l < *cu {
+                *cu = l;
+            }
+        }
+    }
     let mut theo_ncc: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for e in su_kien {
-        let sau_moc = tu.is_none_or(|t| e["luc"].as_str().is_some_and(|l| l >= t));
-        if !sau_moc
-            || !matches!(
-                e["loai"].as_str(),
-                Some("chi_phi_du_kien" | "chi_phi_thuc_te")
-            )
-        {
+        if !matches!(
+            e["loai"].as_str(),
+            Some("chi_phi_du_kien" | "chi_phi_thuc_te")
+        ) {
+            continue;
+        }
+        let sau_moc = tu.is_none_or(|t| luc_gui.get(&khoa(e)).is_some_and(|l| l.as_str() >= t));
+        if !sau_moc {
             continue;
         }
         if let Some(n) = e["job_id"].as_str().and_then(|j| ncc_cua_job.get(j)) {
@@ -273,5 +295,10 @@ mod tests {
         let tu = chi_theo_nha_cung_cap(&sk, Some("2026-12-05T00:00:00Z"));
         assert!((tu["anthropic"] - 0.7).abs() < 1e-9);
         assert!((tu["gemini_anh"] - 0.1).abs() < 1e-9);
+        // Gửi trước mốc, chi phí thực tế ghi sau mốc: đã nằm trong số dư đọc được, không trừ lại.
+        let tu = chi_theo_nha_cung_cap(&sk, Some("2026-12-10T00:00:00Z"));
+        assert!((tu["gemini_anh"] - 0.1).abs() < 1e-9);
+        let tu = chi_theo_nha_cung_cap(&sk, Some("2026-12-10T00:00:01Z"));
+        assert!(!tu.contains_key("gemini_anh"), "{tu:?}");
     }
 }

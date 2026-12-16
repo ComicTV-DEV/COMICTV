@@ -151,7 +151,9 @@ fn uoc_tinh(cfg: &CauHinh, ncc: &str, tep: &Value) -> Value {
 
 // ------------------------------------------------------------------ Hỏi số dư thật
 
-static BO_NHO: Mutex<Option<HashMap<String, (Instant, Value)>>> = Mutex::new(None);
+/// Bộ nhớ đệm theo nhà cung cấp: (lúc hỏi, hash khóa, phản hồi thô, lúc hỏi dạng chữ).
+type MucDem = (Instant, String, Result<Value, String>, String);
+static BO_NHO: Mutex<Option<HashMap<String, MucDem>>> = Mutex::new(None);
 
 fn tac_tu(goc_url: &str) -> ureq::Agent {
     #[allow(deprecated)]
@@ -222,7 +224,10 @@ pub fn doc_meshy(
 
 /// Đọc phản hồi `/account/costs` của Kling: cộng phần còn lại của các gói đang dùng (status online).
 pub fn doc_kling(v: &Value) -> Value {
-    if v["code"].as_i64().is_some_and(|c| c != 0) {
+    if v["code"].as_i64() != Some(0) || !v["data"]["resource_pack_subscribe_infos"].is_array() {
+        if v["code"].as_i64() == Some(0) {
+            return json!({"loai": "api", "trang_thai": "loi", "loi": "phản hồi Kling không có danh sách gói tài nguyên"});
+        }
         return json!({"loai": "api", "trang_thai": "loi",
             "loi": format!("Kling báo lỗi {}: {}", v["code"], v["message"].as_str().unwrap_or(""))});
     }
@@ -252,24 +257,15 @@ pub fn doc_kling(v: &Value) -> Value {
         "ghi_chu": format!("Số dư thật từ Kling (trễ tới 12 giờ). Cảnh báo khi còn dưới {}% các gói đang dùng.", (TI_LE_CANH_BAO_KLING * 100.0) as u32)})
 }
 
-fn hoi_that(cfg: &CauHinh, ncc: &str, khoa: &str, tep: &Value) -> Value {
-    let kq = match ncc {
+/// Hỏi máy chủ, trả phản hồi thô (đã kiểm HTTP 200 và JSON).
+fn hoi_tho(ncc: &str, khoa: &str) -> Result<Value, String> {
+    match ncc {
         meshy::NCC => goc_url(
             meshy::BIEN_URL_TEST,
             meshy::URL_CHINH_THUC,
             meshy::url_hop_le,
         )
-        .and_then(|u| goi_get(&u, "/openapi/v2/balance", khoa))
-        .map(|v| {
-            let model = crate::mo_hinh_3d::model(cfg);
-            let g = &cfg.nha_cung_cap["nha_cung_cap"][ncc]["bang_gia"][&model];
-            let usd_moi_credit = g["input_usd_moi_trieu"].as_f64().unwrap_or(0.02 * 1e6) / 1e6;
-            let credit = g["credit_moi_mo_hinh"].as_u64().unwrap_or(30);
-            let nguong = tep[ncc]["nguong_usd"]
-                .as_f64()
-                .unwrap_or(NGUONG_MAC_DINH_USD);
-            doc_meshy(&v, usd_moi_credit, credit, nguong)
-        }),
+        .and_then(|u| goi_get(&u, "/openapi/v2/balance", khoa)),
         _ => goc_url(
             kling::BIEN_URL_TEST,
             kling::URL_CHINH_THUC,
@@ -283,28 +279,51 @@ fn hoi_that(cfg: &CauHinh, ncc: &str, khoa: &str, tep: &Value) -> Value {
                 &format!("/account/costs?start_time={tu}&end_time={den}"),
                 khoa,
             )
-            .map(|v| doc_kling(&v))
         }),
-    };
-    let mut v = kq.unwrap_or_else(|e| json!({"loai": "api", "trang_thai": "loi", "loi": e}));
-    v["luc_hoi"] = json!(bay_gio_utc());
-    v
+    }
+}
+
+/// Diễn giải phản hồi thô theo cấu hình và ngưỡng HIỆN TẠI (đổi ngưỡng thì thấy ngay, không chờ hỏi lại).
+fn dien_giai(cfg: &CauHinh, ncc: &str, tho: &Result<Value, String>, tep: &Value) -> Value {
+    match tho {
+        Err(e) => json!({"loai": "api", "trang_thai": "loi", "loi": e}),
+        Ok(v) if ncc == meshy::NCC => {
+            let model = crate::mo_hinh_3d::model(cfg);
+            let g = &cfg.nha_cung_cap["nha_cung_cap"][ncc]["bang_gia"][&model];
+            let usd_moi_credit = g["input_usd_moi_trieu"].as_f64().unwrap_or(0.02 * 1e6) / 1e6;
+            let credit = g["credit_moi_mo_hinh"].as_u64().unwrap_or(30);
+            let nguong = tep[ncc]["nguong_usd"]
+                .as_f64()
+                .unwrap_or(NGUONG_MAC_DINH_USD);
+            doc_meshy(v, usd_moi_credit, credit, nguong)
+        }
+        Ok(v) => doc_kling(v),
+    }
 }
 
 fn so_du_api(cfg: &CauHinh, ncc: &str, khoa: Option<String>, lam_moi: bool, tep: &Value) -> Value {
     let Some(khoa) = khoa else {
         return json!({"loai": "api", "trang_thai": "chua_co_khoa", "ghi_chu": "Dán khóa API để app tự đọc số dư."});
     };
+    // Khóa đổi thì không dùng kết quả của khóa cũ (so bằng hash, không giữ khóa trong bộ nhớ đệm).
+    let dau_khoa = crate::tien_ich::sha256_chuoi(&khoa);
     let mut bn = BO_NHO.lock().unwrap_or_else(|e| e.into_inner());
     let bn = bn.get_or_insert_with(HashMap::new);
-    if let Some((luc, v)) = bn.get(ncc) {
+    if let Some((luc, dk, tho, luc_hoi)) = bn.get(ncc)
+        && *dk == dau_khoa
+    {
         let tuoi = luc.elapsed();
-        if tuoi < CACH_TOI_THIEU || (!lam_moi && tuoi < GIU_KET_QUA && v["trang_thai"] != "loi") {
-            return v.clone();
+        if tuoi < CACH_TOI_THIEU || (!lam_moi && tuoi < GIU_KET_QUA && tho.is_ok()) {
+            let mut v = dien_giai(cfg, ncc, tho, tep);
+            v["luc_hoi"] = json!(luc_hoi);
+            return v;
         }
     }
-    let v = hoi_that(cfg, ncc, &khoa, tep);
-    bn.insert(ncc.to_string(), (Instant::now(), v.clone()));
+    let tho = hoi_tho(ncc, &khoa);
+    let luc_hoi = bay_gio_utc();
+    let mut v = dien_giai(cfg, ncc, &tho, tep);
+    v["luc_hoi"] = json!(luc_hoi);
+    bn.insert(ncc.to_string(), (Instant::now(), dau_khoa, tho, luc_hoi));
     v
 }
 
@@ -360,9 +379,15 @@ mod tests {
         assert_eq!(r["trang_thai"], "sap_het");
         assert_eq!(r["goi"].as_array().unwrap().len(), 2);
         assert_eq!(
-            doc_kling(&json!({"code": 0, "data": {}}))["trang_thai"],
+            doc_kling(&json!({"code": 0, "data": {"resource_pack_subscribe_infos": []}}))["trang_thai"],
             "het"
         );
+        // Phản hồi lạ: báo lỗi, không báo "hết tiền".
+        assert_eq!(
+            doc_kling(&json!({"code": 0, "data": {}}))["trang_thai"],
+            "loi"
+        );
+        assert_eq!(doc_kling(&json!({"data": null}))["trang_thai"], "loi");
         assert_eq!(
             doc_kling(&json!({"code": 1201, "message": "x"}))["trang_thai"],
             "loi"

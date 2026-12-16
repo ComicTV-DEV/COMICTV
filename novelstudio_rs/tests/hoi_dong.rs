@@ -428,6 +428,22 @@ fn hoi_dong_gia_lap_roi_chay_that_qua_cong() {
         hoi_dong::uoc_tinh(&cfg_moi, &a, pv, "tat_ca", true)["so_lan_goi"],
         1 + 3 + 2
     );
+    // Kết luận chủ tọa làm bằng lời nhắc cũ (dấu không có phiên bản): ước tính biết chủ tọa sẽ gửi lại,
+    // kéo theo viết lại và chấm bản biên tập.
+    let p_dau = a
+        .p(&format!(
+            "02_danh_gia_truyen/claude/chu_toa/{lo}/chu_toa.yeu_cau.json"
+        ))
+        .unwrap();
+    let dau_moi = std::fs::read_to_string(&p_dau).unwrap();
+    let mut dau_cu: Value = serde_json::from_str(&dau_moi).unwrap();
+    dau_cu.as_object_mut().unwrap().remove("phien_ban");
+    std::fs::write(&p_dau, dau_cu.to_string()).unwrap();
+    assert_eq!(
+        hoi_dong::uoc_tinh(&cfg, &a, pv, "tat_ca", true)["so_lan_goi"],
+        1 + 3 + 2
+    );
+    std::fs::write(&p_dau, dau_moi).unwrap();
     // Đổi hướng viết lại: 3 chương viết lại + 2 giám khảo chấm bản biên tập phải chạy lại; đổi về thì dùng lại.
     hoi_dong::chon_huong(&a, lo, "dien_anh", None).unwrap();
     assert_eq!(

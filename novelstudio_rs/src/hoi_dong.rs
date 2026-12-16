@@ -340,6 +340,17 @@ fn dep_giam_khao(ban: &str, ten: &[String]) -> Vec<String> {
 
 /// Kết quả thô `rel` còn dùng lại được (không phải gửi lại): có kết quả, cùng model/effort,
 /// mọi bước trước nó đọc đều còn dùng được và kết quả của chúng không đổi kể từ khi gửi.
+/// Phiên bản lời nhắc + schema của từng loại bước. Tăng khi đổi lời nhắc/schema: kết quả cũ có request
+/// khác nên chay_job sẽ gửi lại, ước tính phải biết điều đó. Dấu cũ không ghi phiên bản = 1.
+/// Chủ tọa = 2 từ khi thêm `huong_viet_lai`.
+fn phien_ban_khung(rel: &str) -> u64 {
+    if rel.starts_with(&format!("{THU_MUC_THO}/chu_toa/")) {
+        2
+    } else {
+        1
+    }
+}
+
 fn con_dung(
     da: &DuAn,
     rel: &str,
@@ -351,6 +362,7 @@ fn con_dung(
         return false;
     };
     da.p(rel).is_ok_and(|p| p.exists())
+        && d["phien_ban"].as_u64().unwrap_or(1) == phien_ban_khung(rel)
         && d["model"] == c.model.as_str()
         && d["effort"] == c.effort.as_str()
         && deps.iter().all(|r| {
@@ -397,7 +409,7 @@ fn goi_claude(
     let job = chay_job(&bdp, NCC, &ten_gd, muc, hanh_dong, rq, usd)?;
     let rel = rel_tho(thu_muc, muc);
     let kq = doc_json(&da.p(&rel)?)?;
-    let dau = json!({"model": model, "effort": effort,
+    let dau = json!({"model": model, "effort": effort, "phien_ban": phien_ban_khung(&rel),
         "sha_ket_qua": sha256_chuoi(&serde_json::to_string(&kq)?), "phu_thuoc": phu_thuoc});
     ghi_json_nguyen_tu(&da.p(&rel_dau(&rel))?, &dau)?;
     Ok((kq, job, model))

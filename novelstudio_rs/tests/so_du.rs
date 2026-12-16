@@ -133,6 +133,12 @@ fn so_du_va_trang_nap_tien() {
     // Mở lại trang ngay: dùng kết quả đã giữ, không hỏi lại.
     so_du(&cfg, false);
     assert_eq!(da_nhan.lock().unwrap().len(), so_lan);
+    // Đổi ngưỡng Meshy: trạng thái đổi ngay theo ngưỡng mới, không hỏi lại máy chủ.
+    ghi_so_du(&cfg, "meshy", 0.0, Some(1.0)).unwrap();
+    let v = so_du(&cfg, false);
+    assert_eq!(v["meshy"]["trang_thai"], "du");
+    assert_eq!(v["meshy"]["nguong_usd"], json!(1.0));
+    assert_eq!(da_nhan.lock().unwrap().len(), so_lan);
     // Chỉ GET, không gửi gì khác.
     assert!(
         da_nhan
