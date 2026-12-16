@@ -418,7 +418,7 @@ async function taiChiTiet() {
 
 function trangThaiTacVu(tv) {
   if (!tv) return "Bấm từng khung phim để xem và chạy từng bước.";
-  const ten = tv.viec === "tat_ca" ? "Cả quy trình" : tv.viec.startsWith("phim:") ? (VIEC_PHIM[tv.viec.slice(5)] || tv.viec) : tv.viec.startsWith("hoi_dong:") ? "Hội đồng thẩm định (" + (GD_HD[tv.viec.slice(9)] || tv.viec.slice(9)) + ")" : (ct.buoc.find(b => b.ma === tv.viec)?.ten || tv.viec);
+  const ten = tv.viec === "tat_ca" ? "Cả quy trình" : tv.viec.startsWith("phim:") ? (VIEC_PHIM[tv.viec.slice(5)] || tv.viec) : tv.viec.startsWith("hoi_dong:") ? "Hội đồng thẩm định (" + ({...GD_HD, bien_tap: "Biên tập văn học"}[tv.viec.slice(9)] || tv.viec.slice(9)) + ")" : (ct.buoc.find(b => b.ma === tv.viec)?.ten || tv.viec);
   const cuoi = tv.nhat_ky.length ? ": " + e(tv.nhat_ky[tv.nhat_ky.length - 1]) : "";
   if (!tv.xong) return `<b>Đang chạy ${e(ten)}</b>${cuoi}. Bước dựng phim mất vài phút.`;
   return tv.loi ? `<b>${e(ten)}</b> dừng vì lỗi (xem bên dưới).` : `<b>${e(ten)}</b> đã xong.`;
@@ -589,6 +589,10 @@ async function theThamDinh(dangChay) {
       Cả truyện ${d.so_chuong_truyen.toLocaleString("vi")} chương: tối đa ${ca.usd_toi_da ?? "—"} USD, dự kiến ${ca.usd_du_kien ?? "—"} USD (≈ ${ca.usd_moi_chuong_du_kien ?? "—"} USD/chương).
       ${u.gia_chua_xac_minh?.length ? `<br>Giá chưa xác minh: ${e(u.gia_chua_xac_minh.join(", "))}.` : ""} ${that ? "Chạy thật bị chặn nếu tối đa vượt ngân sách còn lại của truyện." : "Đang đóng cổng nên chạy sẽ là giả lập, 0 đồng."}</div>
     <div class="hang" style="margin-top:12px">${Object.entries(GD_HD).map(([k, t]) => `<button class="nut ${k === "tat_ca" ? "chinh" : "nhe"}" ${dangChay ? "disabled" : ""} onclick="chayHd('${k}')">${t}</button>`).join("")}</div>`;
+  const bt = d.bien_tap_van || {};
+  h += `<div class="bao on" style="margin-top:12px"><b>Biên tập văn học</b> (nên chạy trước Viết lại): đánh dấu từng chỗ văn thiếu tự nhiên trong chương ${hdTu}–${hdDen}, mỗi chỗ có trích dẫn nguyên văn, vị trí, lý do và gợi ý sửa; bước Viết lại sửa đúng các chỗ đó. Bản gốc không đổi.
+    ${bt.cong_mo ? `Claude đọc ${bt.so_chuong} chương, ${bt.loi_gia ? "chưa tính được chi phí vì giá model chưa xác minh (lệnh xac-minh-gia)" : "tối đa <b>" + bt.usd_toi_da + " USD</b>"} (${e(bt.model)}).` : "Cổng Claude đóng: chỉ máy đánh dấu (0 đồng)."} Kết quả: 02_danh_gia_truyen/bien_tap_van/&lt;chương&gt;.md
+    <div class="hang" style="margin-top:8px"><button class="nut nhe" ${dangChay ? "disabled" : ""} onclick="chayHd('bien_tap')">Đánh dấu đoạn văn cần sửa</button></div></div>`;
   h += `<div class="cuon-bang"><table style="margin-top:16px"><thead><tr><th>Lô</th><th>Phân tích</th><th>Chuyên gia</th><th>Chủ tọa</th><th>Biên tập</th><th>Điểm gốc</th><th>Điểm biên tập</th></tr></thead><tbody>` +
     d.lo.map(l => `<tr><td>${e(l.ma)}</td><td>${l.phan_tich.length}/${l.chuong.length} ${NG(l.phan_tich[0])}</td><td>${l.chuyen_gia}/${d.chuyen_gia.length}</td><td>${NG(l.chu_toa)}</td>
       <td>${l.bien_tap.length}/${l.chuong.length} ${NG(l.bien_tap[0])}</td><td>${diemHd(l.cham_diem?.goc)}</td><td>${diemHd(l.cham_diem?.bien_tap)}${l.cham_diem?.tieu_chi_tut?.length ? ` <span class="chua">tụt: ${e(l.cham_diem.tieu_chi_tut.join(", "))}</span>` : ""}</td></tr>`).join("") + `</tbody></table></div>`;
@@ -611,20 +615,21 @@ async function chayHd(gd) { try { await api(`/api/du_an/${ma}/hoi_dong/${gd}?tu=
 
 
 /* ---------- Hãng phim 3D ---------- */
-const VIEC_PHIM = {bible: "Dựng 7 Bible", qa: "QA từng shot", dung_3d: "Dựng animatic 3D (Blender)", tham_chieu: "Vẽ ảnh tham chiếu nhân vật"};
+const VIEC_PHIM = {bible: "Dựng 7 Bible", qa: "QA từng shot", dung_3d: "Dựng animatic 3D (Blender)", tham_chieu: "Vẽ ảnh tham chiếu nhân vật", thi_giac: "Kiểm hình bằng AI"};
 const TT_CD = {xong: ["xanh", "Xong"], mot_phan: ["vang", "Một phần"], dang_duyet: ["vang", "Đang duyệt"], gia_lap: ["xam", "Giả lập"], san_sang_cong_cu: ["vang", "Có công cụ"], chua_co_cong_cu: ["do", "Thiếu công cụ"], chua_chay: ["xam", "Chưa chạy"], chua_co: ["xam", "Chưa có"]};
 const TT_SHOT = {loi: ["do", "Còn lỗi"], cho_duyet: ["vang", "Chờ duyệt"], da_duyet: ["xanh", "Đã duyệt"], het_han_duyet: ["vang", "Đổi sau khi duyệt"]};
 async function theHangPhim(dangChay) {
   const d = await api(`/api/du_an/${ma}/hang_phim`);
-  const q = d.qa_shot, a = d.animatic, u = d.uoc_tinh_tham_chieu || {};
+  const q = d.qa_shot, a = d.animatic, u = d.uoc_tinh_tham_chieu || {}, tg = d.uoc_tinh_thi_giac || {};
   const clip = {};
   (a?.shots || []).forEach(s => clip[s.ma_shot] = s);
   const nut = (v, t, chinh, tat) => `<button class="nut ${chinh ? "chinh" : "nhe"}" ${dangChay || tat ? "disabled" : ""} onclick="chayPhim('${v}')">${t}</button>`;
   let h = `<section class="khoi"><header><h2>Hãng phim 3D</h2><span class="chip ${d.blender ? "xanh" : "do"}">${d.blender ? e(d.blender.phien_ban) : "Chưa thấy Blender"}</span></header>
     <p class="ghi">Bible giữ nhân vật, bối cảnh, ánh sáng nhất quán. Animatic 3D dựng cảnh khối bằng Blender theo đúng cỡ cảnh, tiêu cự, góc, chuyển động máy và ánh sáng trong kịch bản (0 đồng). Mọi shot phải được người duyệt trước bản dựng cuối.</p>
-    <div class="hang">${nut("bible", "Dựng 7 Bible")}${nut("qa", "QA từng shot")}${nut("dung_3d", "Dựng animatic 3D", true, !d.blender)}${nut("tham_chieu", "Vẽ ảnh tham chiếu", false, !u.cong_mo || !u.so_nhan_vat)}</div>
+    <div class="hang">${nut("bible", "Dựng 7 Bible")}${nut("qa", "QA từng shot")}${nut("dung_3d", "Dựng animatic 3D", true, !d.blender)}${nut("tham_chieu", "Vẽ ảnh tham chiếu", false, !u.cong_mo || !u.so_nhan_vat)}${nut("thi_giac", "Kiểm hình bằng AI", false, !tg.cong_mo || !tg.so_shot || tg.loi_gia)}</div>
     ${d.blender ? "" : `<div class="bao canh" style="margin-top:12px">Cài Blender (miễn phí, <a href="https://www.blender.org/download/" target="_blank" rel="noopener">blender.org</a>) rồi mở lại trang này. App tự tìm trong Program Files; cài chỗ khác thì ghi đường dẫn blender.exe vào <code>media.blender</code>.</div>`}
     <p class="nho" style="margin-top:10px">Ảnh tham chiếu: ${u.loi ? e(u.loi) : u.so_nhan_vat ? `${u.so_nhan_vat} nhân vật cần vẽ (${e((u.nhan_vat || []).join(", "))}), tối đa ${u.usd_toi_da} USD qua Gemini${u.cong_mo ? "" : ". Cổng Gemini đang đóng: mở ở Kết nối API"}.` : "không có nhân vật cần vẽ (Character Bible chưa tả ngoại hình, hoặc anh đã chốt ảnh)."}
+    Kiểm hình bằng AI: ${tg.so_shot ? `${tg.so_shot} shot có hình, ${tg.loi_gia ? "chưa tính được chi phí vì giá model chưa xác minh (lệnh xac-minh-gia)" : "tối đa " + tg.usd_toi_da + " USD"} qua Claude (${e(tg.model)})${tg.cong_mo ? "" : ". Cổng Claude đang đóng: mở ở Kết nối API"}.` : e(tg.ly_do || "chưa có hình ở bước 5.")} Kết quả là gợi ý cho người duyệt, không thay phê duyệt.<br>
     Dựng phim bằng animatic: <b>${d.dung_3d_bat ? "đang bật" : "đang tắt"}</b> (đổi ở <a href="#/cai-dat">Cài đặt sản xuất</a>).</p></section>`;
   h += `<section class="khoi" style="margin-top:16px"><h2>Dây chuyền 14 công đoạn</h2><div class="cuon-bang"><table style="margin-top:8px"><thead><tr><th>Công đoạn</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead><tbody>` +
     d.cong_doan.map(c => { const [m, t] = TT_CD[c.trang_thai] || ["xam", c.trang_thai]; return `<tr><td>${e(c.ten)}</td><td><span class="chip ${m}">${t}</span></td><td class="nho">${e(c.ghi_chu)}</td></tr>`; }).join("") + `</tbody></table></div></section>`;
@@ -639,7 +644,7 @@ async function theHangPhim(dangChay) {
         return `<tr><td><input type="checkbox" name="shot" value="${e(s.ma_shot)}" ${duyetDuoc ? "" : "disabled"} aria-label="Chọn ${e(s.ma_shot)}"></td><td><b>${e(s.ma_shot)}</b></td>
         <td>${c ? `<video src="${tep(c.clip)}" poster="${tep(c.khung_giua)}" controls preload="none" style="width:200px;border-radius:4px;background:#000"></video>` : `<span class="nho">chưa có animatic</span>`}</td>
         <td><span class="chip ${m}">${t}</span>${s.nguoi_duyet ? `<br><span class="nho">${e(s.nguoi_duyet)}</span>` : ""}</td><td>${s.diem_trung_binh_may ?? "—"}</td>
-        <td class="nho">${(s.loi || []).map(l => `<div><b>[${e(l.muc_do)}] ${e(l.tieu_chi)}</b>: ${e(l.mo_ta)}. Sửa: ${e(l.de_xuat_sua)}</div>`).join("") || "không có lỗi máy phát hiện"}</td></tr>`; }).join("") +
+        <td class="nho">${(s.loi || []).map(l => `<div><b>[${e(l.muc_do)}] ${e(l.tieu_chi)}</b>: ${e(l.mo_ta)}. Sửa: ${e(l.de_xuat_sua)}</div>`).join("") || "không có lỗi máy phát hiện"}${s.goi_y_ai ? `<div style="margin-top:6px"><b>AI thị giác:</b> ${e(s.goi_y_ai.tom_tat)}${(s.goi_y_ai.loi || []).map(l => `<div>[${e(l.muc_do)}] ${e(l.tieu_chi)} tại ${e(l.vi_tri)}: ${e(l.mo_ta)}. Sửa: ${e(l.de_xuat_sua)}</div>`).join("")}</div>` : ""}</td></tr>`; }).join("") +
       `</tbody></table></div>
       <div class="hang" style="margin-top:12px"><label>Người duyệt <input name="nguoi" required minlength="2" maxlength="80" autocomplete="name" placeholder="Họ tên anh"></label>
         <label style="flex:1">Ghi chú <input name="ghi_chu" maxlength="300" style="width:100%"></label>

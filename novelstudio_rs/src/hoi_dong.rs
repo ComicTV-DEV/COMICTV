@@ -962,7 +962,7 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
             khong_bang_chung = loai_bo.clone();
             let dna = van_phong::tom_tat_cho_prompt(&van_phong::style_dna(goc, &ten_lo));
             let nd = format!(
-                "{dna}\n\nPhương án hội đồng (JSON):\n{}\n\nChỉ dẫn cho chương này:\n{}\n\nVấn đề đã chốt của chương (JSON):\n{}\n\nPhê bình BỊ LOẠI vì trích dẫn không có trong chương (KHÔNG được sửa theo các điểm này, kể cả khi phương án hay chỉ dẫn nhắc lại; mọi thay đổi phải dựa vào vấn đề đã chốt ở trên hoặc giữ nguyên bản gốc) (JSON):\n{}\n\nHồ sơ phân tích lô (JSON):\n{}\n{}\n=== Chương gốc ({ten}) ===\n{goc}\n",
+                "{dna}\n\nPhương án hội đồng (JSON):\n{}\n\nChỉ dẫn cho chương này:\n{}\n\nVấn đề đã chốt của chương (JSON):\n{}\n\nPhê bình BỊ LOẠI vì trích dẫn không có trong chương (KHÔNG được sửa theo các điểm này, kể cả khi phương án hay chỉ dẫn nhắc lại; mọi thay đổi phải dựa vào vấn đề đã chốt ở trên hoặc giữ nguyên bản gốc) (JSON):\n{}\n\nHồ sơ phân tích lô (JSON):\n{}\n{}{}\n=== Chương gốc ({ten}) ===\n{goc}\n",
                 serde_json::to_string(&k["phuong_an"])?,
                 chi_dan
                     .iter()
@@ -976,6 +976,13 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
                     String::new()
                 } else {
                     format!("\nĐoạn cuối chương trước (đã viết lại, để nối mạch):\n{duoi_truoc}\n")
+                },
+                match crate::bien_tap_van::cho_viet_lai(da, ten, goc) {
+                    Some(ds) => format!(
+                        "\nCác chỗ văn biên tập viên đã đánh dấu thiếu tự nhiên (trích nguyên văn bản gốc; sửa đúng những chỗ này theo gợi ý, vẫn giữ sự kiện và giọng tác giả) (JSON):\n{}\n",
+                        serde_json::to_string(&ds)?
+                    ),
+                    None => String::new(),
                 },
             );
             let mut c = hd.viet_lai.clone();

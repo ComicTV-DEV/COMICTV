@@ -234,7 +234,9 @@ async fn hoi_dong_tt(
     let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
         let (c, da) = mo(&st, &ma)?;
         let pv = crate::hoi_dong::PhamVi::tao(&da, q.tu, q.den, q.ca_truyen)?;
-        Ok(crate::hoi_dong::trang_thai(&c, &da, pv))
+        let mut v = crate::hoi_dong::trang_thai(&c, &da, pv);
+        v["bien_tap_van"] = crate::bien_tap_van::uoc_tinh(&c, &da, pv);
+        Ok(v)
     })
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
@@ -261,6 +263,7 @@ async fn hang_phim_tt(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<
             Err(e) => json!({"loi": e.to_string()}),
         };
         v["bible"] = doc(&format!("{}/muc_luc.json", crate::bible_phim::THU_MUC));
+        v["uoc_tinh_thi_giac"] = crate::qa_thi_giac::uoc_tinh(&c, &da);
         Ok(v)
     })
     .await
@@ -274,7 +277,7 @@ async fn hang_phim_chay(
     State(st): State<St>,
     UrlPath((ma, viec)): UrlPath<(String, String)>,
 ) -> Tl<Json<Value>> {
-    if !["bible", "qa", "dung_3d", "tham_chieu"].contains(&viec.as_str()) {
+    if !["bible", "qa", "dung_3d", "tham_chieu", "thi_giac"].contains(&viec.as_str()) {
         return Err(LoiHttp(
             StatusCode::NOT_FOUND,
             format!("không có việc '{viec}'"),
@@ -286,6 +289,11 @@ async fn hang_phim_chay(
             "bible" => crate::bible_phim::ghi(&c, &da),
             "qa" => crate::qa_phim::ghi_bao_cao(&c, &da),
             "dung_3d" => crate::dung_3d::dung(&c, &da, &mut |s| bao(s)),
+            "thi_giac" => {
+                let kq = crate::qa_thi_giac::chay(&c, &da, &mut |s| bao(s))?;
+                crate::qa_phim::ghi_bao_cao(&c, &da)?;
+                Ok(kq)
+            }
             _ => crate::hinh_anh::tao_tham_chieu(&c, &da),
         }
     })
@@ -338,6 +346,9 @@ async fn hoi_dong_chay(
         move |st, ma, bao| {
             let (c, da) = mo(st, ma).map_err(|e| Loi::DuAn(e.1))?;
             let pv = crate::hoi_dong::PhamVi::tao(&da, q.tu, q.den, q.ca_truyen)?;
+            if giai_doan == "bien_tap" {
+                return crate::bien_tap_van::chay(&c, &da, pv, &mut |s| bao(s));
+            }
             crate::hoi_dong::chay(&c, &da, &giai_doan, pv, &mut |s| bao(s))
         },
     )

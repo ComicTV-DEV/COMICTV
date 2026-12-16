@@ -438,6 +438,8 @@ fn phong_nen(boi_canh: &str, trong_nha: bool, phia: f64, bang_mau: &[V3]) -> Vec
 struct Bible {
     nhan_vat: Vec<Value>,
     bang_mau: Vec<V3>,
+    /// slug tên nhân vật -> (đường dẫn tuyệt đối tệp GLB/glTF, sha256).
+    mo_hinh: BTreeMap<String, (String, String)>,
 }
 
 fn doc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Bible> {
@@ -454,9 +456,35 @@ fn doc_bible(cfg: &CauHinh, da: &DuAn) -> KetQua<Bible> {
         .iter()
         .filter_map(mau_trong)
         .collect();
+    let mut mo_hinh = BTreeMap::new();
+    for n in mang(&nv["nhan_vat"]) {
+        let Some(rel) = n["mo_hinh_3d"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        let ten = n["ten"].as_str().unwrap_or("");
+        let duoi = rel.rsplit('.').next().unwrap_or("").to_lowercase();
+        if duoi != "glb" && duoi != "gltf" {
+            return Err(Loi::DuAn(format!(
+                "mô hình 3D của {ten} phải là tệp .glb hoặc .gltf: {rel}"
+            )));
+        }
+        let p = crate::duong_dan::giai_quyet(&da.thu_muc, rel, true)
+            .map_err(|e| Loi::DuAn(format!("mô hình 3D của {ten} ({rel}) không dùng được: {e}")))?;
+        let b = std::fs::read(&p)
+            .map_err(|e| Loi::DuAn(format!("không đọc được mô hình 3D {rel}: {e}")))?;
+        mo_hinh.insert(
+            crate::tien_ich::tao_slug(ten),
+            (p.display().to_string(), sha256_bytes(&b)),
+        );
+    }
     Ok(Bible {
         nhan_vat: mang(&nv["nhan_vat"]),
         bang_mau,
+        mo_hinh,
     })
 }
 
@@ -520,6 +548,12 @@ fn ke_hoach_shot(sh: &Value, b: &Bible, k: &KhungRender) -> Option<Value> {
             json!({"ten": ten, "loai": "nhan_vat", "vi_tri": v(vt), "cao_m": r4(cao),
             "mau": v(mau), "huong_rad": r4(huong), "trong_bible": bnv.is_some()}),
         );
+        if let (Some((tep, sha)), Some(k)) = (
+            b.mo_hinh.get(&crate::tien_ich::tao_slug(ten)),
+            khoi.last_mut(),
+        ) {
+            k["mo_hinh"] = json!({"tep": tep, "sha256": sha});
+        }
     }
     for (i, ten) in mang(&da["dao_cu"])
         .iter()
@@ -856,13 +890,15 @@ pub fn dung(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Val
         so_render += 1;
         ket.push(json!({"ma_shot": ma, "clip": rel_clip, "khung_giua": rel_khung, "so_khung": n,
             "thoi_luong": sh["thoi_luong"], "bam": sh["bam"], "dong_co": xong["shots"][0]["dong_co"],
-            "blender": xong["blender"]}));
+            "blender": xong["blender"],
+            "mo_hinh_3d": xong["mo_hinh_da_nap"].clone(),
+            "canh_bao": xong["canh_bao"].clone()}));
     }
     std::fs::remove_dir_all(&tam)?;
     let kq = json!({"tap": TAP, "nguon_tao": NGUON, "blender": phien_ban,
         "khung": kh["khung"], "luc": bay_gio_utc(), "giay_render": (bat_dau.elapsed().as_secs_f64() * 10.0).round() / 10.0,
         "so_shot_render": so_render, "shots": ket,
-        "ghi_chu": "Animatic: nhân vật là khối thay thế (thân, đầu, mũi chỉ hướng nhìn). Kiểm bố cục, ống kính, chuyển động máy, ánh sáng; chưa phải hình cuối."});
+        "ghi_chu": "Animatic: nhân vật có mô hình 3D (phim.nhan_vat.<tên>.mo_hinh_3d) thì dùng mô hình, còn lại là khối thay thế (thân, đầu, mũi chỉ hướng nhìn). Kiểm bố cục, ống kính, chuyển động máy, ánh sáng; chưa phải hình cuối."});
     ghi_json_nguyen_tu(&da.p(REL_KET_QUA)?, &kq)?;
     Ok(
         json!({"so_shot": ket.len(), "so_shot_render": so_render, "blender": kq["blender"], "giay_render": kq["giay_render"],
@@ -934,6 +970,7 @@ mod tests {
                 json!({"ten": "Tô Bình", "chieu_cao_cm": 180, "mau_nhan_dang": "#ff0000"}),
             ],
             bang_mau: vec![],
+            mo_hinh: BTreeMap::new(),
         }
     }
 

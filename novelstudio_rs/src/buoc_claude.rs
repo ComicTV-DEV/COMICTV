@@ -77,11 +77,10 @@ pub(crate) fn uoc_tinh_usd(cfg: &CauHinh, request: &Value) -> KetQua<f64> {
         .as_f64()
         .unwrap_or(2.3);
     let so_ky_tu = request["system"].as_str().map_or(0, |s| s.chars().count())
-        + request["messages"][0]["content"]
-            .as_str()
-            .map_or(0, |s| s.chars().count())
+        + so_ky_tu_noi_dung(&request["messages"][0]["content"])
         + request["output_config"].to_string().chars().count();
-    let vao = chi_phi::uoc_tinh_token(so_ky_tu, k)?;
+    let vao =
+        chi_phi::uoc_tinh_token(so_ky_tu, k)? + so_anh(&request["messages"]) * TOKEN_MOI_ANH_TOI_DA;
     // Ngưỡng bậc giá phải dựa trên cận trên chắc chắn: số token không vượt số byte UTF-8
     // (cộng phần khung tin nhắn), nên không bao giờ lọt bậc cao mà vẫn tưởng giá thường.
     let so_byte = request["system"].as_str().map_or(0, str::len)
@@ -592,7 +591,8 @@ pub fn buoc_kich_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
 // ------------------------------------------------------------------ dùng chung
 
 pub(crate) fn bo_dieu_phoi<'a>(cfg: &'a CauHinh, da: &'a DuAn) -> KetQua<BoDieuPhoi<'a>> {
-    let api: Arc<dyn BoChuyenDoi> = Arc::new(ClaudeApi::tu_cau_hinh(cfg)?);
+    let api: Arc<dyn BoChuyenDoi> =
+        Arc::new(ClaudeApi::tu_cau_hinh(cfg)?.voi_du_an(da.thu_muc.clone()));
     let mut bdp = BoDieuPhoi::new(cfg, da);
     bdp.bo_chuyen_doi.insert(NCC.into(), api);
     Ok(bdp)
@@ -744,6 +744,34 @@ pub fn uoc_tinh_voi(cfg: &CauHinh, da: &DuAn, bo_qua_cong: bool) -> Value {
         "bible": mot(yeu_cau_bible(cfg, da).map(|d| d.into_iter().map(|(_, r)| r).collect())),
         "kich_ban": mot(yeu_cau_kich_ban(cfg, da).map(|r| vec![r])),
         "ghi_chu": "Cận trên: tính đủ max_tokens đầu ra. Việc đã chạy xong với cùng nội dung không bị tính lại."})
+}
+
+/// Cận trên số token của một ảnh gửi Claude (ảnh lớn được thu nhỏ phía máy chủ; ~1.600 token với ảnh
+/// 1,15 MP, model mới nhận ảnh nét hơn tới ~4.800). Lấy 5.000 cho chắc: dự trù thừa, không thiếu.
+pub(crate) const TOKEN_MOI_ANH_TOI_DA: u64 = 5000;
+
+/// Số ký tự chữ trong nội dung tin nhắn (chuỗi, hoặc mảng khối có khối `text`).
+fn so_ky_tu_noi_dung(c: &Value) -> usize {
+    match c {
+        Value::String(s) => s.chars().count(),
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|k| k["text"].as_str())
+            .map(|s| s.chars().count())
+            .sum(),
+        _ => 0,
+    }
+}
+
+/// Số khối ảnh trong các tin nhắn.
+fn so_anh(messages: &Value) -> u64 {
+    messages
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|m| m["content"].as_array().into_iter().flatten())
+        .filter(|k| k["type"] == "image")
+        .count() as u64
 }
 
 #[cfg(test)]

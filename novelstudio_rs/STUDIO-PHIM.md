@@ -73,6 +73,37 @@ Kiểm: test đơn vị cho quang học (khoảng cách theo tiêu cự), luật
 
 Hiệu năng: máy không GPU (render phần mềm) mất khoảng 10 phút cho 1.700 khung ở 320x180. Máy có card đồ họa nhanh hơn nhiều lần; khung mặc định 1280x720, chỉnh ở Cài đặt.
 
+## 3c. Giai đoạn 3 (đã làm)
+
+| Phần | Tệp | Làm gì |
+|---|---|---|
+| Kiểm hình bằng AI | `src/qa_thi_giac.rs`, `src/claude.rs` | Claude xem khung hình bước 5 của từng shot, so với khối điện ảnh, Character Bible và ảnh tham chiếu (tối đa 2), báo lỗi nhìn thấy được (mặt, tóc, trang phục, ánh sáng, cỡ cảnh, bố cục, liên tục, cảm xúc) kèm vị trí trong khung, mức P0-P3 và cách sửa. Tốn tiền: sau cổng `anthropic`, giá đã xác minh, ngân sách, nhật ký. Ảnh chỉ ghi trong request bằng đường dẫn + sha256, bộ chuyển đổi đọc ảnh lúc gửi; ảnh không đổi thì không gửi lại. Mỗi ảnh dự trù 5.000 token. Mặc định `claude-haiku-5-5` (`qa_thi_giac.model`). Kết quả là gợi ý hiện cạnh shot trong QA, không hạ điểm máy và không thay phê duyệt của người. |
+| Biên tập văn học | `src/bien_tap_van.rs`, `hoi_dong` | Trước khi viết lại: đánh dấu từng chỗ văn thiếu tự nhiên trong chương, có trích nguyên văn, vị trí (đoạn, ký tự), loại, lý do, gợi ý sửa. Máy luôn chạy (0 đồng): cụm sáo mòn nặng, câu dồn cụm khuôn mẫu hoặc gọi tên cảm xúc, chồng từ nhấn mạnh, ba câu liền cùng mở đầu. Cổng Claude mở thì biên tập viên Claude (`claude-sonnet-5-5`, `bien_tap_van.model`) đọc cả chương kèm Style DNA của chính bản gốc; trích dẫn không có nguyên văn bị loại. Bước Viết lại của hội đồng nhận các chỗ đã kiểm được (khi bản gốc chưa đổi) và sửa đúng chỗ đó. Ra `02_danh_gia_truyen/bien_tap_van/<chương>.json` và `.md`. |
+| Nhân vật 3D thật | `dung_3d`, `blender/dung_canh.py`, `bible_phim` | Ghi `phim.nhan_vat.<tên>.mo_hinh_3d` = đường dẫn tệp `.glb`/`.gltf` trong dự án (ví dụ tải từ Meshy, Sketchfab hoặc tự dựng). Animatic nhập mô hình, đặt chân chạm sàn, chỉnh đúng chiều cao Bible, giữ hướng và chuyển động; nhân vật chưa có mô hình vẫn là khối. Đổi tệp mô hình thì shot được render lại. Nhập lỗi thì dùng khối và ghi lý do vào `canh_bao` của shot. Bảng công đoạn "Modeling" cho biết nhân vật nào đã có mô hình. |
+| Giao diện | `ui.rs`, `index.html` | Nút "Kiểm hình bằng AI" (có ước tính USD) và gợi ý AI trong bảng QA ở thẻ Hãng phim 3D; khối "Biên tập văn học" (nút "Đánh dấu đoạn văn cần sửa", có ước tính) ở thẻ Thẩm định truyện. |
+
+Lệnh mới:
+
+```
+NovelStudio.exe qa-thi-giac NV001 --uoc-tinh   # ước tính, không gửi gì
+NovelStudio.exe qa-thi-giac NV001              # kiểm hình (cần cổng anthropic)
+NovelStudio.exe bien-tap NV001 --tu 1 --den 3  # đánh dấu đoạn văn (cổng đóng: chỉ máy, 0 đồng)
+```
+
+Ví dụ gắn mô hình 3D trong `01_cau_hinh/cau_hinh.json`:
+
+```json
+"phim": {"nhan_vat": {"Tô Bình": {"chieu_cao_cm": 175, "mo_hinh_3d": "05_thu_vien_dung_chung/mo_hinh/to_binh.glb"}}}
+```
+
+Kiểm: máy chủ Claude giả cho kiểm hình (cổng đóng từ chối, giá chưa xác minh dừng trước khi gửi, ảnh base64 PNG đúng thứ tự, nhật ký không chứa dữ liệu ảnh, chạy lại không gửi, ảnh đổi thì chỉ gửi lại shot đó, khóa không lọt) và cho biên tập (máy 0 đồng khi cổng đóng, trích dẫn bịa bị loại, viết lại chỉ nhận chỗ kiểm được, bản gốc không đổi); render thật bằng Blender 4.0.2 với tệp GLB (mô hình hiện trong khung, đổi tệp thì mã băm đổi).
+
+Chưa làm ở giai đoạn này và vì sao:
+- Gọi Meshy API để tự tạo mô hình: cần khóa trả phí và giá đã xác minh; hiện anh tải GLB từ trang Meshy rồi ghi đường dẫn là đủ.
+- Khẩu hình Rhubarb: cần tải công cụ Rhubarb Lip Sync (miễn phí, MIT) về máy; chờ anh đồng ý.
+- Rig và thư viện động tác: mô hình GLB đã rig vẫn nhập được nhưng app chưa điều khiển xương; nhân vật chỉ di chuyển theo khối điện ảnh.
+- Blender bản Debian thiếu numpy nên không nhập được glTF (bản Windows chính thức có sẵn, không ảnh hưởng máy anh).
+
 ## 4. Kiến trúc đích
 
 ```
@@ -157,9 +188,9 @@ Phần cứng:
 4. ✅ Giai đoạn 2: nút trên giao diện cho Bible, QA shot, duyệt shot.
 
 **SHOULD HAVE**
-5. Giai đoạn 3: nhân vật chính 3D (Meshy hoặc TRELLIS.2), rig, thư viện động tác, khẩu hình Rhubarb, render Blender có nhân vật thật.
-6. Giai đoạn 3: QA bằng AI thị giác (Claude đọc ảnh render so với Character Bible), sau cổng và ngân sách như các bước trả phí khác; vẫn cần người duyệt cuối.
-7. Biên tập văn học: bước Claude đánh dấu từng đoạn thiếu tự nhiên (có vị trí, lý do) trước khi viết lại.
+5. 🟡 Giai đoạn 3 (một phần): nhân vật chính 3D (Meshy hoặc TRELLIS.2), rig, thư viện động tác, khẩu hình Rhubarb, render Blender có nhân vật thật. Đã có: nhập mô hình GLB vào animatic. Chưa: gọi Meshy API, rig, khẩu hình.
+6. ✅ Giai đoạn 3: QA bằng AI thị giác (Claude đọc ảnh render so với Character Bible), sau cổng và ngân sách như các bước trả phí khác; vẫn cần người duyệt cuối.
+7. ✅ Biên tập văn học: bước Claude đánh dấu từng đoạn thiếu tự nhiên (có vị trí, lý do) trước khi viết lại.
 8. Phủ phong cách bằng video AI lên render Blender cho shot quan trọng.
 
 **OPTIONAL**
@@ -169,8 +200,7 @@ Phần cứng:
 
 ## 8. Chưa làm và chưa kiểm (nói thẳng)
 
-- Blender đã chạy thật (animatic khối). Meshy, rig, khẩu hình vẫn ở mức nghiên cứu và kiến trúc.
+- Blender đã chạy thật (animatic khối, nhập GLB). Meshy API, rig, khẩu hình vẫn chưa làm.
 - Chưa chạy bước 4 với Claude thật để xem khối điện ảnh có đủ hay; test dùng máy chủ Claude giả.
 - QA máy chưa chấm được chuyển động và vật lý (cần hình động): luôn cần người xem rồi duyệt.
 - Danh sách 32 cụm "văn AI" là bộ khởi đầu, đo tương đối với bản gốc; cần chỉnh theo phản hồi khi đọc bản viết lại thật.
-- PR này xây trên nhánh của PR 9 (hội đồng thẩm định, chưa gộp). Gộp PR 9 trước rồi mới gộp PR này.

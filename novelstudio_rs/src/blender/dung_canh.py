@@ -9,6 +9,9 @@ import sys
 import bpy
 from mathutils import Euler, Quaternion, Vector
 
+CANH_BAO = []
+DA_NAP = []
+
 
 def doc_tham_so():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -70,9 +73,54 @@ def khoi_hop(ten, vi_tri, kich_thuoc, mau):
     return o
 
 
+def nap_mo_hinh(k, goc):
+    """Nhập mô hình GLB/glTF của nhân vật, đặt chân chạm sàn, cao đúng cao_m, gắn vào goc.
+    Trả về False nếu nhập lỗi (animatic dùng khối thay thế, ghi lý do vào xong.json)."""
+    truoc = set(bpy.data.objects)
+    try:
+        bpy.ops.import_scene.gltf(filepath=k["mo_hinh"]["tep"])
+    except Exception as e:  # noqa: BLE001 - mọi lỗi nhập đều quay về khối thay thế
+        dong = [d.strip() for d in str(e).splitlines() if "Error" in d]
+        CANH_BAO.append(f"{k['ten']}: không nhập được mô hình 3D ({dong[-1] if dong else e})")
+        return False
+    moi = [o for o in bpy.data.objects if o not in truoc]
+    luoi = [o for o in moi if o.type == "MESH"]
+    if not luoi:
+        CANH_BAO.append(f"{k['ten']}: tệp mô hình không có lưới (mesh)")
+        for o in moi:
+            bpy.data.objects.remove(o, do_unlink=True)
+        return False
+    bpy.context.view_layer.update()
+    diem = [o.matrix_world @ Vector(g) for o in luoi for g in o.bound_box]
+    zmin = min(p.z for p in diem)
+    zmax = max(p.z for p in diem)
+    cx = (min(p.x for p in diem) + max(p.x for p in diem)) / 2
+    cy = (min(p.y for p in diem) + max(p.y for p in diem)) / 2
+    ty_le = k["cao_m"] / max(zmax - zmin, 1e-6)
+    goc_nhap = [o for o in moi if o.parent is None or o.parent not in moi]
+    for o in goc_nhap:
+        o.location = ((o.location.x - cx) * ty_le, (o.location.y - cy) * ty_le, (o.location.z - zmin) * ty_le)
+        o.scale = (o.scale.x * ty_le, o.scale.y * ty_le, o.scale.z * ty_le)
+        o.parent = goc
+    DA_NAP.append(k["ten"])
+    return True
+
+
 def nhan_vat(k):
     cao = k["cao_m"]
     x, y, z = k["vi_tri"]
+    if "mo_hinh" in k:
+        bpy.ops.object.empty_add(location=(0, 0, 0))
+        goc = bpy.context.active_object
+        goc.name = k["ten"]
+        if nap_mo_hinh(k, goc):
+            goc.location = (x, y, z)
+            goc.rotation_euler = Euler((0.0, 0.0, k["huong_rad"]))
+            for kf in k.get("di_chuyen", []):
+                goc.location = kf["vi_tri"]
+                goc.keyframe_insert("location", frame=kf["khung"])
+            return goc
+        bpy.data.objects.remove(goc, do_unlink=True)
     m = vat_lieu(k["ten"], k["mau"])
     bpy.ops.mesh.primitive_cylinder_add(radius=cao * 0.13, depth=cao * 0.78, location=(x, y, z + cao * 0.39))
     than = bpy.context.active_object
@@ -208,7 +256,7 @@ def main():
         dong_co = dung_shot(cfg, sh, ra)
         ket.append({"ma_shot": sh["ma_shot"], "so_khung": sh["so_khung"], "dong_co": dong_co})
     with open(os.path.join(ra, "xong.json"), "w", encoding="utf-8") as f:
-        json.dump({"blender": bpy.app.version_string, "shots": ket}, f, ensure_ascii=False)
+        json.dump({"blender": bpy.app.version_string, "shots": ket, "canh_bao": CANH_BAO, "mo_hinh_da_nap": DA_NAP}, f, ensure_ascii=False)
 
 
 main()

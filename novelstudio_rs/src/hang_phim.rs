@@ -759,6 +759,30 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
                 Some(_) => ("gia_lap", "đã dựng nhưng còn phần giả lập".into()),
                 None => ("chua_chay", "chưa dựng phim (bước 7)".into()),
             },
+            "modeling" => {
+                let da_nap: std::collections::BTreeSet<String> = animatic
+                    .as_ref()
+                    .and_then(|a| a["shots"].as_array().cloned())
+                    .unwrap_or_default()
+                    .iter()
+                    .flat_map(|s| s["mo_hinh_3d"].as_array().cloned().unwrap_or_default())
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect();
+                if da_nap.is_empty() {
+                    (
+                        "chua_co",
+                        "chưa có mô hình 3D: đặt tệp .glb (ví dụ tải từ Meshy) rồi ghi đường dẫn vào phim.nhan_vat.<tên>.mo_hinh_3d; animatic sẽ dùng thay khối".into(),
+                    )
+                } else {
+                    (
+                        "mot_phan",
+                        format!(
+                            "animatic đã dùng mô hình 3D của: {}; nhân vật khác vẫn là khối",
+                            da_nap.into_iter().collect::<Vec<_>>().join(", ")
+                        ),
+                    )
+                }
+            }
             "concept_art" => match doc(da, &format!("{}/muc_luc.json", crate::bible_phim::THU_MUC))
             {
                 Some(m) => (
@@ -782,7 +806,7 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
                 (Some(a), _) => (
                     "mot_phan",
                     format!(
-                        "animatic 3D khối thay thế đã render ({} shot, {}); nhân vật 3D thật ở giai đoạn 3",
+                        "animatic 3D đã render ({} shot, {}); nhân vật chưa có mô hình .glb là khối thay thế",
                         a["shots"].as_array().map_or(0, Vec::len),
                         a["blender"].as_str().unwrap_or("Blender")
                     ),

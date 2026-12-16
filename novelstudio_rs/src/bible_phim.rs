@@ -160,6 +160,8 @@ fn character_bible(cfg: &CauHinh, vb: &Value, hs: Option<&Value>) -> Value {
                 "dac_diem_khong_doi": c["dac_diem_khong_doi"].clone(),
                 "giong_noi": c["giong_noi"].clone(),
                 "anh_tham_chieu": c["anh_tham_chieu"].clone(),
+                // Mô hình 3D của nhân vật (GLB/glTF do người chọn, ví dụ tải từ Meshy): animatic dùng thay khối.
+                "mo_hinh_3d": c["mo_hinh_3d"].clone(),
             });
             let thieu = can_bo_sung(
                 &o,
