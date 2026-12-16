@@ -31,7 +31,7 @@ const GIAI_DOAN: &str = "hinh_gemini";
 const MODEL_MAC_DINH: &str = "gemini-3.1-flash-lite-image";
 const PHONG_CACH_MAC_DINH: &str = "Cinematic digital illustration in a polished Chinese web-novel \
 anime style, rich lighting, consistent character designs across shots.";
-const DUOI_ANH: [&str; 3] = ["png", "jpg", "webp"];
+pub(crate) const DUOI_ANH: [&str; 3] = ["png", "jpg", "webp"];
 const GIAI_DOAN_CLIP: &str = "clip_kling";
 const CLIP_GIAY: u64 = 5;
 
@@ -52,7 +52,7 @@ pub(crate) fn cau_hinh_anh(cfg: &CauHinh) -> (String, String) {
     )
 }
 
-fn mo_ta_shot(shot: &Value) -> String {
+pub(crate) fn mo_ta_shot(shot: &Value) -> String {
     ["mo_ta_hinh", "loi_dan", "phu_de", "chu"]
         .iter()
         .filter_map(|k| shot[k].as_str())
@@ -160,7 +160,7 @@ fn yeu_cau(cfg: &CauHinh, da: &DuAn, shots: &[Value]) -> KetQua<Vec<(String, Val
 }
 
 /// USD của một ảnh theo giá niêm yết, cộng token prompt (cận trên theo số byte). Giá chưa xác minh -> lỗi.
-fn uoc_tinh_usd(cfg: &CauHinh, rq: &Value) -> KetQua<f64> {
+pub(crate) fn uoc_tinh_usd(cfg: &CauHinh, rq: &Value) -> KetQua<f64> {
     let gia = chi_phi::bang_gia(&cfg.nha_cung_cap, NCC, rq["model"].as_str().unwrap_or(""))?;
     Ok(chi_phi::usd_token(gia, 1, token_prompt_toi_da(rq), 0, 0))
 }
@@ -184,7 +184,7 @@ fn tim_anh(da: &DuAn, ma_shot: &str) -> KetQua<Option<String>> {
 }
 
 /// Giải mã ảnh và nhận dạng theo byte đầu (không tin mime khai báo). Trả (đuôi, byte).
-fn giai_ma(ph: &Value) -> Result<(&'static str, Vec<u8>), String> {
+pub(crate) fn giai_ma(ph: &Value) -> Result<(&'static str, Vec<u8>), String> {
     let a = ph["data"].as_str().ok_or("thiếu dữ liệu ảnh")?;
     let b = B64
         .decode(a)
@@ -546,7 +546,7 @@ fn rel_clip(da: &DuAn, ma_shot: &str) -> String {
     )
 }
 
-fn giai_ma_clip(ph: &Value) -> Result<Vec<u8>, String> {
+pub(crate) fn giai_ma_clip(ph: &Value) -> Result<Vec<u8>, String> {
     let a = ph["mp4"].as_str().ok_or("thiếu dữ liệu clip")?;
     let b = B64
         .decode(a)

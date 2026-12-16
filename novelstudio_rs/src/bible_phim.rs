@@ -401,10 +401,17 @@ fn gan_mo_hinh_da_tao(da: &DuAn, nv: &mut Value) {
         {
             continue;
         }
+        // Nhân vật có động tác chọn trong Bible: dùng bản Meshy có động tác đi (bản có xương thường đứng yên).
+        let muon_dong_tac = n["dong_tac"].as_str().is_some_and(|s| !s.trim().is_empty());
         let Some(rel) = mang(&ml["nhan_vat"])
             .into_iter()
             .find(|m| m["ten"] == n["ten"])
-            .and_then(|m| m["tep"].as_str().map(String::from))
+            .and_then(|m| {
+                let di_bo = m["tep_di_bo"]
+                    .as_str()
+                    .filter(|r| muon_dong_tac && da.p(r).is_ok_and(|p| p.is_file()));
+                di_bo.or(m["tep"].as_str()).map(String::from)
+            })
         else {
             continue;
         };

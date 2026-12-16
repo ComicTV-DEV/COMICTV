@@ -22,6 +22,7 @@ fn tao_goc(goc: &Path) {
 fn shot(ma: &str, chuong: &str, nguoi: &str, nv: &[&str]) -> Value {
     json!({"ma_shot": ma, "chuong": chuong, "loai": "anh", "thoi_luong": 2.0, "chuyen_dong": "tinh",
         "loi_dan": "Ta mở cửa hàng rồi.", "phu_de": "Ta mở cửa hàng rồi.", "nguoi_noi": nguoi,
+        "loai_loi": if nguoi.is_empty() { "dan" } else { "thoai" },
         "dien_anh": {"canh": 1, "co_canh": "MCU", "goc_may": "ngang_mat", "tieu_cu_mm": 50, "chuyen_dong_may": "tinh",
             "bo_cuc": "mot_phan_ba", "anh_sang": "tu_nhien", "nhiet_mau_k": 5600, "do_sau_truong_anh": "vua",
             "chuyen_canh": "cat", "huong_truc": "trai_sang_phai", "thoi_gian": "ngay", "boi_canh": "Cửa hàng thú cưng",
@@ -49,11 +50,15 @@ fn khau_hinh_theo_loi_thoai_vao_animatic() {
         quy_trinh::chay_buoc(&cfg, &da, b).unwrap();
     }
     let ten: Vec<String> = da.chuong_nguon().into_iter().take(1).collect();
+    let mut dan_co_nguoi_noi = shot("C01S04", &ten[0], "Tô Bình", &["Tô Bình"]);
+    dan_co_nguoi_noi["loai_loi"] = json!("dan");
     let kb = json!({"tap": "tap01", "nguon_tao": "claude", "shots": [
         shot("C01S01", &ten[0], "Tô Bình", &["Tô Bình", "Lão Hắc"]),
         // Người dẫn truyện: không có trong shot -> không gắn khẩu hình.
         shot("C01S02", &ten[0], "Người dẫn", &["Tô Bình"]),
         shot("C01S03", &ten[0], "", &["Tô Bình"]),
+        // Lời dẫn ngôi thứ nhất (có người nói nhưng là lời dẫn): không mấp máy miệng.
+        dan_co_nguoi_noi,
     ]});
     ghi_json_nguyen_tu(&da.p(quy_trinh::CAC_BUOC[3].moc).unwrap(), &kb).unwrap();
 
@@ -119,7 +124,7 @@ fn khau_hinh_theo_loi_thoai_vao_animatic() {
     assert!(!ds.is_empty(), "{tb}");
     assert!(ds.iter().all(|c| c["khung"].as_u64().unwrap() <= 16));
     assert!(khoi.iter().find(|k| k["ten"] == "Lão Hắc").unwrap()["khau_hinh"].is_null());
-    for s in [1, 2] {
+    for s in [1, 2, 3] {
         assert!(
             kh["shots"][s]["khoi"]
                 .as_array()
@@ -128,6 +133,21 @@ fn khau_hinh_theo_loi_thoai_vao_animatic() {
                 .all(|k| k["khau_hinh"].is_null())
         );
     }
+
+    // Lời thoại đổi sau khi làm khẩu hình: animatic không dùng khẩu hình cũ nữa.
+    let mut kb2 = kb.clone();
+    kb2["shots"][0]["loi_dan"] = json!("Hôm nay đóng cửa.");
+    ghi_json_nguyen_tu(&da.p(quy_trinh::CAC_BUOC[3].moc).unwrap(), &kb2).unwrap();
+    let kh2 = dung_3d::ke_hoach(&cfg, &da).unwrap();
+    assert!(
+        kh2["shots"][0]["khoi"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|k| k["khau_hinh"].is_null()),
+        "khẩu hình cũ không được dùng khi lời đã đổi"
+    );
+    ghi_json_nguyen_tu(&da.p(quy_trinh::CAC_BUOC[3].moc).unwrap(), &kb).unwrap();
 
     if hang_phim::tim_blender(&cfg).is_none() {
         eprintln!("BỎ QUA phần render: máy test không có Blender");

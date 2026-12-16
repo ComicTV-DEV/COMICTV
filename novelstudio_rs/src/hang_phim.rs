@@ -168,7 +168,7 @@ pub const HOI_DONG_SAN_XUAT: [Vai; 31] = [
         "Character Animator",
         "diễn hoạt",
         "diễn hoạt nhân vật",
-        "khẩu hình theo lời thoại (Rhubarb) + động tác .glb trong animatic; clip Kling cho cảnh cao trào",
+        "khẩu hình theo lời thoại (Rhubarb) + động tác .glb trong animatic; clip Kling cho cảnh cao trào; phủ phong cách AI (Gemini + Kling) lên animatic",
         "co",
     ),
     v(
@@ -737,6 +737,7 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
     let xb = doc(da, CAC_BUOC[8].moc);
     let blender = if do_blender { tim_blender(cfg) } else { None };
     let animatic = doc(da, crate::dung_3d::REL_KET_QUA);
+    let phu = doc(da, crate::phu_phong_cach::REL_KET_QUA);
     let tt = |ma: &str| -> (&'static str, String) {
         match ma {
             "storyboard" => match (&kb, dien_anh_that, hinh_that) {
@@ -758,6 +759,19 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
                 "mot_phan",
                 "animatic 3D (Blender) đã render: xem từng shot ở bảng QA bên dưới".into(),
             ),
+            "compositing"
+                if render.as_ref().is_none_or(|r| r["nguon_tao"] != "that") && phu.is_some() =>
+            {
+                (
+                    "mot_phan",
+                    format!(
+                        "{} shot đã phủ phong cách AI lên animatic; bấm Dựng phim để thay khối bằng clip đã phủ",
+                        phu.as_ref()
+                            .and_then(|p| p["shots"].as_array())
+                            .map_or(0, Vec::len)
+                    ),
+                )
+            }
             "animatic" | "compositing" => match &render {
                 Some(r) if r["nguon_tao"] == "that" => ("xong", "đã dựng từ phần thật (2D)".into()),
                 Some(_) => ("gia_lap", "đã dựng nhưng còn phần giả lập".into()),

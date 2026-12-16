@@ -759,6 +759,13 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let clip = hinh_anh::clip_theo_shot(da)?;
     // Animatic 3D (Blender) khi bật wf7.dung_3d: thay ảnh tĩnh; clip Kling (AI thật) vẫn ưu tiên hơn khối.
     let clip_3d = crate::dung_3d::clip_neu_bat(cfg, da)?;
+    // Clip AI phủ lên animatic (giai đoạn 5) thay khối của shot đó; shot chưa phủ dùng khối hoặc ảnh bước 5.
+    let phu = match &clip_3d {
+        Some(a) => crate::phu_phong_cach::clip_theo_shot(cfg, da, a)?,
+        None => BTreeMap::new(),
+    };
+    let chua_phu_dung_anh = crate::phu_phong_cach::shot_chua_phu(cfg) == "anh_buoc_5";
+    let mut so_shot_khoi = 0usize;
     let tl_shots: Vec<Value> = shots
         .iter()
         .enumerate()
@@ -773,8 +780,16 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
                 .as_ref()
                 .map_or(s["thoi_luong"].clone(), |d| json!(d[i]));
             // Shot cao trào có clip Kling: dựng bằng clip (không chữ chạy Ken Burns).
-            let (nguon, loai) = match (clip.get(ma), clip_3d.as_ref().and_then(|m| m.get(ma))) {
-                (Some(c), _) | (None, Some(c)) => (c, "video"),
+            let khoi = clip_3d
+                .as_ref()
+                .and_then(|m| m.get(ma))
+                .filter(|_| !chua_phu_dung_anh);
+            let (nguon, loai) = match (clip.get(ma), phu.get(ma), khoi) {
+                (Some(c), _, _) | (None, Some(c), _) => (c, "video"),
+                (None, None, Some(c)) => {
+                    so_shot_khoi += 1;
+                    (c, "video")
+                }
                 _ => (nguon, "anh"),
             };
             // Chuyển cảnh theo quyết định của đạo diễn (khối dien_anh thật); kịch bản cũ hoặc giả lập
@@ -801,11 +816,20 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         &doc_json(&da.p(CAC_BUOC[4].moc)?)?,
         &lt,
     );
-    // Animatic là khối thay thế, chưa phải hình cuối: luôn tính là phần giả lập (cổng xuất bản chặn).
+    // Animatic là khối thay thế, chưa phải hình cuối: còn shot nào dựng bằng khối thì tính là phần giả lập
+    // (cổng xuất bản chặn). Mọi shot đã phủ AI hoặc thay bằng ảnh bước 5 thì phần 3D không còn khối.
     if clip_3d.is_some() {
-        thanh_phan["dung_3d"] = json!(crate::dung_3d::NGUON);
-        gia_lap.push("hình 3D khối thay thế (animatic)");
-        nguon = "gia_lap";
+        if so_shot_khoi > 0 {
+            thanh_phan["dung_3d"] = json!(crate::dung_3d::NGUON);
+            gia_lap.push("hình 3D khối thay thế (animatic)");
+            nguon = "gia_lap";
+        } else {
+            thanh_phan["dung_3d"] = json!(if phu.is_empty() {
+                "anh_buoc_5"
+            } else {
+                crate::phu_phong_cach::NGUON
+            });
+        }
     }
     let tl = json!({"project_id": da.project_id, "ten": TAP, "nguon_tao": nguon,
         "nguon_thanh_phan": thanh_phan, "phan_gia_lap": gia_lap,

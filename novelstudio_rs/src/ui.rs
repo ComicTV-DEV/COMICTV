@@ -265,6 +265,8 @@ async fn hang_phim_tt(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<
         v["bible"] = doc(&format!("{}/muc_luc.json", crate::bible_phim::THU_MUC));
         v["uoc_tinh_thi_giac"] = crate::qa_thi_giac::uoc_tinh(&c, &da);
         v["uoc_tinh_mo_hinh"] = crate::mo_hinh_3d::uoc_tinh(&c, &da);
+        v["uoc_tinh_phu"] = crate::phu_phong_cach::uoc_tinh(&c, &da);
+        v["phu_phong_cach"] = doc(crate::phu_phong_cach::REL_KET_QUA);
         v["rhubarb"] = json!(crate::khau_hinh::tim_rhubarb(&c).map(|(_, p)| p));
         v["khau_hinh"] = json!(crate::khau_hinh::da_co(&da));
         Ok(v)
@@ -288,6 +290,7 @@ async fn hang_phim_chay(
         "thi_giac",
         "khau_hinh",
         "mo_hinh",
+        "phu",
     ]
     .contains(&viec.as_str())
     {
@@ -304,6 +307,7 @@ async fn hang_phim_chay(
             "dung_3d" => crate::dung_3d::dung(&c, &da, &mut |s| bao(s)),
             "khau_hinh" => crate::khau_hinh::tao(&c, &da, &mut |s| bao(s)),
             "mo_hinh" => crate::mo_hinh_3d::tao(&c, &da, &mut |s| bao(s)),
+            "phu" => crate::phu_phong_cach::tao(&c, &da, &mut |s| bao(s)),
             "thi_giac" => {
                 let kq = crate::qa_thi_giac::chay(&c, &da, &mut |s| bao(s))?;
                 crate::qa_phim::ghi_bao_cao(&c, &da)?;

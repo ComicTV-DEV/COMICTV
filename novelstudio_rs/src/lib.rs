@@ -33,6 +33,7 @@ pub mod meshy;
 pub mod mo_hinh_3d;
 pub mod nhap_truyen;
 pub mod nhat_ky;
+pub mod phu_phong_cach;
 pub mod qa_phim;
 pub mod qa_thi_giac;
 pub mod quy_trinh;

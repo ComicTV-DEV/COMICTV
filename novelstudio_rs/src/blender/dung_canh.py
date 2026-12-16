@@ -160,7 +160,15 @@ def chay_dong_tac(k, moi):
             for t in ad.nla_tracks:
                 cac += [st.action for st in t.strips if st.action is not None]
     if not cac:
-        cac = list(bpy.data.actions)
+        # Chỉ nhận động tác nhắm vào xương của chính mô hình này (không lấy nhầm động tác của vật khác).
+        ten_xuong = {b.name for o in xuong for b in o.data.bones}
+        def cua_xuong(a):
+            for fc in fcurves_cua(a):
+                p = fc.data_path
+                if p.startswith('pose.bones["') and p.split('"')[1] in ten_xuong:
+                    return True
+            return False
+        cac = [a for a in bpy.data.actions if cua_xuong(a)]
     if not cac:
         return
     chon = next((a for a in cac if a.name == ten_muon or a.name.split("_")[0] == ten_muon), None) if ten_muon else None

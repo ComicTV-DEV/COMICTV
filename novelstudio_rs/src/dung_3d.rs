@@ -738,11 +738,11 @@ pub fn ke_hoach(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let mut ds = vec![];
     let mut bo_qua = vec![];
     for sh in &shots {
-        let khau = sh["ma_shot"].as_str().and_then(|ma| {
+        let khau = sh["ma_shot"].as_str().and_then(|_| {
             let n = ((sh["thoi_luong"].as_f64().unwrap_or(3.0).clamp(0.5, 60.0) * k.fps as f64)
                 .round() as u64)
                 .max(1);
-            crate::khau_hinh::khung_shot(da, ma, k.fps, n)
+            crate::khau_hinh::khung_shot(da, sh, k.fps, n)
         });
         match ke_hoach_shot(sh, &b, &k, khau.as_ref()) {
             Some(p) => ds.push(p),
