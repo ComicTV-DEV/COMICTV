@@ -806,7 +806,13 @@ async fn chan<T: Send + 'static>(f: impl FnOnce() -> Tl<T> + Send + 'static) -> 
 
 async fn kenh_tt(State(st): State<St>) -> Tl<Json<Value>> {
     Ok(Json(
-        chan(move || Ok(crate::tai_khoan_kenh::trang_thai(&cfg(&st)?))).await?,
+        chan(move || {
+            let c = cfg(&st)?;
+            let mut v = crate::tai_khoan_kenh::trang_thai(&c);
+            v["cong_dang"] = crate::dang_bai::trang_thai_cong_dang(&c);
+            Ok(v)
+        })
+        .await?,
     ))
 }
 

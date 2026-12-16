@@ -324,3 +324,25 @@ fn ket_noi_kenh_va_dang_bai_co_duyet() {
     dang_bai::doi_cong_dang(&cfg, None, false, "Trí").unwrap();
     assert!(!dang_bai::cong_dang_mo(&cfg, "facebook"));
 }
+
+/// Trang Tài khoản kênh đọc trạng thái cổng đăng từ /api/kenh (thiếu là trang báo lỗi JS).
+#[tokio::test]
+async fn api_kenh_co_cong_dang() {
+    use tower::ServiceExt;
+    let d = tempfile::TempDir::new().unwrap();
+    let goc = d.path().join("NovelStudio");
+    std::fs::create_dir_all(&goc).unwrap();
+    tao_goc(&goc);
+    let app = novelstudio::ui::tao_router(goc, 17890);
+    let rq = axum::http::Request::get("/api/kenh")
+        .header("host", "127.0.0.1:17890")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let tl = app.oneshot(rq).await.unwrap();
+    assert_eq!(tl.status(), 200);
+    let b = axum::body::to_bytes(tl.into_body(), 1 << 20).await.unwrap();
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    assert_eq!(v["cong_dang"]["youtube"]["mo"], false, "{v}");
+    assert_eq!(v["cong_dang"]["facebook"]["mo"], false);
+    assert!(v["nen_tang"].as_array().is_some());
+}
