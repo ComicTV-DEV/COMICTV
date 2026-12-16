@@ -42,3 +42,4 @@ pub mod tien_ich;
 pub mod trang_thai;
 pub mod ui;
 pub mod van_phong;
+pub mod vung_cam;

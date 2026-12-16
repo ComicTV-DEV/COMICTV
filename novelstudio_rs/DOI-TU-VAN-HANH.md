@@ -1,4 +1,4 @@
-# Đội tự vận hành NovelStudio (kế hoạch, chờ Trí duyệt)
+# Đội tự vận hành NovelStudio (kế hoạch, Trí đã duyệt 16/12/2026)
 
 Ngày: 16/12/2026. Gốc: `main` sau PR 16. Chưa viết code. Bổ sung cho kế hoạch Văn phòng agent (`VAN-PHONG-AGENT.md`), không thay nó.
 
@@ -80,7 +80,7 @@ Mỗi giai đoạn: viết test trước, `cargo fmt --check`, `cargo clippy -- 
 
 ## 8. Chưa chắc (kiểm khi làm)
 
-- Tác vụ định kỳ chạy phiên mới có đọc được thư mục `/mnt/project-files/` của project không; nếu không, bản tin và backlog lưu trên nhánh riêng `doi-tu-van-hanh` của repo (không có dữ liệu nhạy cảm).
+- Đã chốt: các tác vụ định kỳ chạy tiếp trong chính thread của đội, nên đọc được `/mnt/project-files/doi-tu-van-hanh/` và nhắn được anh. Luật chi tiết: `doi_tu_van_hanh/HIEN-CHUONG.md` và `QUY-TRINH.md`.
 - Repo chưa có CI GitHub Actions; quyền push tệp workflow có thể bị chặn. Khi đó test chạy trong chính phiên Kỹ thuật trước khi gộp (như các PR trước).
 - Cách đưa `bao-cao-van-hanh.json` từ máy anh lên tầng mây (GĐ3): qua thư mục máy anh đã cấp quyền hay anh tải lên; sẽ thử ở GĐ3.
 - Lượt dùng Claude của 4 tác vụ định kỳ/tuần tính vào gói của anh; nếu thấy hết lượt nhanh, Điều phối sẽ giảm nhịp và ghi vào báo cáo.
