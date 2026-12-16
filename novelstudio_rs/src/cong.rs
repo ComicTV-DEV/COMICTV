@@ -14,13 +14,14 @@ pub const HANH_DONG_QUYEN: [&str; 6] = [
     "phat_hanh_cong_khai",
     "kiem_tien",
 ];
-pub const PHAM_VI_DUYET: [&str; 6] = [
+pub const PHAM_VI_DUYET: [&str; 7] = [
     "qc",
     "phat_hanh",
     "retry",
     "go_chan",
     "thay_doi_canon",
     "uy_quyen_phat_hanh",
+    "duyet_shot",
 ];
 const NGUOI_CAM: [&str; 5] = ["ai:", "he_thong", "claude", "codex", "gia_lap"];
 

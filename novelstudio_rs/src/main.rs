@@ -3,7 +3,7 @@
 use clap::{Parser, Subcommand};
 use novelstudio::cau_hinh::{CauHinh, doi_trang_thai_cong, tim_goc, xac_minh_gia};
 use novelstudio::loi::{KetQua, Loi};
-use novelstudio::{du_an, hoi_dong, nhap_truyen, quy_trinh, ui};
+use novelstudio::{bible_phim, du_an, hang_phim, hoi_dong, nhap_truyen, qa_phim, quy_trinh, ui};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
@@ -63,6 +63,28 @@ enum Viec {
         /// Chỉ in ước tính chi phí, không chạy gì.
         #[arg(long)]
         uoc_tinh: bool,
+    },
+    /// Mô hình hãng phim: hội đồng sản xuất, dây chuyền 14 công đoạn, công cụ; có mã dự án thì kèm tiến độ.
+    HangPhim { ma: Option<String> },
+    /// Dựng 7 Bible điện ảnh (nhân vật, môi trường, đạo cụ, hoạt hình, camera, ánh sáng, màu). 0 đồng.
+    BiblePhim { ma: String },
+    /// QA điện ảnh từng shot (10 tiêu chí, lỗi có bằng chứng và cách sửa). 0 đồng.
+    QaPhim { ma: String },
+    /// Người duyệt shot sau khi xem (mã shot, hoặc tat_ca cho mọi shot đang chờ). Shot còn lỗi bị từ chối.
+    DuyetShot {
+        ma: String,
+        #[arg(required = true)]
+        shot: Vec<String>,
+        #[arg(long, default_value = "")]
+        ghi_chu: String,
+    },
+    /// Style DNA văn học của các chương (nhịp câu, thoại, giọng nhân vật) và độ lệch của bản biên tập. 0 đồng.
+    VanPhong {
+        ma: String,
+        #[arg(long)]
+        tu: Option<usize>,
+        #[arg(long)]
+        den: Option<usize>,
     },
     /// Mở/đóng cổng API trả phí. Chỉ chủ dự án, chạy tay, có hỏi xác nhận.
     Cong {
@@ -246,6 +268,66 @@ fn chay(l: Lenh) -> KetQua<()> {
             }
             let kq = hoi_dong::chay(&cfg, &da, &giai_doan, pv, &mut |s| println!("- {s}"))?;
             println!("{}", serde_json::to_string_pretty(&kq)?);
+            Ok(())
+        }
+        Viec::HangPhim { ma } => {
+            let mut v = hang_phim::mo_hinh();
+            if let Some(ma) = ma {
+                let cfg = CauHinh::nap(&goc)?;
+                let da = du_an::tim_du_an(&cfg, &ma)?;
+                v["tien_do"] = hang_phim::bang_tien_do(&cfg, &da, true);
+            }
+            println!("{}", serde_json::to_string_pretty(&v)?);
+            Ok(())
+        }
+        Viec::BiblePhim { ma } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&bible_phim::ghi(&cfg, &da)?)?
+            );
+            Ok(())
+        }
+        Viec::QaPhim { ma } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&qa_phim::ghi_bao_cao(&cfg, &da)?)?
+            );
+            println!(
+                "Báo cáo chi tiết: {}",
+                qa_phim::REL_BAO_CAO.replace(".json", ".md")
+            );
+            Ok(())
+        }
+        Viec::DuyetShot { ma, shot, ghi_chu } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let nguoi = hoi("Tên người duyệt (người thật, đã xem các shot này): ")?;
+            if hoi(&format!(
+                "Duyệt {} cho bản dựng cuối - gõ CO để xác nhận: ",
+                shot.join(", ")
+            ))? != "CO"
+            {
+                println!("Đã hủy, không đổi gì.");
+                return Ok(());
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&qa_phim::duyet(&cfg, &da, &shot, &nguoi, &ghi_chu)?)?
+            );
+            Ok(())
+        }
+        Viec::VanPhong { ma, tu, den } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let pv = hoi_dong::PhamVi::tao(&da, tu, den, false)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&hoi_dong::van_phong_pham_vi(&da, pv)?)?
+            );
             Ok(())
         }
         Viec::Cong { viec } => {

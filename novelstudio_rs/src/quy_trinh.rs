@@ -7,12 +7,14 @@ use crate::adapter::GiaLap;
 use crate::buoc_claude;
 use crate::cau_hinh::CauHinh;
 use crate::cong::{cong_phat_hanh, cong_phe_duyet, cong_qc, cong_quyen};
+use crate::dien_anh;
 use crate::dieu_phoi::{BoDieuPhoi, GiaiDoan};
 use crate::du_an::DuAn;
 use crate::dung_phim::{BoDungPhim, CongCu, KyVong, kiem_tra_video, tao_srt, tim_font};
 use crate::hinh_anh;
 use crate::loi::{KetQua, Loi};
 use crate::long_tieng;
+use crate::qa_phim;
 use crate::tien_ich::{
     bay_gio_utc, doc_json, ghi_json_nguyen_tu, ghi_van_ban_nguyen_tu, sha256_chuoi,
 };
@@ -510,14 +512,15 @@ fn buoc_kich_ban(da: &DuAn) -> KetQua<Value> {
         kich_ban.push_str(&format!("\n## {tieu_de}\n"));
         let ma = format!("C{:02}S00", ci + 1);
         shots.push(json!({"ma_shot": ma, "chuong": ten, "loai": "anh", "thoi_luong": 3.0, "chuyen_dong": "zoom_in",
-            "chu": tieu_de, "loi_dan": tieu_de, "phu_de": tieu_de}));
+            "chu": tieu_de, "loi_dan": tieu_de, "phu_de": tieu_de, "dien_anh": dien_anh::gia_lap(ci, 0, true)}));
         for (si, doan) in dong.filter(|d| d.chars().count() >= 20).take(3).enumerate() {
             let loi_dan = cau_ngan(doan);
             let tl = (loi_dan.chars().count() as f64 / 14.0).clamp(3.0, 10.0);
             let ma = format!("C{:02}S{:02}", ci + 1, si + 1);
             kich_ban.push_str(&format!("- **{ma}** ({tl:.1}s): {loi_dan}\n"));
             shots.push(json!({"ma_shot": ma, "chuong": ten, "loai": "anh", "thoi_luong": (tl * 10.0).round() / 10.0,
-                "chuyen_dong": chuyen_dong[(ci + si) % 4], "loi_dan": loi_dan, "phu_de": loi_dan}));
+                "chuyen_dong": chuyen_dong[(ci + si) % 4], "loi_dan": loi_dan, "phu_de": loi_dan,
+                "dien_anh": dien_anh::gia_lap(ci, si + 1, false)}));
         }
     }
     ghi_van_ban_nguyen_tu(&da.p("07_kich_ban/tap01_kich_ban.md")?, &kich_ban)?;
@@ -764,11 +767,25 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
                     "shot {ma} chưa có ảnh (kịch bản đổi sau bước 5?): chạy lại bước 5 \"Hình\""
                 ))
             })?;
-            let thoi_luong = tl_doc.as_ref().map_or(s["thoi_luong"].clone(), |d| json!(d[i]));
+            let thoi_luong = tl_doc
+                .as_ref()
+                .map_or(s["thoi_luong"].clone(), |d| json!(d[i]));
             // Shot cao trào có clip Kling: dựng bằng clip (không chữ chạy Ken Burns).
             let (nguon, loai) = clip.get(ma).map_or((nguon, "anh"), |c| (c, "video"));
-            Ok(json!({"ma_shot": ma, "nguon": nguon, "loai": loai, "thoi_luong": thoi_luong,
-                "chuyen_dong": s["chuyen_dong"], "chuyen_canh": if i == 0 { "cat" } else { "fade" }, "chu": s["chu"]}))
+            // Chuyển cảnh theo quyết định của đạo diễn (khối dien_anh thật); kịch bản cũ hoặc giả lập
+            // giữ cách cũ (fade giữa mọi shot).
+            let da_shot = &s["dien_anh"];
+            let chuyen_canh = if i == 0 {
+                "cat"
+            } else if da_shot.is_object() && da_shot["gia_lap"] != true {
+                dien_anh::chuyen_canh_2d(da_shot["chuyen_canh"].as_str().unwrap_or("cat"))
+            } else {
+                "fade"
+            };
+            Ok(
+                json!({"ma_shot": ma, "nguon": nguon, "loai": loai, "thoi_luong": thoi_luong,
+                "chuyen_dong": s["chuyen_dong"], "chuyen_canh": chuyen_canh, "chu": s["chu"]}),
+            )
         })
         .collect::<KetQua<_>>()?;
     // Nhạc chọn lúc dựng phim: đổi nhạc chỉ cần dựng lại, không phải lồng tiếng lại.
@@ -831,7 +848,9 @@ fn buoc_kiem_dinh(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         phieu.extend(loi);
     }
     ghi_json_nguyen_tu(&da.p(CAC_BUOC[7].moc)?, &json!(phieu))?;
-    Ok(json!({"video": tom_tat, "tong_phieu": phieu.len()}))
+    // QA điện ảnh từng shot (0 đồng) + 7 Bible: báo cáo để người xem và duyệt shot.
+    let qa = qa_phim::ghi_bao_cao(cfg, da)?;
+    Ok(json!({"video": tom_tat, "tong_phieu": phieu.len(), "qa_shot": qa}))
 }
 
 // ------------------------------------------------------------------ 9. Xuất bản (đánh giá cổng)
@@ -904,6 +923,15 @@ fn buoc_xuat_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         ));
         kq.dat = false;
     }
+    // Bản dựng cuối chỉ gồm shot đã qua QA máy VÀ được người duyệt theo đúng nội dung hiện tại.
+    let qa = qa_phim::danh_gia(cfg, da)?;
+    if qa["tat_ca_da_duyet"] != true {
+        kq.ly_do.push(format!(
+            "QA từng shot chưa xong: {} (sửa shot lỗi, xem và duyệt bằng lệnh duyet-shot, rồi chạy lại)",
+            qa["dem"]
+        ));
+        kq.dat = false;
+    }
     // Nhạc thử không chặn xuất bản (tự tạo, không vướng bản quyền) nhưng nghe kém: nhắc để anh thay.
     let mut canh_bao = vec![];
     let tl = doc_json(&da.p("12_dung_phim_va_render/tap01_timeline.json")?)?;
@@ -913,6 +941,7 @@ fn buoc_xuat_ban(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         );
     }
     let bao_cao = json!({"project_id": da.project_id, "luc": bay_gio_utc(), "video": video, "ket_luan": kq, "canh_bao": canh_bao,
+        "qa_shot": {"dem": qa["dem"], "tat_ca_da_duyet": qa["tat_ca_da_duyet"]},
         "chi_tiet": [kq_quyen, kq_qc, kq_pd, kq_uq],
         "metadata_mau": {"tieu_de": format!("{} - Tập 1", da.tieu_de()), "mo_ta": "", "the": [], "ngon_ngu": "vi",
             "cong_bo_ai": "Video có sử dụng công cụ AI tạo hình ảnh/giọng nói."}});

@@ -35,6 +35,7 @@ use crate::tien_ich::{
     bay_gio_utc, doc_json, ghi_json_nguyen_tu, ghi_van_ban_nguyen_tu, sha256_chuoi,
 };
 use crate::trang_thai::Job;
+use crate::van_phong;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -868,6 +869,10 @@ Nâng cấp theo chỉ dẫn: chiều sâu nhân vật, động cơ, cảm xúc,
 Giữ nguyên dòng tiêu đề chương ở đầu. van_ban là toàn bộ chương đã viết lại (văn xuôi, xuống dòng giữa các đoạn). \
 thay_doi liệt kê các thay đổi chính và lý do. Trả lời bằng tiếng Việt.";
 
+fn rel_van_phong(ten: &str) -> String {
+    format!("{THU_MUC}/van_phong/{}.json", goc_ten(ten))
+}
+
 fn rel_bien_tap(ten: &str) -> String {
     format!("{THU_MUC}/ban_bien_tap/{}.json", goc_ten(ten))
 }
@@ -916,6 +921,14 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
     let hd = cau_hinh_hd(cfg);
     let k = &ct["ket_luan"];
     let bible = bible_lo(da, lo);
+    // Tên nhân vật chính của lô: đo Style DNA (giọng từng nhân vật) và kiểm không mất tên khi viết lại.
+    let mut dem_ten = BTreeMap::new();
+    for (_, v) in &lo.chuong {
+        for (t, n) in dem_ten_rieng(v) {
+            *dem_ten.entry(t).or_insert(0) += n;
+        }
+    }
+    let ten_lo = van_phong::ten_chinh(&dem_ten, 10);
     let mut ds = vec![];
     let mut duoi_truoc = String::new();
     for (vi_tri, (ten, goc)) in lo.chuong.iter().enumerate() {
@@ -947,8 +960,9 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
                 .map(|x| json!({"mo_ta": x["mo_ta"], "trich_dan": x["trich_dan"]}))
                 .collect();
             khong_bang_chung = loai_bo.clone();
+            let dna = van_phong::tom_tat_cho_prompt(&van_phong::style_dna(goc, &ten_lo));
             let nd = format!(
-                "Phương án hội đồng (JSON):\n{}\n\nChỉ dẫn cho chương này:\n{}\n\nVấn đề đã chốt của chương (JSON):\n{}\n\nPhê bình BỊ LOẠI vì trích dẫn không có trong chương (KHÔNG được sửa theo các điểm này, kể cả khi phương án hay chỉ dẫn nhắc lại; mọi thay đổi phải dựa vào vấn đề đã chốt ở trên hoặc giữ nguyên bản gốc) (JSON):\n{}\n\nHồ sơ phân tích lô (JSON):\n{}\n{}\n=== Chương gốc ({ten}) ===\n{goc}\n",
+                "{dna}\n\nPhương án hội đồng (JSON):\n{}\n\nChỉ dẫn cho chương này:\n{}\n\nVấn đề đã chốt của chương (JSON):\n{}\n\nPhê bình BỊ LOẠI vì trích dẫn không có trong chương (KHÔNG được sửa theo các điểm này, kể cả khi phương án hay chỉ dẫn nhắc lại; mọi thay đổi phải dựa vào vấn đề đã chốt ở trên hoặc giữ nguyên bản gốc) (JSON):\n{}\n\nHồ sơ phân tích lô (JSON):\n{}\n{}\n=== Chương gốc ({ten}) ===\n{goc}\n",
                 serde_json::to_string(&k["phuong_an"])?,
                 chi_dan
                     .iter()
@@ -968,7 +982,12 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
             c.max_tokens = token_viet_lai(n, hd.viet_lai.max_tokens);
             let schema = doi_tuong(json!({"van_ban": chuoi(),
                 "thay_doi": mang(doi_tuong(json!({"loai": liet_ke(&LOAI_THAY_DOI), "mo_ta": chuoi(), "ly_do": chuoi()})))}));
-            let rq = tao_request(&c, HE_THONG_VIET_LAI, nd, schema);
+            let rq = tao_request(
+                &c,
+                &format!("{HE_THONG_VIET_LAI} {}", van_phong::LUAT_VIET),
+                nd,
+                schema,
+            );
             let (kq, job, model) = goi_claude(
                 cfg,
                 da,
@@ -1003,11 +1022,52 @@ fn chay_viet_lai(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value>
             &da.p(&format!("{THU_MUC}/ban_bien_tap/{}.txt", goc_ten(ten)))?,
             vb,
         )?;
+        // Kiểm độ lệch văn phong so với Style DNA bản gốc (0 đồng): bằng chứng cho biên tập viên và giám khảo.
+        let kvp = van_phong::so_sanh(goc, vb, &ten_lo);
+        let mut luu = kvp.clone();
+        luu["chuong"] = json!(ten);
+        luu["nguon_ban_moi"] = cuoi["nguon_tao"].clone();
+        luu["sha256_ban_moi"] = json!(sha256_chuoi(vb));
+        ghi_json_nguyen_tu(&da.p(&rel_van_phong(ten))?, &luu)?;
         let ky_tu: Vec<char> = vb.chars().collect();
         duoi_truoc = ky_tu[ky_tu.len().saturating_sub(1500)..].iter().collect();
-        ds.push(json!({"chuong": ten, "nguon_tao": cuoi["nguon_tao"], "ky_tu_goc": n, "ky_tu_moi": ky_tu.len()}));
+        ds.push(json!({"chuong": ten, "nguon_tao": cuoi["nguon_tao"], "ky_tu_goc": n, "ky_tu_moi": ky_tu.len(),
+            "diem_tu_nhien_may": kvp["diem_tu_nhien_may"], "loi_van_phong": kvp["phat_hien"].as_array().map_or(0, Vec::len)}));
     }
     Ok(json!({"chuong": ds}))
+}
+
+/// Style DNA từng chương trong phạm vi, kèm độ lệch của bản biên tập (nếu có và còn khớp bản gốc). 0 đồng.
+pub fn van_phong_pham_vi(da: &DuAn, pv: PhamVi) -> KetQua<Value> {
+    kiem_dau_vao(da, "kich_ban")?;
+    let ds = da.chuong_nguon();
+    let mut chuong = vec![];
+    for ten in &ds[pv.tu - 1..pv.den] {
+        chuong.push((ten.clone(), da.doc_chuong(ten)?.0));
+    }
+    let mut dem = BTreeMap::new();
+    for (_, v) in &chuong {
+        for (t, n) in dem_ten_rieng(v) {
+            *dem.entry(t).or_insert(0) += n;
+        }
+    }
+    let ten = van_phong::ten_chinh(&dem, 10);
+    let ket: Vec<Value> = chuong
+        .iter()
+        .map(|(t, goc)| {
+            let lech = doc_bien_tap(da, t, goc).map(|b| {
+                let mut v = van_phong::so_sanh(goc, b["van_ban"].as_str().unwrap_or(""), &ten);
+                v["nguon_ban_moi"] = b["nguon_tao"].clone();
+                if let Some(o) = v.as_object_mut() {
+                    o.remove("dna_goc");
+                    o.remove("dna_moi");
+                }
+                v
+            });
+            json!({"chuong": t, "style_dna": van_phong::style_dna(goc, &ten), "do_lech_ban_bien_tap": lech})
+        })
+        .collect();
+    Ok(json!({"tu": pv.tu, "den": pv.den, "ten_nhan_vat_do_giong": ten, "chuong": ket}))
 }
 
 /// Bản biên tập hợp lệ của một chương: còn khớp bản gốc hiện tại (hash).
@@ -1174,8 +1234,16 @@ fn chay_cham_diem(cfg: &CauHinh, da: &DuAn, lo: &Lo, that: bool) -> KetQua<Value
         }
     };
     let so_sanh = bien_tap.as_ref().map(|b| cham_diem::so_sanh(&goc, b));
+    // Độ lệch văn phong từng chương (máy, đã tính lúc viết lại): đưa vào báo cáo chấm điểm cạnh điểm giám khảo.
+    let van_phong: Vec<Value> = lo
+        .chuong
+        .iter()
+        .filter_map(|(t, _)| doc(da, &rel_van_phong(t)).map(|v| json!({"chuong": t,
+            "diem_tu_nhien_may": v["diem_tu_nhien_may"], "co_loi_nang": v["co_loi_nang"],
+            "phat_hien": v["phat_hien"].as_array().map(|a| a.iter().map(|x| json!({"muc_do": x["muc_do"], "loai": x["loai"], "mo_ta": x["mo_ta"]})).collect::<Vec<_>>())})))
+        .collect();
     let kq = json!({"lo": lo.ma, "chuong": lo.ten_chuong(), "luc": bay_gio_utc(), "nguon_tao": if that { "claude" } else { "gia_lap" },
-        "goc": goc, "bien_tap": bien_tap, "so_sanh": so_sanh, "ghi_chu": ghi_chu,
+        "goc": goc, "bien_tap": bien_tap, "so_sanh": so_sanh, "do_lech_van_phong": van_phong, "ghi_chu": ghi_chu,
         "khung": {"muc_tieu": cham_diem::MUC_TIEU, "san_moi_tieu_chi": cham_diem::SAN_MOI_TIEU_CHI, "lech_toi_da": cham_diem::LECH_TOI_DA,
             "tieu_chi": TIEU_CHI.iter().map(|t| json!({"ma": t.ma, "ten": t.ten, "trong_so": t.trong_so, "cau_hoi": t.cau_hoi})).collect::<Vec<_>>()}});
     ghi_cuoi(da, &rel_cham(&lo.ma), &kq)?;
@@ -1292,6 +1360,28 @@ fn cham_md(kq: &Value) -> String {
                 "\n⚠ Tiêu chí bị TỤT sau biên tập: {}\n",
                 tut.iter().map(s).collect::<Vec<_>>().join(", ")
             ));
+        }
+    }
+    let vp = kq["do_lech_van_phong"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    if !vp.is_empty() {
+        md.push_str("\n## Độ lệch văn phong so với Style DNA bản gốc (máy đo)\n");
+        for c in &vp {
+            md.push_str(&format!(
+                "\n### {} - điểm tự nhiên {}{}\n",
+                s(&c["chuong"]),
+                s(&c["diem_tu_nhien_may"]),
+                if c["co_loi_nang"] == true {
+                    " ⚠ có lỗi nặng"
+                } else {
+                    ""
+                }
+            ));
+            for x in c["phat_hien"].as_array().into_iter().flatten() {
+                md.push_str(&format!("- [{}] {}\n", s(&x["muc_do"]), s(&x["mo_ta"])));
+            }
         }
     }
     md
@@ -1863,9 +1953,10 @@ pub fn uoc_tinh(cfg: &CauHinh, da: &DuAn, pv: PhamVi, giai_doan: &str, chi_con_l
                     cong(
                         "viet_lai",
                         &hd.viet_lai.model,
-                        // Mỗi chương viết lại nhận cả hồ sơ phân tích của lô.
-                        (l + b + 8000.0) / k,
-                        (l + b_dk + 8000.0) / k,
+                        // Mỗi chương viết lại nhận cả hồ sơ phân tích của lô, cộng Style DNA (≤ 3.000
+                        // ký tự) và luật văn phong.
+                        (l + b + 12000.0) / k,
+                        (l + b_dk + 12000.0) / k,
                         token_viet_lai(*l as usize, hd.viet_lai.max_tokens) as f64,
                         l / k * 1.15,
                     );
