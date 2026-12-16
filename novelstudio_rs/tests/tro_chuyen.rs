@@ -169,6 +169,20 @@ fn tro_chuyen_noi_bo_va_qua_cong_ai() {
     let cfg = CauHinh::nap(goc).unwrap();
     let da = du_an::tim_du_an(&cfg, "NV950").unwrap();
     assert_eq!(tro_chuyen::trang_thai_ai(&cfg)["co_the"], true);
+    // Truyện chưa khai quyền: từ chối trước khi gửi, nói rõ lý do.
+    let chua_quyen = du_an::tao_du_an(&cfg, "NV951", "Truyện thử", "NovelStudio", "mẫu").unwrap();
+    let loi = tro_chuyen::hoi(
+        &cfg,
+        "giam_doc",
+        "chào",
+        &anh(&cfg),
+        Some(&chua_quyen),
+        true,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(loi.contains("chưa khai quyền"), "{loi}");
+    assert!(yc.lock().unwrap().is_empty());
     let tin = tro_chuyen::hoi(
         &cfg,
         "giam_doc",

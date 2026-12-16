@@ -702,7 +702,7 @@ async function moTroChuyen(nguoi) {
   localStorage.setItem("tc_nguoi", tcNguoi);
   tcDuLieu = await api(`/api/tro_chuyen/${tcNguoi}`);
   const d = tcDuLieu, ai = d.ai, ten = d.nguoi.find(n => n.ma === tcNguoi).ten;
-  const dsTruyen = (tq?.du_an || []).filter(x => x.ma);
+  const dsTruyen = d.truyen_ai;
   const truyenAi = localStorage.getItem("tc_du_an") || dsTruyen[0]?.ma || "";
   $("#chinh").innerHTML = `<div class="dau"><div><h1>Trò chuyện</h1><p>Hỏi Giám đốc sản xuất hoặc Claude về mọi thứ trong xưởng. Em đọc trạng thái app, nhớ điều anh dặn, và chỉ đề xuất việc để anh bấm, không tự làm.</p></div></div>
     <div class="tc"><section class="khoi tc-khung" aria-label="Khung trò chuyện">
@@ -717,10 +717,10 @@ async function moTroChuyen(nguoi) {
     </section>
     <aside class="cot">
       <section class="khoi"><h2>Bộ não</h2>
-        ${ai.co_the ? `<p class="ghi">Có thể dùng Claude (${e(ai.model)}). Mỗi tin AI ghi chi phí vào nhật ký của truyện anh chọn.</p>` :
+        ${ai.co_the ? `<p class="ghi">Có thể dùng Claude (${e(ai.model)}). Mỗi tin AI ghi chi phí vào nhật ký của truyện anh chọn, và như mọi bước AI khác, nội dung gửi đi (tình hình app, điều anh dặn, vài lượt gần nhất) được lưu nguyên văn trong nhật ký đó để đối soát.</p>` :
           `<p class="ghi">Đang trả lời từ dữ liệu trong app, miễn phí. Muốn trò chuyện tự do bằng AI: ${e(ai.ly_do || "")}.</p>`}
         <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="tc-ai" ${ai.co_the && localStorage.getItem("tc_ai") !== "0" ? "checked" : ""} ${ai.co_the ? "" : "disabled"}>Dùng AI (tốn phí)</label>
-        <label class="luoi-form" style="margin-top:10px;display:grid"><span>Ghi chi phí vào truyện</span><select id="tc-du-an" ${ai.co_the ? "" : "disabled"}>${dsTruyen.map(x => `<option value="${e(x.ma)}" ${x.ma === truyenAi ? "selected" : ""}>${e(x.ma)}: ${e(x.tieu_de)}</option>`).join("")}</select></label>
+        <label class="luoi-form" style="margin-top:10px;display:grid"><span>Ghi chi phí vào truyện</span><select id="tc-du-an" ${ai.co_the && dsTruyen.length ? "" : "disabled"}>${dsTruyen.length ? "" : `<option value="">Chưa có truyện nào đã khai quyền</option>`}${dsTruyen.map(x => `<option value="${e(x.ma)}" ${x.ma === truyenAi ? "selected" : ""}>${e(x.ma)}: ${e(x.tieu_de)}</option>`).join("")}</select></label>
         <div class="hang" style="margin-top:12px"><button class="nut nho nhe" type="button" id="tc-xoa">Xóa cuộc trò chuyện này</button></div></section>
       <section class="khoi"><h2>Điều anh đã dặn</h2><ul class="ghi-nho" id="tc-nho"></ul>
         <form class="hang" id="tc-nho-form"><input id="tc-nho-o" maxlength="300" placeholder="Ví dụ: đăng tập mới lúc 20h" style="flex:1;min-width:0" aria-label="Điều cần ghi nhớ"><button class="nut nho">Ghi nhớ</button></form></section>

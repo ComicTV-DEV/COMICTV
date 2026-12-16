@@ -468,6 +468,9 @@ async fn tro_chuyen_tt(State(st): State<St>, UrlPath(nguoi): UrlPath<String>) ->
             "ghi_nho": crate::tro_chuyen::ghi_nho(&c)?,
             "ai": crate::tro_chuyen::trang_thai_ai(&c),
             "cong_cu": crate::tro_chuyen::so_cong_cu(),
+            "truyen_ai": crate::bang_dieu_khien::tong_hop(&c)["du_an"].as_array().into_iter().flatten()
+                .filter(|d| d["quyen_ok"] == true)
+                .map(|d| json!({"ma": d["ma"], "tieu_de": d["tieu_de"]})).collect::<Vec<_>>(),
             "nguoi": crate::tro_chuyen::NGUOI.iter().map(|(m, t)| json!({"ma": m, "ten": t})).collect::<Vec<_>>()}))
     })
     .await
@@ -491,25 +494,69 @@ async fn tro_chuyen_hoi(
 ) -> Tl<Json<Value>> {
     let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
         let c = cfg(&st)?;
-        let da = match (&b.du_an, b.dung_ai) {
-            (Some(ma), true) => {
-                // Tin AI ghi chi phí vào nhật ký truyện này: không chen vào lúc truyện đang chạy việc nền.
-                if st.tac_vu.lock().expect("khóa").get(ma).is_some_and(|t| !t.xong) {
-                    return Err(LoiHttp(
-                        StatusCode::CONFLICT,
-                        "truyện này đang chạy một việc, chọn truyện khác để ghi chi phí hoặc chờ xong".into(),
-                    ));
-                }
-                Some(du_an::tim_du_an(&c, ma)?)
-            }
-            _ => None,
-        };
         let anh = anh_chup_he_thong(&st, &c);
-        Ok(json!({"tin": crate::tro_chuyen::hoi(&c, &nguoi, &b.noi_dung, &anh, da.as_ref(), b.dung_ai)?}))
+        let (Some(ma), true) = (b.du_an.clone(), b.dung_ai) else {
+            return Ok(
+                json!({"tin": crate::tro_chuyen::hoi(&c, &nguoi, &b.noi_dung, &anh, None, false)?}),
+            );
+        };
+        let da = du_an::tim_du_an(&c, &ma)?;
+        // Tin AI ghi job và chi phí vào nhật ký truyện này: giữ chỗ như một việc nền (Giám đốc "đang làm")
+        // để không chạy chồng với bước sản xuất hay đăng bài của cùng truyện, theo cả hai chiều.
+        let _giu = {
+            let mut tv = st.tac_vu.lock().expect("khóa");
+            let dang_dang = st
+                .dang_dang
+                .lock()
+                .expect("khóa")
+                .as_ref()
+                .is_some_and(|d| d.du_an == ma);
+            if dang_dang || tv.get(&ma).is_some_and(|t| !t.xong) {
+                return Err(LoiHttp(
+                    StatusCode::CONFLICT,
+                    "truyện này đang chạy một việc, chọn truyện khác để ghi chi phí hoặc chờ xong"
+                        .into(),
+                ));
+            }
+            let cu = tv.insert(
+                ma.clone(),
+                TacVu {
+                    viec: "tro_chuyen".into(),
+                    bat_dau: bay_gio_utc(),
+                    xong: false,
+                    loi: None,
+                    ket_qua: None,
+                    nhat_ky: vec![],
+                },
+            );
+            GiuChoChat {
+                st: st.clone(),
+                ma: ma.clone(),
+                cu: Some(cu),
+            }
+        };
+        Ok(json!({"tin": crate::tro_chuyen::hoi(&c, &nguoi, &b.noi_dung, &anh, Some(&da), true)?}))
     })
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
     Ok(Json(v))
+}
+
+/// Trả lại chỗ của truyện khi tin AI xong (kể cả khi lỗi hay panic): khôi phục việc nền cũ nếu có.
+struct GiuChoChat {
+    st: St,
+    ma: String,
+    cu: Option<Option<TacVu>>,
+}
+
+impl Drop for GiuChoChat {
+    fn drop(&mut self) {
+        let mut tv = self.st.tac_vu.lock().unwrap_or_else(|e| e.into_inner());
+        tv.remove(&self.ma);
+        if let Some(Some(cu)) = self.cu.take() {
+            tv.insert(self.ma.clone(), cu);
+        }
+    }
 }
 
 async fn tro_chuyen_xoa(State(st): State<St>, UrlPath(nguoi): UrlPath<String>) -> Tl<Json<Value>> {

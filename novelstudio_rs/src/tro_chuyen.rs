@@ -3,6 +3,8 @@
 //! Thiết kế (học từ OpenJarvis và mẫu "người trong vòng duyệt" của các hệ agent):
 //! - Dữ liệu ở lại trên máy: lịch sử và ghi nhớ nằm trong thư mục máy cục bộ (cạnh tệp khóa, ngoài
 //!   OneDrive và ngoài thư mục dự án). Chỉ gửi ra ngoài khi anh bật AI và cổng `anthropic` đang mở.
+//!   Riêng tin dùng AI: như mọi bước AI khác, bộ điều phối lưu nguyên văn request (ảnh chụp, ghi nhớ, các
+//!   lượt gần đây) và câu trả lời trong nhật ký của truyện được chọn để đối soát chi phí; giao diện nói rõ.
 //! - Hai tầng: tầng nội bộ (miễn phí, luôn chạy) đọc trạng thái app và trả lời các câu hỏi thường gặp;
 //!   tầng Claude chỉ chạy qua cùng bộ điều phối các bước khác (cổng, ngân sách, nhật ký chi phí).
 //! - Sổ công cụ (plugin): mỗi công cụ có mức rủi ro. Công cụ ĐỌC được dùng để dựng ảnh chụp hệ thống;
@@ -347,8 +349,19 @@ pub fn loc_de_xuat(ds: &Value, anh: &Value) -> Vec<Value> {
 
 // ------------------------------------------------------------------ tầng nội bộ (miễn phí)
 
+/// Câu đã bỏ dấu, viết thường, các từ cách nhau một dấu cách và có dấu cách hai đầu.
+fn chuan_hoa(cau: &str) -> String {
+    let t = bo_dau(&cau.to_lowercase());
+    let tu: Vec<&str> = t
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    format!(" {} ", tu.join(" "))
+}
+
+/// Có cụm từ nào (khớp NGUYÊN TỪ, không khớp một phần từ: "hong" không khớp "khong").
 fn co(cau: &str, tu: &[&str]) -> bool {
-    tu.iter().any(|t| cau.contains(t))
+    tu.iter().any(|t| cau.contains(&format!(" {t} ")))
 }
 
 fn usd(v: &Value) -> String {
@@ -362,7 +375,7 @@ pub fn tra_loi_noi_bo(
     anh: &Value,
     ghi_nho: &[Value],
 ) -> (String, Vec<Value>) {
-    let c = bo_dau(&cau_hoi.to_lowercase());
+    let c = chuan_hoa(cau_hoi);
     let mang = |k: &str| anh[k].as_array().cloned().unwrap_or_default();
     let mo_dau = if nguoi == "giam_doc" {
         "Báo cáo anh"
@@ -389,9 +402,39 @@ pub fn tra_loi_noi_bo(
             "toi can",
         ],
     );
-    let hoi_loi = co(&c, &["loi", "hong", "that bai", "su co"]);
-    let hoi_tien = co(&c, &["chi phi", "tien", "ngan sach", "usd", "so du", "ton"]);
-    let hoi_kn = co(&c, &["khoa", "api", "cong", "ket noi"]);
+    let hoi_loi = co(
+        &c,
+        &[
+            "co loi", "bi loi", "loi gi", "loi nao", "bao loi", "sua loi", "hong", "that bai",
+            "su co",
+        ],
+    );
+    let hoi_tien = co(
+        &c,
+        &[
+            "chi phi",
+            "ngan sach",
+            "usd",
+            "so du",
+            "het tien",
+            "bao nhieu tien",
+            "tien da chi",
+            "ton bao nhieu",
+            "ton phi",
+            "nap tien",
+        ],
+    );
+    let hoi_kn = co(
+        &c,
+        &[
+            "khoa",
+            "api",
+            "mo cong",
+            "cong chi phi",
+            "cong api",
+            "ket noi",
+        ],
+    );
     let hoi_td = co(
         &c,
         &[
@@ -400,7 +443,7 @@ pub fn tra_loi_noi_bo(
             "bao cao",
             "the nao",
             "den dau",
-            "buoc",
+            "buoc nao",
         ],
     );
     let hoi_tiep = co(&c, &["tiep theo", "nen lam", "lam gi tiep", "goi y"]);
@@ -705,6 +748,7 @@ pub fn hoi(
     let luc_hoi = bay_gio_utc();
     // Lệnh ghi nhớ trực tiếp của anh: lưu ngay, không cần AI.
     let thuong = bo_dau(&cau.to_lowercase());
+    let thuong = thuong.trim_start();
     let tin = if let Some(nd) = ["ghi nho:", "nho rang:", "nho:"].iter().find_map(|p| {
         thuong
             .starts_with(p)
@@ -720,6 +764,19 @@ pub fn hoi(
             return Err(Loi::CauHinh(format!(
                 "chưa dùng được AI: {}",
                 tt["ly_do"].as_str().unwrap_or("")
+            )));
+        }
+        // Tin AI chạy dưới hành động "phân tích nội bộ" của truyện được chọn: truyện đó phải đã khai quyền.
+        let q = crate::cong::cong_quyen(
+            da.ho_so_quyen().as_ref(),
+            &da.project_id,
+            "phan_tich_noi_bo",
+            None,
+        );
+        if !q.dat {
+            return Err(Loi::CauHinh(format!(
+                "truyện {} chưa khai quyền nên không ghi chi phí tin AI vào được: chọn truyện khác đã khai quyền",
+                da.project_id
             )));
         }
         let rq = tao_request(cfg, nguoi, cau, anh, &nho, &ls);
@@ -800,6 +857,19 @@ mod tests {
         let (tl, dx) = tra_loi_noi_bo("giam_doc", "nên làm gì tiếp", &a, &[]);
         assert!(tl.contains("Dựng phim"), "{tl}");
         assert!(dx.iter().any(|d| d["gia_tri"] == "NV001:dung_phim"));
+        // Khớp nguyên từ: "không" không bị hiểu là "hỏng", "tiến độ" không bị hiểu là "tiền".
+        let (tl, dx) = tra_loi_noi_bo("giam_doc", "Có việc gì chờ duyệt không?", &a, &[]);
+        assert!(
+            !tl.contains("thiếu khóa") && dx.iter().all(|d| d["gia_tri"] != "#/van-phong"),
+            "{tl}"
+        );
+        let (tl, _) = tra_loi_noi_bo("giam_doc", "Tiến độ thế nào?", &a, &[]);
+        assert!(
+            tl.contains("xong 6/9") && !tl.contains("Cổng chi phí"),
+            "{tl}"
+        );
+        let (tl, _) = tra_loi_noi_bo("claude", "Công việc hôm nay?", &a, &[]);
+        assert!(!tl.contains("chưa có khóa"), "{tl}");
         let (tl, dx) = tra_loi_noi_bo("giam_doc", "chi phí sao rồi", &a, &[]);
         assert!(tl.contains("0.50 USD") && tl.contains("chỉ anh"), "{tl}");
         assert!(dx.iter().all(|d| d["loai"] == "mo_trang"));
