@@ -40,6 +40,8 @@ struct TrangThaiApp {
     goc: PathBuf,
     cong: u16,
     tac_vu: Mutex<HashMap<String, TacVu>>,
+    /// Việc nền đã xong gần đây (mới nhất trước, tối đa 30) cho nhật ký Văn phòng agent.
+    lich_su: Mutex<Vec<Value>>,
 }
 
 type St = Arc<TrangThaiApp>;
@@ -94,6 +96,7 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         goc,
         cong,
         tac_vu: Mutex::default(),
+        lich_su: Mutex::default(),
     });
     Router::new()
         .route("/", get(|| async { Html(TRANG) }))
@@ -114,6 +117,8 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         .route("/api/du_an/{ma}/hoi_dong/{giai_doan}", post(hoi_dong_chay))
         .route("/api/cai_dat", get(doc_cai_dat).post(luu_cai_dat))
         .route("/api/bang_dieu_khien", get(bang_dieu_khien))
+        .route("/api/van_phong", get(van_phong))
+        .route("/api/van_phong/su_kien", get(van_phong_su_kien))
         .route("/api/ket_noi/{ncc}/khoa", post(ghi_khoa))
         .route("/api/ket_noi/so_du", get(xem_so_du))
         .route("/api/ket_noi/{ncc}/so_du", post(ghi_so_du))
@@ -419,6 +424,57 @@ async fn bang_dieu_khien(State(st): State<St>) -> Tl<Json<Value>> {
     Ok(Json(v))
 }
 
+fn viec_nen(st: &St) -> Vec<crate::van_phong_agent::ViecNen> {
+    st.tac_vu
+        .lock()
+        .expect("khóa")
+        .iter()
+        .map(|(ma, t)| crate::van_phong_agent::ViecNen {
+            du_an: ma.clone(),
+            viec: t.viec.clone(),
+            bat_dau: t.bat_dau.clone(),
+            xong: t.xong,
+            loi: t.loi.clone(),
+            dong_cuoi: t.nhat_ky.last().cloned(),
+        })
+        .collect()
+}
+
+/// Ảnh chụp Văn phòng agent: phòng ban, agent, việc chờ duyệt. Chỉ đọc, 0 đồng.
+async fn van_phong(State(st): State<St>) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let viec = viec_nen(&st);
+        let ls = st.lich_su.lock().expect("khóa").clone();
+        let mut v = crate::van_phong_agent::tong_hop(&cfg(&st)?, &viec, &ls);
+        v["chu_ky"] = json!(crate::van_phong_agent::chu_ky(&viec));
+        Ok(v)
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+/// Luồng sự kiện (Server-Sent Events): mỗi giây so chữ ký việc nền, đổi thì báo trang tải lại văn phòng.
+/// Chỉ gửi chữ ký, không gửi dữ liệu dự án.
+async fn van_phong_su_kien(
+    State(st): State<St>,
+) -> axum::response::sse::Sse<
+    impl futures_util::Stream<Item = Result<axum::response::sse::Event, std::convert::Infallible>>,
+> {
+    use axum::response::sse::{Event, KeepAlive, Sse};
+    let luong = futures_util::stream::unfold((st, None::<String>), |(st, truoc)| async move {
+        loop {
+            let ck = crate::van_phong_agent::chu_ky(&viec_nen(&st));
+            if truoc.as_deref() != Some(ck.as_str()) {
+                let ev = Event::default().event("doi").data(ck.clone());
+                return Some((Ok(ev), (st, Some(ck))));
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+        }
+    });
+    Sse::new(luong).keep_alive(KeepAlive::default())
+}
+
 #[derive(serde::Deserialize)]
 struct KhoaMoi {
     khoa: String,
@@ -601,6 +657,12 @@ fn chay_nen(
                     t.loi = Some("lỗi bất ngờ trong app (panic) - xem cửa sổ dòng lệnh".into())
                 }
             }
+            let mut ls = st2.lich_su.lock().expect("khóa");
+            ls.insert(
+                0,
+                json!({"du_an": ma2, "viec": t.viec, "bat_dau": t.bat_dau, "xong_luc": bay_gio_utc(), "loi": t.loi}),
+            );
+            ls.truncate(30);
         }
     });
     Ok(Json(json!({"bat_dau": true})))
