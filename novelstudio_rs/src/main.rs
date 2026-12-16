@@ -43,6 +43,16 @@ enum Viec {
         #[arg(long, default_value = "anthropic")]
         nha_cung_cap: String,
     },
+    /// Đội tự vận hành: kiểm một thay đổi git có được tự gộp không (vùng cấm, trần dòng, phanh khẩn cấp).
+    /// Thoát mã 0 = được tự gộp, mã 2 = phải chờ Trí.
+    KiemVungCam {
+        /// So với nhánh hoặc commit này (git diff <tu>...HEAD).
+        #[arg(long, default_value = "origin/main")]
+        tu: String,
+        /// Đọc diff từ tệp thay vì gọi git.
+        #[arg(long)]
+        tep_diff: Option<PathBuf>,
+    },
     /// Kiểm tra sẵn sàng chạy thật một tập: đơn giá, khóa, cổng, ngân sách, ước tính USD, việc còn thiếu.
     SanSang { ma: String },
     /// Hội đồng thẩm định, biên tập, chấm điểm truyện (tiền kỳ). Giai đoạn: phan_tich, phan_bien,
@@ -182,11 +192,62 @@ fn tim_thu_muc_goc(goc: Option<PathBuf>) -> KetQua<PathBuf> {
     Err(Loi::CauHinh("không tìm thấy thư mục NovelStudio. Đặt NovelStudio.exe trong thư mục NovelStudio (cạnh CLAUDE.md và 01_cau_hinh).".into()))
 }
 
+fn kiem_vung_cam(tu: &str, tep_diff: Option<PathBuf>) -> KetQua<()> {
+    use novelstudio::vung_cam;
+    let git = |doi_so: &[&str]| -> KetQua<String> {
+        let ra = std::process::Command::new("git").args(doi_so).output()?;
+        if !ra.status.success() {
+            return Err(Loi::CauHinh(format!(
+                "git {} lỗi: {}",
+                doi_so.join(" "),
+                String::from_utf8_lossy(&ra.stderr).trim()
+            )));
+        }
+        Ok(String::from_utf8_lossy(&ra.stdout).into_owned())
+    };
+    let diff = match tep_diff {
+        Some(t) => std::fs::read_to_string(t)?,
+        None => git(&[
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "-U0",
+            "--no-color",
+            "-M",
+            &format!("{tu}...HEAD"),
+        ])?,
+    };
+    // Phanh khẩn cấp: trên nhánh đang kiểm, trên nhánh gốc (Trí đặt trên main),
+    // hoặc trong thư mục riêng của project.
+    const PHANH: &str = "novelstudio_rs/doi_tu_van_hanh/TAM-DUNG";
+    let goc_repo = PathBuf::from(git(&["rev-parse", "--show-toplevel"])?.trim());
+    let tam_dung = goc_repo.join(PHANH).exists()
+        || git(&["cat-file", "-e", &format!("{tu}:{PHANH}")]).is_ok()
+        || std::path::Path::new("/mnt/project-files/doi-tu-van-hanh/TAM-DUNG").exists();
+    let q = vung_cam::danh_gia(&vung_cam::doc_diff(&diff), tam_dung);
+    println!("{} tệp, {} dòng thay đổi.", q.so_tep, q.tong_dong);
+    if q.tu_gop {
+        println!("TU_GOP: đạt luật Hiến chương, được tự gộp.");
+        return Ok(());
+    }
+    println!("CHO_TRI: phải chờ Trí duyệt vì:");
+    for l in &q.ly_do {
+        println!("  - {l}");
+    }
+    std::process::exit(2);
+}
+
 fn chay(l: Lenh) -> KetQua<()> {
-    let goc = tim_thu_muc_goc(l.goc)?;
-    match l.viec.unwrap_or(Viec::MoApp {
+    let viec = l.viec.unwrap_or(Viec::MoApp {
         khong_mo_trinh_duyet: false,
-    }) {
+    });
+    // Kiểm vùng cấm chạy trong repo (trên mây), không cần thư mục NovelStudio.
+    if let Viec::KiemVungCam { tu, tep_diff } = viec {
+        return kiem_vung_cam(&tu, tep_diff);
+    }
+    let goc = tim_thu_muc_goc(l.goc)?;
+    match viec {
+        Viec::KiemVungCam { tu, tep_diff } => kiem_vung_cam(&tu, tep_diff),
         Viec::MoApp {
             khong_mo_trinh_duyet,
         } => ui::chay_app(goc, !khong_mo_trinh_duyet),
