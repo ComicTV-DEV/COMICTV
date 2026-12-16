@@ -5,35 +5,61 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NovelStudio</title>
 <style>
-/* NovelStudio 2: nền tím đậm, nút chính tím nhạt, hổ phách chỉ dành cho việc chờ anh, xanh lá cho việc xong.
+/* NovelStudio theo thương hiệu ComicTV Manhua: trời đêm xanh chàm, khung TV kẹo bóng vàng-cam-đỏ cho nút chính,
+   chữ vàng như "MANHUA", viền neon cầu vồng cho mục đang chọn. Hổ phách vẫn chỉ dành cho việc chờ anh, xanh lá cho việc xong.
    Không tải phông từ mạng: app chạy được khi mất mạng. */
 :root{
-  --nen:#1f1645; --tam:#2a1f57; --tam-2:#352869; --vien:#4b3c86; --vien-nhat:#3a2d6e;
-  --chu:#f4f0ff; --phu:#cfc4f2; --mo:#a597d8;
-  --tim:#c6b3ff; --tim-dam:#a58cf5;
+  --nen:#0c1140; --tam:#1a1d5c; --tam-2:#232772; --vien:#3a3f9a; --vien-nhat:#2a2e7a;
+  --chu:#f3f5ff; --phu:#c5cbf5; --mo:#9aa2e0;
+  --tim:#8fc8ff; --tim-dam:#5aa8ff;
+  --vang:#ffd44a; --vang-nhat:#fff1b8;
+  --keo:linear-gradient(180deg,#ffe14d 0%,#ffa21f 48%,#ff4a2e 100%);
+  --cau-vong:linear-gradient(90deg,#ff8a1f,#ff3b3b,#ff4fd8,#2f8cff,#3ddc5a,#ffd21f);
   --ho-phach:#ffd166; --ho-phach-dam:#e0a93a; --xong:#5ee0a0; --lai:#ffb067; --chan:#ff7a7a; --chay:#7fd4ff;
   --serif:"Segoe UI Variable Display","Segoe UI",system-ui,"Noto Sans",Roboto,sans-serif;
   --sans:"Segoe UI Variable Text","Segoe UI",system-ui,"Noto Sans",Roboto,sans-serif;
   --r-nho:10px; --r:16px;
 }
 *{box-sizing:border-box}
+@keyframes chay-mau{to{background-position:0 600%}}
+@keyframes vao-trang{from{opacity:0;transform:translateY(10px) scale(.995);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+@keyframes roi{0%{transform:translate3d(0,-10vh,0) rotate(0)}100%{transform:translate3d(-12vw,110vh,0) rotate(540deg)}}
+main.vao{animation:vao-trang .34s cubic-bezier(.2,.8,.2,1)}
+.hoa{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.hoa i{position:absolute;top:0;width:12px;height:9px;border-radius:12px 1px 12px 1px;background:radial-gradient(circle at 30% 30%,#fff0f7,#ffb3d9 70%);opacity:.5;box-shadow:0 0 6px rgba(255,170,215,.5);animation:roi linear infinite}
+.hoa i:nth-child(1){left:12%;animation-duration:26s;animation-delay:-3s}.hoa i:nth-child(2){left:34%;animation-duration:31s;animation-delay:-14s;transform:scale(.8)}
+.hoa i:nth-child(3){left:57%;animation-duration:24s;animation-delay:-8s}.hoa i:nth-child(4){left:76%;animation-duration:34s;animation-delay:-20s}
+.hoa i:nth-child(5){left:92%;animation-duration:28s;animation-delay:-11s}.hoa i:nth-child(6){left:66%;animation-duration:37s;animation-delay:-27s}
+.ray,main{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){main.vao,.hoa i,.dieu-huong a[aria-current=page]::before,.ds-truyen a[aria-current=page]::before{animation:none}.hoa{display:none}}
 html,body{margin:0;height:100%}
-body{font:15px/1.55 var(--sans);color:var(--chu);background:var(--nen) linear-gradient(135deg,#21174a 0%,#3b2577 55%,#4b2f8f 100%) fixed;display:grid;grid-template-columns:248px 1fr;min-height:100vh;font-variant-numeric:tabular-nums}
+body{font:15px/1.55 var(--sans);color:var(--chu);background:
+  radial-gradient(circle at 88% 6%,rgba(214,232,255,.30) 0,rgba(140,180,255,.12) 7%,transparent 22%),
+  radial-gradient(1px 1px at 20% 30%,rgba(255,255,255,.7),transparent 2px),
+  radial-gradient(1px 1px at 63% 12%,rgba(255,255,255,.6),transparent 2px),
+  radial-gradient(1.5px 1.5px at 78% 44%,rgba(255,240,200,.6),transparent 2px),
+  radial-gradient(1px 1px at 41% 71%,rgba(255,255,255,.5),transparent 2px),
+  linear-gradient(160deg,#0b1240 0%,#17185c 45%,#2b1769 100%) fixed var(--nen);display:grid;grid-template-columns:248px 1fr;min-height:100vh;font-variant-numeric:tabular-nums}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--tim)}
 :focus-visible{outline:2px solid var(--ho-phach);outline-offset:2px}
-code{font:13px/1.4 Consolas,"Cascadia Mono",monospace;background:#170f38;border:1px solid var(--vien-nhat);padding:1px 6px;border-radius:4px;word-break:break-all}
+code{font:13px/1.4 Consolas,"Cascadia Mono",monospace;background:#0a0e36;border:1px solid var(--vien-nhat);padding:1px 6px;border-radius:4px;word-break:break-all}
 
 /* Thanh trái */
-.ray{background:rgba(18,10,42,.55);border-right:1px solid var(--vien-nhat);display:flex;flex-direction:column;padding:18px 12px;gap:12px;position:sticky;top:0;height:100vh;overflow-y:auto}
-.logo{font:600 24px/1 var(--serif);margin:2px 10px 8px;color:#fff;letter-spacing:.2px}
-.logo small{display:block;font:12.5px var(--sans);color:var(--mo);margin-top:6px}
+.ray{background:rgba(8,10,40,.62);backdrop-filter:blur(6px);border-right:1px solid var(--vien-nhat);display:flex;flex-direction:column;padding:18px 12px;gap:12px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.logo{display:grid;grid-template-columns:48px 1fr;gap:0 10px;align-items:center;margin:2px 6px 8px;text-decoration:none}
+.logo img{grid-row:1/3;width:48px;height:48px;border-radius:50%;box-shadow:0 0 0 2px #ffb02e,0 0 14px rgba(255,140,40,.55)}
+.chu-thuong-hieu{font:900 22px/1 "Segoe UI Black","Arial Rounded MT Bold","Segoe UI",system-ui,sans-serif;letter-spacing:-.3px;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.chu-thuong-hieu span:nth-child(1){color:#ff9a1f}.chu-thuong-hieu span:nth-child(2){color:#ff4b3b}.chu-thuong-hieu span:nth-child(3){color:#3f9bff}
+.chu-thuong-hieu span:nth-child(4){color:#ff5ee0}.chu-thuong-hieu span:nth-child(5){color:#45e06a}.chu-thuong-hieu span:nth-child(6){color:#ff9a1f}.chu-thuong-hieu span:nth-child(7){color:#ff4b3b}
+.logo small{font:700 12.5px/1.2 var(--sans);color:var(--vang);margin-top:4px}
 .dieu-huong{display:flex;flex-direction:column;gap:1px}
 .dieu-huong a{white-space:nowrap}
 .dieu-huong a,.ds-truyen a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-nho);color:var(--phu);text-decoration:none;font-weight:500}
 .dieu-huong a:hover,.ds-truyen a:hover{background:var(--tam);color:var(--chu)}
-.dieu-huong a[aria-current=page],.ds-truyen a[aria-current=page]{background:var(--tim);color:#1f1147;font-weight:700}
-.dieu-huong a[aria-current=page] .sap{background:#1f1147;color:var(--tim)}
+.dieu-huong a[aria-current=page],.ds-truyen a[aria-current=page]{position:relative;background:linear-gradient(90deg,rgba(255,180,60,.22),rgba(255,79,216,.10) 70%,transparent);color:#fff;font-weight:700;box-shadow:inset 0 0 0 1px rgba(255,190,90,.35),0 0 18px rgba(255,120,60,.18)}
+.dieu-huong a[aria-current=page]::before,.ds-truyen a[aria-current=page]::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--cau-vong);background-size:100% 600%;animation:chay-mau 6s linear infinite}
+.dieu-huong a[aria-current=page] .sap{background:#2a0f3a;color:var(--vang)}
 .nhom-menu{font-size:12.5px;font-weight:700;color:var(--mo);margin:12px 10px 4px}
 .nhom-menu:first-child{margin-top:0}
 .dieu-huong .sap{margin-left:auto;white-space:nowrap;font-size:11px;font-weight:600;border-radius:20px;padding:1px 8px;background:var(--tam-2);color:var(--mo)}
@@ -41,7 +67,7 @@ code{font:13px/1.4 Consolas,"Cascadia Mono",monospace;background:#170f38;border:
 .nhom-ten{font-size:12.5px;color:var(--mo);margin:8px 10px 2px;display:flex;justify-content:space-between;align-items:center}
 .nhom-ten button{all:unset;cursor:pointer;color:var(--tim);font-size:20px;line-height:1;padding:0 4px;border-radius:4px}
 .ds-truyen{display:flex;flex-direction:column;gap:2px;overflow:auto;flex:none;max-height:28vh}
-.ds-truyen a[aria-current=page] .ma,.ds-truyen a[aria-current=page] .tien{color:#3d2b85}
+.ds-truyen a[aria-current=page] .ma,.ds-truyen a[aria-current=page] .tien{color:var(--vang-nhat)}
 .ds-truyen a{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:7px 10px}
 .ds-truyen .ten{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
 .ds-truyen .ma{font-size:12px;color:var(--mo)}
@@ -53,12 +79,12 @@ code{font:13px/1.4 Consolas,"Cascadia Mono",monospace;background:#170f38;border:
 /* Vùng chính */
 main{padding:28px 36px 70px;max-width:1280px;width:100%;min-width:0}
 .dau{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;margin-bottom:22px}
-.dau h1{font:600 30px/1.15 var(--serif);margin:0;color:#fff}
+.dau h1{font:800 30px/1.15 var(--serif);margin:0;color:var(--vang);background:linear-gradient(180deg,#fff6c9 0%,#ffd44a 55%,#f0a21c 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 0 rgba(90,30,0,.45))}
 .dau p{margin:6px 0 0;color:var(--phu);max-width:70ch}
 .hang{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .luoi{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:20px;align-items:start}
 .cot{display:grid;gap:20px;min-width:0}
-.khoi{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);border-radius:var(--r);padding:18px 20px;min-width:0}
+.khoi{background:linear-gradient(180deg,rgba(60,70,170,.30),rgba(24,28,96,.42));border:1px solid rgba(150,170,255,.20);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);border-radius:var(--r);padding:18px 20px;min-width:0}
 .khoi>h2,.khoi>header h2{font:600 18px/1.3 var(--serif);margin:0;color:#fff}
 .khoi>header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px;flex-wrap:wrap}
 .khoi>h2{margin-bottom:12px}
@@ -68,8 +94,9 @@ main{padding:28px 36px 70px;max-width:1280px;width:100%;min-width:0}
 .nut{cursor:pointer;border:1px solid var(--vien);border-radius:var(--r-nho);padding:8px 14px;min-height:38px;background:var(--tam-2);color:var(--chu);font-weight:600;font-size:14px;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .nut:hover{border-color:var(--phu)}
 .nut:disabled{opacity:.4;cursor:not-allowed}
-.nut.chinh{background:var(--tim);border-color:var(--tim);color:#1f1147}
-.nut.chinh:hover{background:#d8caff}
+.nut.chinh{background:var(--keo);border-color:#ffb43a;color:#2b0b00;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -2px 0 rgba(150,20,0,.35),0 0 14px rgba(255,120,40,.35);text-shadow:0 1px 0 rgba(255,255,255,.35);transition:transform .15s,box-shadow .15s,filter .15s}
+.nut.chinh:hover{filter:brightness(1.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -2px 0 rgba(150,20,0,.35),0 0 22px rgba(255,120,40,.55)}
+.nut.chinh:active{transform:translateY(1px)}
 .nut.nhe{background:transparent}
 .nut.nho{padding:4px 10px;font-size:13px}
 
@@ -153,8 +180,8 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:8px;border-bottom:1px solid var(--vien-nhat);vertical-align:top}
 th{font-weight:600;color:var(--phu);font-size:13px}
 .cuon-bang{overflow-x:auto}
-input,select,textarea{background:#1a1140;border:1px solid var(--vien);border-radius:var(--r-nho);padding:8px 10px;font-weight:400}
-input[type=checkbox]{accent-color:var(--tim);width:16px;height:16px}
+input,select,textarea{background:#0d1146;border:1px solid var(--vien);border-radius:var(--r-nho);padding:8px 10px;font-weight:400}
+input[type=checkbox]{accent-color:#ff9a1f;width:16px;height:16px}
 .mau{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;align-items:start}
 .mau label{display:grid;gap:5px;font-weight:600;font-size:14px;min-width:0}
 .mau .rong{grid-column:1/-1}
@@ -243,9 +270,9 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
 
 @media (max-width:1000px){.luoi,.ncc{grid-template-columns:1fr}}
 @media (max-width:760px){
-  body{grid-template-columns:1fr}
-  .ray{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px;gap:8px}
-  .logo{margin:0 8px 0 4px;font-size:20px}.logo small{display:none}
+  body{grid-template-columns:minmax(0,1fr);height:auto}
+  .ray{position:relative;z-index:2;overflow:visible;min-width:0;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px;gap:8px}
+  .logo{margin:0 8px 0 4px;grid-template-columns:36px auto}.logo img{width:36px;height:36px}.logo small{display:none}
   .dieu-huong{flex-direction:row;overflow-x:auto;flex-basis:100%}
   .dieu-huong a{white-space:nowrap;padding:8px 10px}
   .nhom-ten,.ds-truyen,.suc-khoe,.nhom-menu{display:none}
@@ -258,7 +285,7 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
 </head>
 <body>
 <nav class="ray" aria-label="Điều hướng chính">
-  <div class="logo">NovelStudio<small>Xưởng biến truyện thành phim</small></div>
+  <a class="logo" href="#/van-phong" aria-label="ComicTV NovelStudio, về Văn phòng agent"><img alt="" src="data:image/jpeg;base64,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"><span class="chu-thuong-hieu" aria-hidden="true"><span>C</span><span>o</span><span>m</span><span>i</span><span>c</span><span>T</span><span>V</span></span><small>NovelStudio</small></a>
   <div class="dieu-huong">
     <div class="nhom-menu">Sản xuất</div>
     <a href="#/van-phong" data-trang="van-phong"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/></svg>Văn phòng agent<span class="sap" id="dem-cho" hidden></span></a>
@@ -281,6 +308,7 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
   <div class="ds-truyen" id="ds"></div>
   <div class="suc-khoe" id="he-thong" aria-live="polite"></div>
 </nav>
+<div class="hoa" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <main id="chinh"><div class="trong"><h1>Đang mở…</h1></div></main>
 
 <dialog id="hop-moi">
@@ -404,6 +432,7 @@ async function dinhTuyen() {
   if (trang !== "van-phong" && trang) dongVanPhong();
   clearTimeout(dbHen);
   const trangTruoc = trangDangMo; trangDangMo = trang;
+  if (trang !== trangTruoc || m) { const c = $("#chinh"); c.classList.remove("vao"); void c.offsetWidth; c.classList.add("vao"); }
   try {
     if (XUONG[trang]) {
       const dau = m || ma || tq?.du_an.find(d => d.ma)?.ma;
