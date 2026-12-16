@@ -43,6 +43,7 @@ pub mod so_du;
 pub mod tai_khoan_kenh;
 pub mod tien_ich;
 pub mod trang_thai;
+pub mod tro_chuyen;
 pub mod ui;
 pub mod van_phong;
 pub mod van_phong_agent;

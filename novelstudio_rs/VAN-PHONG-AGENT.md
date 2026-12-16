@@ -92,6 +92,26 @@ Mỗi giai đoạn: `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, chụ
 - **GĐ2:** trang Văn phòng agent là trang chủ. 10 phòng, 22 vai (15 vai đã có trong app, 7 vai của GĐ3–5 hiện mờ "sắp có"). Trạng thái lấy từ việc nền thật của app (`src/van_phong_agent.rs`, `GET /api/van_phong`), trang nhận tín hiệu đổi qua luồng sự kiện `GET /api/van_phong/su_kien` (mỗi giây so chữ ký việc nền, chỉ tải lại khi có đổi). Khi cả quy trình chuyển bước, một nhân vật đi mang việc sang phòng mới. Hộp chờ duyệt gom: truyện chưa khai quyền, bước cần chạy lại, shot chờ duyệt, việc lỗi. Vẽ bằng HTML/CSS thay vì Canvas: nhẹ hơn cho máy Intel UHD 730, đọc được bằng bàn phím và trình đọc màn hình.
 - **GĐ3:** `src/tai_khoan_kenh.rs` (OAuth Google loopback có PKCE, Facebook Login lấy token Trang dài hạn; thông tin ứng dụng và token lưu ở `C:\NovelStudio_local\kenh\`, ngoài dự án, không trả về trang web), `src/dang_bai.rs` (hàng đợi `14_ban_xuat_ban/dang_bai/hang_doi.json`: chỉ tạo bài từ video đã qua bước 9, mỗi bài cần người ghi tên duyệt, lúc đăng kiểm lại mã băm video; YouTube tải resumable có khai `containsSyntheticMedia`, Facebook đăng `/{page}/videos` Graph v26.0), `src/lich_chay.rs` (mỗi 20 giây đăng bài đã duyệt tới giờ, chỉ khi app mở; bài đang đăng mà app tắt thành lỗi để anh kiểm tra trước khi đăng lại). Trang Tài khoản kênh, Đăng bài, Lịch ra bài; vai Đăng bài hoạt động trong văn phòng. Cổng đăng: `NovelStudio.exe cong mo-dang --nen-tang youtube|facebook` (hỏi tên, gõ CO; ghi `01_cau_hinh/cong_dang_bai.json`, trang web không có đường ghi), đóng bằng `cong dong-dang`; lúc đăng còn kiểm STAGING_PILOT = AUTHORIZED. Chỉ một cửa sổ app giữ lịch đăng (khóa tệp), hàng đợi có khóa tệp; không chạy việc sản xuất của truyện đang đăng (tránh ghi đè video), và băm lại video sau khi tải. Chưa mã hóa DPAPI: token nằm dạng tệp thường cạnh tệp khóa API (cùng mức bảo vệ với khóa API hiện tại). Ảnh bìa (thumbnails.set) làm ở GĐ4 cùng poster.
 
+## 6c. Trò chuyện (bộ não kiểu Jarvis), thêm 16/12/2026
+
+Trí muốn một khung chat để nói chuyện với Giám đốc sản xuất hoặc Claude ngay trong app. Đã học từ:
+OpenJarvis (Stanford, Apache 2.0: dữ liệu ở lại trên máy, chỉ lên mây khi cần, theo dõi chi phí, công cụ
+và bộ nhớ là một khối) và mẫu "người trong vòng duyệt" của các hệ agent (Cloudflare Agents, MCP: việc có hậu
+quả phải để người bấm, hiện rõ việc sẽ làm, ghi lại quyết định).
+
+- `src/tro_chuyen.rs`: sổ công cụ (plugin) `SO_CONG_CU` với 3 mức: Tự đọc (ảnh chụp văn phòng, tiến độ,
+  chi phí, kết nối, hoạt động), Anh bấm mới chạy (mở trang, chạy một bước, ghi nhớ), Không bao giờ tự làm
+  (cổng chi phí, ngân sách, khóa API, duyệt hoặc đăng bài, khai quyền). Thêm năng lực = thêm một dòng.
+- Tầng nội bộ miễn phí luôn chạy: hiểu các câu hỏi thường gặp (tình hình, chờ duyệt, lỗi, chi phí, kết nối,
+  tiến độ, nên làm gì tiếp, ghi nhớ) từ dữ liệu app.
+- Tầng Claude (mặc định claude-haiku-5-5, `tro_chuyen.model/effort/max_tokens` trong cau_hinh.json) chỉ khi
+  có khóa, cổng `anthropic` mở và giá đã xác minh; đi qua cùng bộ điều phối (ước tính, ngân sách, nhật ký chi
+  phí của truyện anh chọn). Trả lời có cấu trúc `{tra_loi, de_xuat}`; đề xuất bị lọc lại trên máy (loại lạ,
+  trang lạ, truyện không có thật đều bỏ).
+- Lịch sử (200 tin mỗi người) và ghi nhớ (50 dòng) ở `<thư mục máy cục bộ>/tro_chuyen/`, ngoài OneDrive.
+- Sau này: thêm công cụ đọc cho Marketing (GĐ4) và Bình luận (GĐ5); có thể mở cổng MCP để bộ não dùng
+  công cụ ngoài, vẫn theo 3 mức trên.
+
 ## 7. Anh cần làm (khi tới giai đoạn đó, mình sẽ hướng dẫn từng bước kèm link)
 
 - GĐ3: tạo dự án Google Cloud, bật YouTube Data API v3, tạo OAuth client loại "Desktop app"; nộp form audit YouTube để đăng công khai. Tạo app Meta (miễn phí), nối với Trang Facebook của anh.
