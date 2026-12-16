@@ -214,7 +214,8 @@ fn phu_phong_cach_len_animatic() {
     let mut c = doc_json(&p_cfg).unwrap();
     c["wf7"] = json!({"dung_3d": true});
     // Kịch bản giả lập không có cờ cao trào: chọn tay 1 shot.
-    c["phim3d"] = json!({"phu_shot": ["C01S01"]});
+    // Khung cuối bật tay (mặc định chỉ bật với Kling -pro).
+    c["phim3d"] = json!({"phu_shot": ["C01S01"], "phu_khung_cuoi": true});
     std::fs::write(&p_cfg, c.to_string()).unwrap();
     let cfg = CauHinh::nap(goc).unwrap();
     let a = du_an_mau(&cfg, "NV915");
@@ -322,8 +323,10 @@ fn phu_phong_cach_len_animatic() {
             KHOA_KLING.to_lowercase()
         )));
         assert_eq!(rq["model_name"], "kling-v3");
-        let ve_dau = std::fs::read(a.p(&format!("{thu_muc}/C01S01_dau.png")).unwrap()).unwrap();
-        let ve_cuoi = std::fs::read(a.p(&format!("{thu_muc}/C01S01_cuoi.png")).unwrap()).unwrap();
+        let ket = doc_json(&a.p(phu_phong_cach::REL_KET_QUA).unwrap()).unwrap();
+        let s0 = &ket["shots"][0];
+        let ve_dau = std::fs::read(a.p(s0["khung_dau"].as_str().unwrap()).unwrap()).unwrap();
+        let ve_cuoi = std::fs::read(a.p(s0["khung_cuoi"].as_str().unwrap()).unwrap()).unwrap();
         assert_eq!(b64.decode(rq["image"].as_str().unwrap()).unwrap(), ve_dau);
         assert_eq!(
             b64.decode(rq["image_tail"].as_str().unwrap()).unwrap(),
@@ -331,7 +334,10 @@ fn phu_phong_cach_len_animatic() {
             "khung cuối đã vẽ gửi làm image_tail"
         );
     }
-    let clip = a.p(&format!("{thu_muc}/C01S01.mp4")).unwrap();
+    let ket = doc_json(&a.p(phu_phong_cach::REL_KET_QUA).unwrap()).unwrap();
+    let rel_clip_phu = ket["shots"][0]["clip"].as_str().unwrap().to_string();
+    assert!(rel_clip_phu.starts_with(&format!("{thu_muc}/C01S01_")));
+    let clip = a.p(&rel_clip_phu).unwrap();
     assert_eq!(&std::fs::read(&clip).unwrap()[4..8], b"ftyp");
     assert!(!su_kien(&a, "chi_phi_thuc_te").is_empty());
 
@@ -347,7 +353,7 @@ fn phu_phong_cach_len_animatic() {
     let tl = doc_json(&p_tl).unwrap();
     let shots = tl["shots"].as_array().unwrap();
     let s1 = shots.iter().find(|s| s["ma_shot"] == "C01S01").unwrap();
-    assert_eq!(s1["nguon"], format!("{thu_muc}/C01S01.mp4"));
+    assert_eq!(s1["nguon"], rel_clip_phu.as_str());
     let khac = shots.iter().find(|s| s["ma_shot"] != "C01S01").unwrap();
     assert!(
         khac["nguon"]
@@ -375,19 +381,22 @@ fn phu_phong_cach_len_animatic() {
     assert!(!tl["phan_gia_lap"].to_string().contains("animatic"), "{tl}");
     assert_eq!(tl["nguon_thanh_phan"]["dung_3d"], phu_phong_cach::NGUON);
 
-    // 6. Animatic của shot đã phủ đổi: báo clip phủ đã cũ, không lặng lẽ dùng.
-    let p_kq = a.p(dung_3d::REL_KET_QUA).unwrap();
+    // 6. Animatic của shot đã phủ đổi: không dùng clip phủ cũ (lùi về ảnh bước 5), ghi rõ shot cần phủ lại.
+    // (Giả lập: clip phủ ghi dấu của một animatic khác bản hiện hành.)
+    let p_kq = a.p(phu_phong_cach::REL_KET_QUA).unwrap();
     let mut kq = doc_json(&p_kq).unwrap();
-    for s in kq["shots"].as_array_mut().unwrap() {
-        if s["ma_shot"] == "C01S01" {
-            s["bam"] = json!("khac");
-        }
-    }
+    kq["shots"][0]["bam_animatic"] = json!("animatic_truoc");
     ghi_json_nguyen_tu(&p_kq, &kq).unwrap();
-    let loi = quy_trinh::chay_buoc(&cfg, &a, "dung_phim")
-        .unwrap_err()
-        .to_string();
-    assert!(loi.contains("cũ"), "{loi}");
+    quy_trinh::chay_buoc(&cfg, &a, "dung_phim").unwrap();
+    let tl = doc_json(&p_tl).unwrap();
+    assert_eq!(tl["phu_phong_cach_cu"], json!(["C01S01"]), "{tl}");
+    let s1 = tl["shots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["ma_shot"] == "C01S01")
+        .unwrap();
+    assert_eq!(s1["loai"], "anh", "{s1}");
 
     assert!(chua_khoa(goc).is_empty(), "{:?}", chua_khoa(goc));
 }

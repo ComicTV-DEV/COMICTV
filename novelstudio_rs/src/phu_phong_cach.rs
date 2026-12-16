@@ -12,7 +12,7 @@
 //! này an toàn hơn và rẻ hơn.
 //!
 //! Chọn shot: `phim3d.phu_shot` (danh sách mã shot) nếu có, không thì các shot Claude đánh dấu `cao_trao`;
-//! tối đa `phim3d.so_shot_phu_toi_da` (mặc định 3). Cần cả cổng `gemini_anh` và `kling` mở, giá đã xác minh,
+//! tối đa `phim3d.so_shot_phu_toi_da` (mặc định 3). Khung cuối (`image_tail`) mặc định chỉ với Kling `-pro`. Cần cả cổng `gemini_anh` và `kling` mở, giá đã xác minh,
 //! ngân sách dự án. Animatic và cài đặt không đổi thì chạy lại dùng kết quả cũ (dấu vân tay của job).
 
 use crate::adapter::BoChuyenDoi;
@@ -75,11 +75,18 @@ pub fn shot_chua_phu(cfg: &CauHinh) -> &'static str {
     }
 }
 
-/// Có dùng khung cuối không (`phim3d.phu_khung_cuoi`, mặc định có).
+/// Có dùng khung cuối không (`phim3d.phu_khung_cuoi`). Mặc định chỉ với model Kling bản `-pro`: tài liệu
+/// Kling không ghi rõ bản `-std` nhận `image_tail`, gửi sai thì mất tiền ảnh Gemini mà không có clip.
 fn khung_cuoi(cfg: &CauHinh) -> bool {
     cfg.chung["phim3d"]["phu_khung_cuoi"]
         .as_bool()
-        .unwrap_or(true)
+        .unwrap_or_else(|| hinh_anh::model_clip(cfg).ends_with("-pro"))
+}
+
+/// Tên mục (cũng là tên tệp) gắn với chính request: request khác ra tệp khác, nên dùng lại job cũ
+/// (không ghi lại tệp) không bao giờ trỏ nhầm sang tệp của một job khác.
+fn muc_theo_rq(goc: &str, rq: &Value) -> String {
+    format!("{goc}_{}", &sha256_bytes(rq.to_string().as_bytes())[..12])
 }
 
 pub fn bat(cfg: &CauHinh) -> bool {
@@ -123,8 +130,8 @@ fn rel_khung_goc(ma: &str, dau: bool) -> String {
     )
 }
 
-fn muc_khung(ma: &str, dau: bool) -> String {
-    format!("{ma}_{}", if dau { "dau" } else { "cuoi" })
+fn muc_khung(ma: &str, dau: bool, rq: &Value) -> String {
+    muc_theo_rq(&format!("{ma}_{}", if dau { "dau" } else { "cuoi" }), rq)
 }
 
 fn rel_khung_ve(muc: &str, duoi: &str) -> String {
@@ -141,8 +148,8 @@ fn tim_khung_ve(da: &DuAn, muc: &str) -> KetQua<Option<String>> {
     Ok(None)
 }
 
-fn rel_clip(ma: &str) -> String {
-    format!("{THU_MUC}/{ma}.mp4")
+fn rel_clip(muc: &str) -> String {
+    format!("{THU_MUC}/{muc}.mp4")
 }
 
 /// Clip animatic hiện hành của từng shot: (đường dẫn, dấu băm). Animatic tắt, chưa dựng hoặc cũ -> lỗi.
@@ -449,9 +456,9 @@ pub fn tao(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Valu
             "Phủ phong cách {}/{n}: vẽ lại khung shot {ma}",
             i + 1
         ));
-        let (dau, sha_dau, job_dau) = ve(muc_khung(&ma, true), rq_dau)?;
+        let (dau, sha_dau, job_dau) = ve(muc_khung(&ma, true, &rq_dau), rq_dau)?;
         let ket_cuoi = match rq_cuoi {
-            Some(rq) => Some(ve(muc_khung(&ma, false), rq)?),
+            Some(rq) => Some(ve(muc_khung(&ma, false, &rq), rq)?),
             None => None,
         };
         tong += usd_anh * if ket_cuoi.is_some() { 2.0 } else { 1.0 };
@@ -461,17 +468,18 @@ pub fn tao(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Valu
         ));
         let cuoi_ref = ket_cuoi.as_ref().map(|(r, s, _)| (r.clone(), s.clone()));
         let rq = yeu_cau_clip(&model, sh, &(dau.clone(), sha_dau), cuoi_ref.as_ref());
+        let muc_clip = muc_theo_rq(&ma, &rq);
         let job_clip = chay_job(
             &bdp,
             crate::kling::NCC,
             GD_CLIP,
-            &ma,
+            &muc_clip,
             "tao_tai_san_noi_bo",
             rq,
             usd_c,
         )?;
         tong += usd_c;
-        let clip = rel_clip(&ma);
+        let clip = rel_clip(&muc_clip);
         if !da.p(&clip)?.is_file() {
             return Err(Loi::DuAn(format!(
                 "job {job_clip} xong nhưng không thấy clip của {ma}"
@@ -494,16 +502,17 @@ pub fn tao(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Valu
     )
 }
 
-/// Clip đã phủ của từng shot, chỉ shot mà animatic hiện hành còn khớp (dấu băm). Shot đã phủ nhưng animatic
-/// đổi sau đó -> lỗi rõ (không lặng lẽ dùng clip cũ hay lùi về khối). Chưa phủ lần nào -> rỗng.
+/// Clip đã phủ của từng shot mà animatic hiện hành còn khớp (dấu băm), kèm danh sách shot đã phủ nhưng
+/// animatic đổi sau đó. Shot cũ KHÔNG dùng clip phủ (lùi về khối hoặc ảnh bước 5, xem thử vẫn dựng được 0 đồng);
+/// bước Dựng phim ghi danh sách này để người biết cần phủ lại. Chưa phủ lần nào -> rỗng.
 pub fn clip_theo_shot(
     cfg: &CauHinh,
     da: &DuAn,
     anim: &BTreeMap<String, String>,
-) -> KetQua<BTreeMap<String, String>> {
+) -> KetQua<(BTreeMap<String, String>, Vec<String>)> {
     let p = da.p(REL_KET_QUA)?;
     if !p.is_file() {
-        return Ok(BTreeMap::new());
+        return Ok((BTreeMap::new(), vec![]));
     }
     let kq = doc_json(&p)?;
     let bam_hien: BTreeMap<String, String> =
@@ -531,13 +540,7 @@ pub fn clip_theo_shot(
             cu.push(ma.to_string());
         }
     }
-    if !cu.is_empty() {
-        return Err(Loi::DuAn(format!(
-            "clip phủ phong cách cũ so với animatic hiện tại (shot {}): chạy lại  phu-phong-cach <MA>",
-            cu.join(", ")
-        )));
-    }
-    Ok(ds)
+    Ok((ds, cu))
 }
 
 #[cfg(test)]
@@ -561,6 +564,15 @@ mod tests {
                 assert_ne!(s, "static camera", "{m}");
             }
         }
+    }
+
+    #[test]
+    fn ten_tep_theo_request() {
+        let a = json!({"anh_sha256": "1"});
+        let b = json!({"anh_sha256": "2"});
+        assert_ne!(muc_theo_rq("C01S01", &a), muc_theo_rq("C01S01", &b));
+        assert_eq!(muc_theo_rq("C01S01", &a), muc_theo_rq("C01S01", &a));
+        assert!(muc_khung("C01S01", true, &a).starts_with("C01S01_dau_"));
     }
 
     #[test]

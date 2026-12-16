@@ -257,9 +257,9 @@ pub fn khung_shot(da: &DuAn, sh: &Value, fps: u64, so_khung: u64) -> Option<(Str
     let ma = sh["ma_shot"].as_str()?;
     let v = doc_json(&da.p(&rel_shot(ma)).ok()?).ok()?;
     let nguoi = v["nguoi_noi"].as_str()?.to_string();
-    if nguoi_noi_trong_shot(sh).as_deref() != Some(nguoi.as_str())
-        || v["bam_loi"] != bam_loi(sh).as_str()
-    {
+    // Tệp làm trước khi có `bam_loi` (bản cũ) vẫn dùng được: chỉ kiểm người nói.
+    let loi_doi = v["bam_loi"].as_str().is_some_and(|b| b != bam_loi(sh));
+    if nguoi_noi_trong_shot(sh).as_deref() != Some(nguoi.as_str()) || loi_doi {
         return None;
     }
     let mut ds: Vec<Value> = vec![];

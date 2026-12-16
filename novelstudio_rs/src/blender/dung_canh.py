@@ -145,7 +145,7 @@ def mieng_mo_hinh(k, moi):
     CANH_BAO.append(f"{k['ten']}: mô hình không có shape key khẩu hình (A..H, X), miệng đứng yên")
 
 
-def chay_dong_tac(k, moi):
+def chay_dong_tac(k, moi, act_moi):
     """Mô hình có xương: chạy lặp động tác chọn trong Bible (dong_tac), không chọn thì động tác đầu tiên."""
     xuong = [o for o in moi if o.type == "ARMATURE"]
     if not xuong:
@@ -160,7 +160,8 @@ def chay_dong_tac(k, moi):
             for t in ad.nla_tracks:
                 cac += [st.action for st in t.strips if st.action is not None]
     if not cac:
-        # Chỉ nhận động tác nhắm vào xương của chính mô hình này (không lấy nhầm động tác của vật khác).
+        # Chỉ nhận động tác ĐI KÈM tệp vừa nhập và nhắm vào xương của mô hình này: nhân vật khác dùng chung tên
+        # xương (Hips, Spine...) nên không được lấy động tác của họ.
         ten_xuong = {b.name for o in xuong for b in o.data.bones}
         def cua_xuong(a):
             for fc in fcurves_cua(a):
@@ -168,7 +169,7 @@ def chay_dong_tac(k, moi):
                 if p.startswith('pose.bones["') and p.split('"')[1] in ten_xuong:
                     return True
             return False
-        cac = [a for a in bpy.data.actions if cua_xuong(a)]
+        cac = [a for a in act_moi if cua_xuong(a)]
     if not cac:
         return
     chon = next((a for a in cac if a.name == ten_muon or a.name.split("_")[0] == ten_muon), None) if ten_muon else None
@@ -225,6 +226,7 @@ def nap_mo_hinh(k, goc):
     """Nhập mô hình GLB/glTF của nhân vật, đặt chân chạm sàn, cao đúng cao_m, gắn vào goc.
     Trả về False nếu nhập lỗi (animatic dùng khối thay thế, ghi lý do vào xong.json)."""
     truoc = set(bpy.data.objects)
+    truoc_act = set(bpy.data.actions)
     try:
         bpy.ops.import_scene.gltf(filepath=k["mo_hinh"]["tep"])
     except Exception as e:  # noqa: BLE001 - mọi lỗi nhập đều quay về khối thay thế
@@ -232,6 +234,7 @@ def nap_mo_hinh(k, goc):
         CANH_BAO.append(f"{k['ten']}: không nhập được mô hình 3D ({dong[-1] if dong else e})")
         return False
     moi = [o for o in bpy.data.objects if o not in truoc]
+    act_moi = [a for a in bpy.data.actions if a not in truoc_act]
     # Bỏ vật phụ của bộ nhập (hình dáng xương, nằm trong bộ sưu tập ẩn): không tính vào chiều cao, không render.
     hinh_xuong = {pb.custom_shape for o in moi if o.type == "ARMATURE" for pb in o.pose.bones if pb.custom_shape}
     an = {o for o in moi if o in hinh_xuong or all(c.hide_render for c in o.users_collection)}
@@ -255,7 +258,7 @@ def nap_mo_hinh(k, goc):
         o.scale = (o.scale.x * ty_le, o.scale.y * ty_le, o.scale.z * ty_le)
         o.parent = goc
     DA_NAP.append(k["ten"])
-    chay_dong_tac(k, moi)
+    chay_dong_tac(k, moi, act_moi)
     if k.get("khau_hinh"):
         mieng_mo_hinh(k, moi)
     return True

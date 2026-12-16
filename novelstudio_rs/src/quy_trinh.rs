@@ -762,8 +762,9 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     // Clip AI phủ lên animatic (giai đoạn 5) thay khối của shot đó; shot chưa phủ dùng khối hoặc ảnh bước 5.
     let phu = match &clip_3d {
         Some(a) => crate::phu_phong_cach::clip_theo_shot(cfg, da, a)?,
-        None => BTreeMap::new(),
+        None => (BTreeMap::new(), vec![]),
     };
+    let (phu, phu_cu) = phu;
     let chua_phu_dung_anh = crate::phu_phong_cach::shot_chua_phu(cfg) == "anh_buoc_5";
     let mut so_shot_khoi = 0usize;
     let tl_shots: Vec<Value> = shots
@@ -785,7 +786,8 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
                 .and_then(|m| m.get(ma))
                 .filter(|_| !chua_phu_dung_anh);
             let (nguon, loai) = match (clip.get(ma), phu.get(ma), khoi) {
-                (Some(c), _, _) | (None, Some(c), _) => (c, "video"),
+                // Clip phủ phong cách (làm sau, từ animatic) thắng clip Kling bước 5 của cùng shot.
+                (_, Some(c), _) | (Some(c), None, _) => (c, "video"),
                 (None, None, Some(c)) => {
                     so_shot_khoi += 1;
                     (c, "video")
@@ -832,14 +834,17 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
         }
     }
     let tl = json!({"project_id": da.project_id, "ten": TAP, "nguon_tao": nguon,
+        "phu_phong_cach_cu": phu_cu,
         "nguon_thanh_phan": thanh_phan, "phan_gia_lap": gia_lap,
         "khung": {"rong": 1920, "cao": 1080, "fps": cfg.chung["media"]["fps"].as_u64().unwrap_or(24)}, "shots": tl_shots,
         "am_thanh": {"loi_doc": lt["loi_doc"], "nhac": nhac, "nhac_thu": nhac_thu, "am_luong_nhac": am_luong_nhac(cfg)},
         "phu_de": lt["phu_de"], "xuat": ["16_9", "9_16"]});
     ghi_json_nguyen_tu(&da.p("12_dung_phim_va_render/tap01_timeline.json")?, &tl)?;
+    let tl_phu_cu = tl["phu_phong_cach_cu"].clone();
     let man = BoDungPhim::new(da, cfg, &cc, tl)?.dung()?;
     Ok(
         json!({"thoi_luong_giay": man["thoi_luong_giay"], "giay_render": man["giay_render"],
+        "phu_phong_cach_cu": tl_phu_cu,
         "dau_ra": man["dau_ra"].as_array().into_iter().flatten().map(|x| x["duong_dan"].clone()).collect::<Vec<_>>()}),
     )
 }
