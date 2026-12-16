@@ -133,6 +133,9 @@ pub fn agent_cua_viec(viec: &str, buoc: &[TrangThaiBuoc]) -> &'static str {
     if viec == "dang_bai" {
         return "dang_bai";
     }
+    if viec == "tro_chuyen" {
+        return "giam_doc";
+    }
     if let Some(v) = viec.strip_prefix("phim:") {
         return match v {
             "bible" => "dao_dien",

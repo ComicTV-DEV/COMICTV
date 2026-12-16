@@ -270,6 +270,48 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
 @media (max-width:1100px){.vp{grid-template-columns:1fr}}
 @media (max-width:760px){.phong-ds{grid-template-columns:repeat(2,minmax(0,1fr))}.phong.rong{grid-column:span 2}}
 
+/* Trò chuyện: quả cầu cầu vồng (lõi "Jarvis") sáng lên khi đang nghĩ */
+@keyframes xoay{to{transform:rotate(360deg)}}
+@keyframes tho{50%{transform:scale(1.08);box-shadow:0 0 28px rgba(255,120,60,.55),0 0 0 6px rgba(255,200,90,.18)}}
+.qua-cau{display:inline-block;flex:none;width:22px;height:22px;border-radius:50%;position:relative;background:conic-gradient(#ff8a1f,#ff3b3b,#ff4fd8,#2f8cff,#3ddc5a,#ffd21f,#ff8a1f);box-shadow:0 0 10px rgba(255,140,60,.45);animation:xoay 9s linear infinite}
+.qua-cau::after{content:"";position:absolute;inset:4px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#fff6e0 45%,#ffe2b8)}
+.qua-cau.lon{width:56px;height:56px}.qua-cau.lon::after{inset:8px}
+.qua-cau.nghi{animation:xoay 1.4s linear infinite,tho 1.4s ease-in-out infinite}
+.nut-chat{position:fixed;right:20px;bottom:20px;z-index:8;display:inline-flex;align-items:center;gap:8px;padding:8px 14px 8px 9px;border-radius:30px;background:rgba(255,255,255,.92);border:1px solid rgba(255,160,60,.5);box-shadow:0 8px 24px rgba(60,90,160,.18);color:var(--chu);font-weight:700;text-decoration:none}
+.nut-chat:hover{border-color:#ff8a1f}
+.nut-chat[hidden]{display:none}
+.thong-bao{bottom:76px!important}
+.tc{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+.tc-khung{display:flex;flex-direction:column;height:calc(100vh - 190px);min-height:460px;padding:0;overflow:hidden}
+.tc-dau{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--vien-nhat)}
+.tc-dau h2{margin:0;font:700 18px/1.2 var(--serif)}
+.tc-dau p{margin:2px 0 0;font-size:13px;color:var(--mo)}
+.chon-nguoi{margin-left:auto;display:inline-flex;background:var(--tam-2);border-radius:20px;padding:3px}
+.chon-nguoi button{all:unset;cursor:pointer;padding:6px 14px;border-radius:16px;font-weight:600;font-size:14px;color:var(--phu)}
+.chon-nguoi button[aria-pressed=true]{background:var(--keo);color:#2b0b00;box-shadow:0 2px 8px rgba(255,120,40,.3)}
+.chon-nguoi button:focus-visible{outline:2px solid var(--ho-phach)}
+.tc-tin{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.tin{max-width:78%;padding:10px 14px;border-radius:16px;line-height:1.5;overflow-wrap:anywhere}
+.tin.anh{align-self:flex-end;background:linear-gradient(180deg,#fff3d6,#ffe1b0);border:1px solid #ffc879;border-bottom-right-radius:4px}
+.tin.tro_ly{align-self:flex-start;background:#fff;border:1px solid var(--vien-nhat);border-bottom-left-radius:4px;box-shadow:0 2px 8px rgba(60,90,160,.06)}
+.tin .nguon{display:block;margin-top:6px;font-size:12px;color:var(--mo)}
+.tin .de-xuat{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tin.moi{animation:vao-trang .3s cubic-bezier(.2,.8,.2,1)}
+.tc-goi-y{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 10px}
+.tc-goi-y button{all:unset;cursor:pointer;font-size:13px;padding:4px 11px;border-radius:16px;background:var(--tam-2);color:var(--phu);border:1px solid var(--vien-nhat)}
+.tc-goi-y button:hover{border-color:#ffb43a;color:var(--chu)}
+.tc-goi-y button:focus-visible{outline:2px solid var(--ho-phach)}
+.tc-nhap{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--vien-nhat);background:rgba(255,255,255,.7)}
+.tc-nhap textarea{flex:1;resize:none;min-height:44px;max-height:140px}
+.tc-trong{margin:auto;text-align:center;color:var(--phu);max-width:420px}
+.tc-trong .qua-cau{margin-bottom:10px}
+.cong-cu{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:13px}
+.cong-cu li{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start}
+.ghi-nho li{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:start;padding:6px 0;border-top:1px solid var(--vien-nhat);font-size:13.5px}
+.ghi-nho{list-style:none;margin:0 0 8px;padding:0}
+@media (prefers-reduced-motion:reduce){.qua-cau,.qua-cau.nghi,.tin.moi{animation:none}}
+@media (max-width:1100px){.tc{grid-template-columns:1fr}.tc-khung{height:70vh}}
+@media (max-width:760px){.tc-dau{flex-wrap:wrap;padding:12px}.tc-dau p{display:none}.chon-nguoi{margin-left:0;width:100%;display:flex}.chon-nguoi button{flex:1;text-align:center;white-space:nowrap}.qua-cau.lon{width:40px;height:40px}.qua-cau.lon::after{inset:6px}.tin{max-width:92%}.tc-tin,.tc-nhap{padding-left:12px;padding-right:12px}.tc-goi-y{padding:0 12px 8px}.nut-chat{right:12px;bottom:12px}}
 @media (max-width:1000px){.luoi,.ncc{grid-template-columns:1fr}}
 @media (max-width:760px){
   body{grid-template-columns:minmax(0,1fr);height:auto}
@@ -291,6 +333,7 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
   <div class="dieu-huong">
     <div class="nhom-menu">Sản xuất</div>
     <a href="#/van-phong" data-trang="van-phong"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/></svg>Văn phòng agent<span class="sap" id="dem-cho" hidden></span></a>
+    <a href="#/tro-chuyen" data-trang="tro-chuyen"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>Trò chuyện</a>
     <a href="#/tong-quan" data-trang="tong-quan"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Bảng điều khiển</a>
     <a href="#/xuong" data-trang="xuong"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/></svg>Truyện và tập phim</a>
     <a href="#/tham-dinh" data-trang="tham-dinh"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Thẩm định truyện</a>
@@ -311,6 +354,7 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
   <div class="suc-khoe" id="he-thong" aria-live="polite"></div>
 </nav>
 <div class="hoa" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<a class="nut-chat" id="nut-chat" href="#/tro-chuyen" aria-label="Trò chuyện với Giám đốc"><span class="qua-cau" aria-hidden="true"></span>Hỏi Giám đốc</a>
 <main id="chinh"><div class="trong"><h1>Đang mở…</h1></div></main>
 
 <dialog id="hop-moi">
@@ -432,6 +476,7 @@ async function dinhTuyen() {
   clearTimeout(hen);
   const [, trang, m] = location.hash.split("/");
   if (trang !== "van-phong" && trang) dongVanPhong();
+  $("#nut-chat").hidden = trang === "tro-chuyen";
   clearTimeout(dbHen);
   const trangTruoc = trangDangMo; trangDangMo = trang;
   if (trang !== trangTruoc || m) { const c = $("#chinh"); c.classList.remove("vao"); void c.offsetWidth; c.classList.add("vao"); }
@@ -448,6 +493,7 @@ async function dinhTuyen() {
     else if (trang === "tai-khoan") { danhDau(); await moTaiKhoan(); }
     else if (trang === "dang-bai") { danhDau(); await moDangBai(m); }
     else if (trang === "lich") { danhDau(); await moLich(); }
+    else if (trang === "tro-chuyen") { danhDau(); await moTroChuyen(m); }
     else if (trang === "van-phong" || !trang) { danhDau(); await moVanPhong(); }
     else if (SAP_CO[trang]) { danhDau(); veSapCo(trang); }
     else { danhDau(); await moBangDieuKhien(); }
@@ -475,6 +521,7 @@ function veHuongDan() {
       <li>Thêm truyện ở nút <b>+</b> cạnh chữ Truyện (thanh trái), rồi nhập file PDF, DOCX hoặc TXT.</li>
       <li>Khai <b>Quyền sử dụng</b> trong trang truyện. Chỉ anh điền tờ khai này.</li>
       <li>Thử cả quy trình ở chế độ giả lập (0 đồng) bằng nút <b>Chạy cả quy trình</b>.</li>
+      <li>Hỏi gì về xưởng thì vào <a href="#/tro-chuyen">Trò chuyện</a> (hoặc nút <b>Hỏi Giám đốc</b> góc phải). Chưa có khóa vẫn trả lời được tình hình, việc chờ duyệt, lỗi, chi phí; gõ <b>ghi nhớ: ...</b> để dặn.</li>
       <li>Muốn chạy thật: dán khóa ở <a href="#/ket-noi">Kết nối API và số dư</a>, rồi mở cổng và đặt ngân sách bằng dòng lệnh như trang đó hướng dẫn.</li>
       <li>Đổi model, giọng, nhạc nền ở <a href="#/cai-dat">Cài đặt sản xuất</a>.</li>
       <li>Muốn đăng: nối kênh ở <a href="#/tai-khoan">Tài khoản kênh</a>, tạo bài ở <a href="#/dang-bai">Đăng bài</a> khi bước 9 đạt, ghi tên để duyệt. App đăng khi tới giờ, nhớ để app mở.</li>
@@ -633,6 +680,116 @@ async function moLich() {
     <section class="khoi" style="margin-bottom:20px"><h2>Sắp đăng và cần xử lý</h2>${sap.length ? bang(sap) : `<p class="nho">Không có bài nào đang chờ.</p>`}</section>
     <section class="khoi"><h2>Đã đăng gần đây</h2>${xong.length ? bang(xong) : `<p class="nho">Chưa đăng bài nào.</p>`}</section>`;
 }
+
+/* ---------- Trò chuyện (bộ não kiểu Jarvis) ---------- */
+let tcNguoi = localStorage.getItem("tc_nguoi") || "giam_doc", tcDuLieu = null, tcBan = false;
+const TC_GOI_Y = ["Tình hình hôm nay thế nào?", "Việc nào chờ anh duyệt?", "Có lỗi gì không?", "Nên làm gì tiếp?", "Chi phí đã chi bao nhiêu?", "Đã nối API nào?"];
+const TC_MO_TA = {giam_doc: "Báo cáo tình hình xưởng, việc cần anh quyết, đề xuất bước tiếp theo.", claude: "Giải thích cách app hoạt động, lỗi và cách khắc phục."};
+const MUC_CC = {doc: ["xanh", "Tự đọc"], can_bam: ["vang", "Anh bấm mới chạy"], cam: ["do", "Không bao giờ tự làm"]};
+
+function veTin(t, moi) {
+  const nd = e(t.noi_dung || "").replace(/\n/g, "<br>");
+  let nguon = "";
+  if (t.vai === "tro_ly") nguon = t.nguon === "claude"
+    ? `<span class="nguon">Claude (${e(t.model)}), tối đa ~${(+t.usd_toi_da || 0).toFixed(4)} USD, ghi vào ${e(t.du_an)}</span>`
+    : `<span class="nguon">Trả lời từ dữ liệu trong app, miễn phí</span>`;
+  const dx = (t.de_xuat || []).map((d, i) => `<button class="nut nho${d.loai === "chay_buoc" ? "" : " nhe"}" data-dx-loai="${e(d.loai)}" data-dx-gt="${e(d.gia_tri)}">${e(d.nhan)}</button>`).join("");
+  return `<div class="tin ${t.vai === "anh" ? "anh" : "tro_ly"}${moi ? " moi" : ""}">${nd}${nguon}${dx ? `<div class="de-xuat">${dx}</div>` : ""}</div>`;
+}
+
+async function moTroChuyen(nguoi) {
+  if (nguoi === "giam_doc" || nguoi === "claude") tcNguoi = nguoi;
+  localStorage.setItem("tc_nguoi", tcNguoi);
+  tcDuLieu = await api(`/api/tro_chuyen/${tcNguoi}`);
+  const d = tcDuLieu, ai = d.ai, ten = d.nguoi.find(n => n.ma === tcNguoi).ten;
+  const dsTruyen = d.truyen_ai;
+  const truyenAi = localStorage.getItem("tc_du_an") || dsTruyen[0]?.ma || "";
+  $("#chinh").innerHTML = `<div class="dau"><div><h1>Trò chuyện</h1><p>Hỏi Giám đốc sản xuất hoặc Claude về mọi thứ trong xưởng. Em đọc trạng thái app, nhớ điều anh dặn, và chỉ đề xuất việc để anh bấm, không tự làm.</p></div></div>
+    <div class="tc"><section class="khoi tc-khung" aria-label="Khung trò chuyện">
+      <div class="tc-dau"><span class="qua-cau lon" id="tc-cau" aria-hidden="true"></span><div><h2>${e(ten)}</h2><p>${e(TC_MO_TA[tcNguoi])}</p></div>
+        <div class="chon-nguoi" role="group" aria-label="Nói chuyện với">${d.nguoi.map(n => `<button type="button" data-tc-nguoi="${e(n.ma)}" aria-pressed="${n.ma === tcNguoi}">${e(n.ten)}</button>`).join("")}</div></div>
+      <div class="tc-tin" id="tc-tin" aria-live="polite">${d.lich_su.length ? d.lich_su.map(t => veTin(t)).join("") :
+        `<div class="tc-trong"><span class="qua-cau lon" aria-hidden="true"></span><p>Chào anh. Em là ${e(ten)}. Anh hỏi gì về xưởng cũng được, hoặc bấm một gợi ý bên dưới.</p></div>`}</div>
+      <div class="tc-goi-y">${TC_GOI_Y.map(g => `<button type="button" data-tc-goi-y="${e(g)}">${e(g)}</button>`).join("")}</div>
+      <form class="tc-nhap" id="tc-form"><label class="nho" for="tc-o" style="position:absolute;left:-9999px">Tin nhắn</label>
+        <textarea id="tc-o" rows="1" maxlength="2000" placeholder="Nhắn cho ${e(ten)}… (Enter để gửi, Shift+Enter xuống dòng)"></textarea>
+        <button class="nut chinh" id="tc-gui">Gửi</button></form>
+    </section>
+    <aside class="cot">
+      <section class="khoi"><h2>Bộ não</h2>
+        ${ai.co_the ? `<p class="ghi">Có thể dùng Claude (${e(ai.model)}). Mỗi tin AI ghi chi phí vào nhật ký của truyện anh chọn, và như mọi bước AI khác, nội dung gửi đi (tình hình app, điều anh dặn, vài lượt gần nhất) được lưu nguyên văn trong nhật ký đó để đối soát.</p>` :
+          `<p class="ghi">Đang trả lời từ dữ liệu trong app, miễn phí. Muốn trò chuyện tự do bằng AI: ${e(ai.ly_do || "")}.</p>`}
+        <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="tc-ai" ${ai.co_the && localStorage.getItem("tc_ai") !== "0" ? "checked" : ""} ${ai.co_the ? "" : "disabled"}>Dùng AI (tốn phí)</label>
+        <label class="luoi-form" style="margin-top:10px;display:grid"><span>Ghi chi phí vào truyện</span><select id="tc-du-an" ${ai.co_the && dsTruyen.length ? "" : "disabled"}>${dsTruyen.length ? "" : `<option value="">Chưa có truyện nào đã khai quyền</option>`}${dsTruyen.map(x => `<option value="${e(x.ma)}" ${x.ma === truyenAi ? "selected" : ""}>${e(x.ma)}: ${e(x.tieu_de)}</option>`).join("")}</select></label>
+        <div class="hang" style="margin-top:12px"><button class="nut nho nhe" type="button" id="tc-xoa">Xóa cuộc trò chuyện này</button></div></section>
+      <section class="khoi"><h2>Điều anh đã dặn</h2><ul class="ghi-nho" id="tc-nho"></ul>
+        <form class="hang" id="tc-nho-form"><input id="tc-nho-o" maxlength="300" placeholder="Ví dụ: đăng tập mới lúc 20h" style="flex:1;min-width:0" aria-label="Điều cần ghi nhớ"><button class="nut nho">Ghi nhớ</button></form></section>
+      <section class="khoi"><h2>Sổ công cụ</h2><p class="nho" style="margin:0 0 8px">Năng lực của bộ não và mức tự quyết của từng việc.</p>
+        <ul class="cong-cu">${d.cong_cu.map(c => `<li><span class="chip ${MUC_CC[c.muc][0]}">${MUC_CC[c.muc][1]}</span><span>${e(c.ten)}</span></li>`).join("")}</ul></section>
+    </aside></div>`;
+  veGhiNho(d.ghi_nho);
+  const khung = $("#tc-tin"); khung.scrollTop = khung.scrollHeight;
+  const o = $("#tc-o");
+  o.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#tc-form").requestSubmit(); } });
+  o.addEventListener("input", () => { o.style.height = "auto"; o.style.height = Math.min(o.scrollHeight, 140) + "px"; });
+  $("#tc-form").addEventListener("submit", ev => { ev.preventDefault(); guiTin(o.value); });
+  $("#tc-ai").addEventListener("change", ev => localStorage.setItem("tc_ai", ev.target.checked ? "1" : "0"));
+  $("#tc-du-an").addEventListener("change", ev => localStorage.setItem("tc_du_an", ev.target.value));
+  $("#tc-xoa").addEventListener("click", async () => { try { await api(`/api/tro_chuyen/${tcNguoi}/xoa`, {method: "POST"}); await moTroChuyen(); } catch (x) { baoLoi(x); } });
+  $("#tc-nho-form").addEventListener("submit", async ev => { ev.preventDefault(); try { veGhiNho((await api("/api/ghi_nho", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({noi_dung: $("#tc-nho-o").value})})).ghi_nho); $("#tc-nho-o").value = ""; } catch (x) { baoLoi(x); } });
+  o.focus();
+}
+
+function veGhiNho(ds) {
+  $("#tc-nho").innerHTML = ds.length ? ds.map((g, i) => `<li><span>${e(g.noi_dung)}</span><button class="nut nho nhe" type="button" data-nho-xoa="${i}" aria-label="Xóa ghi nhớ">Xóa</button></li>`).join("") : `<li class="nho">Chưa có. Gõ "ghi nhớ: ..." trong khung chat cũng được.</li>`;
+}
+
+async function guiTin(chu) {
+  chu = chu.trim();
+  if (!chu || tcBan) return;
+  tcBan = true;
+  const khung = $("#tc-tin"), o = $("#tc-o"), cau = $("#tc-cau");
+  khung.querySelector(".tc-trong")?.remove();
+  khung.insertAdjacentHTML("beforeend", veTin({vai: "anh", noi_dung: chu}, true));
+  o.value = ""; o.style.height = "auto"; $("#tc-gui").disabled = true; cau.classList.add("nghi");
+  khung.insertAdjacentHTML("beforeend", `<div class="tin tro_ly moi" id="tc-dang"><span class="nho">Đang nghĩ…</span></div>`);
+  khung.scrollTop = khung.scrollHeight;
+  const aiBat = $("#tc-ai").checked;
+  try {
+    const r = await api(`/api/tro_chuyen/${tcNguoi}`, {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({noi_dung: chu, dung_ai: aiBat, du_an: aiBat ? $("#tc-du-an").value : null})});
+    $("#tc-dang").outerHTML = veTin(r.tin, true);
+    if (/^(ghi nhớ|ghi nho|nhớ rằng|nho rang|nhớ|nho):/i.test(chu)) veGhiNho((await api(`/api/tro_chuyen/${tcNguoi}`)).ghi_nho);
+  } catch (x) {
+    $("#tc-dang").outerHTML = `<div class="tin tro_ly moi"><span class="chua">Chưa trả lời được: ${e(x.message)}</span></div>`;
+  } finally {
+    tcBan = false; if ($("#tc-gui")) $("#tc-gui").disabled = false; cau?.classList.remove("nghi");
+    khung.scrollTop = khung.scrollHeight;
+  }
+}
+
+document.addEventListener("click", async ev => {
+  const n = ev.target.closest("[data-tc-nguoi]");
+  if (n) { location.hash = `#/tro-chuyen/${n.dataset.tcNguoi}`; return; }
+  const g = ev.target.closest("[data-tc-goi-y]");
+  if (g) { guiTin(g.dataset.tcGoiY); return; }
+  const x = ev.target.closest("[data-nho-xoa]");
+  if (x) { try { veGhiNho((await api("/api/ghi_nho/xoa", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({so: +x.dataset.nhoXoa})})).ghi_nho); } catch (y) { baoLoi(y); } return; }
+  const d = ev.target.closest("[data-dx-loai]");
+  if (!d) return;
+  const gt = d.dataset.dxGt;
+  try {
+    if (d.dataset.dxLoai === "mo_trang") location.hash = gt;
+    else if (d.dataset.dxLoai === "ghi_nho") { veGhiNho((await api("/api/ghi_nho", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({noi_dung: gt})})).ghi_nho); thongBao("Đã ghi nhớ."); d.disabled = true; }
+    else if (d.dataset.dxLoai === "chay_buoc") {
+      const [maTruyen, buoc] = gt.split(":");
+      d.disabled = true;
+      await api(`/api/du_an/${encodeURIComponent(maTruyen)}/chay/${encodeURIComponent(buoc)}`, {method: "POST"});
+      thongBao(`Đã bắt đầu chạy. Theo dõi ở Truyện và tập phim.`);
+      location.hash = `#/xuong/${maTruyen}`;
+    }
+  } catch (y) { d.disabled = false; baoLoi(y); }
+});
 
 /* ---------- Văn phòng agent ---------- */
 /* Màu áo, tóc theo vai: cố định để anh nhận ra từng người. */

@@ -129,6 +129,13 @@ fn router_tu(st: St) -> Router {
         .route("/api/bang_dieu_khien", get(bang_dieu_khien))
         .route("/api/van_phong", get(van_phong))
         .route("/api/van_phong/su_kien", get(van_phong_su_kien))
+        .route(
+            "/api/tro_chuyen/{nguoi}",
+            get(tro_chuyen_tt).post(tro_chuyen_hoi),
+        )
+        .route("/api/tro_chuyen/{nguoi}/xoa", post(tro_chuyen_xoa))
+        .route("/api/ghi_nho", post(ghi_nho_them))
+        .route("/api/ghi_nho/xoa", post(ghi_nho_xoa))
         .route("/api/ket_noi/{ncc}/khoa", post(ghi_khoa))
         .route("/api/ket_noi/so_du", get(xem_so_du))
         .route("/api/ket_noi/{ncc}/so_du", post(ghi_so_du))
@@ -444,6 +451,137 @@ async fn bang_dieu_khien(State(st): State<St>) -> Tl<Json<Value>> {
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
     Ok(Json(v))
+}
+
+/// Ảnh chụp hệ thống cho bộ não trò chuyện (cùng dữ liệu trang Văn phòng và Bảng điều khiển).
+fn anh_chup_he_thong(st: &St, c: &CauHinh) -> Value {
+    let viec = viec_nen(st);
+    let ls = st.lich_su.lock().expect("khóa").clone();
+    let vp = crate::van_phong_agent::tong_hop(c, &viec, &ls);
+    crate::tro_chuyen::anh_chup(&vp, &crate::bang_dieu_khien::tong_hop(c))
+}
+
+async fn tro_chuyen_tt(State(st): State<St>, UrlPath(nguoi): UrlPath<String>) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let c = cfg(&st)?;
+        Ok(json!({"lich_su": crate::tro_chuyen::lich_su(&c, &nguoi)?,
+            "ghi_nho": crate::tro_chuyen::ghi_nho(&c)?,
+            "ai": crate::tro_chuyen::trang_thai_ai(&c),
+            "cong_cu": crate::tro_chuyen::so_cong_cu(),
+            "truyen_ai": crate::bang_dieu_khien::tong_hop(&c)["du_an"].as_array().into_iter().flatten()
+                .filter(|d| d["quyen_ok"] == true)
+                .map(|d| json!({"ma": d["ma"], "tieu_de": d["tieu_de"]})).collect::<Vec<_>>(),
+            "nguoi": crate::tro_chuyen::NGUOI.iter().map(|(m, t)| json!({"ma": m, "ten": t})).collect::<Vec<_>>()}))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+#[derive(serde::Deserialize)]
+struct TinMoi {
+    noi_dung: String,
+    #[serde(default)]
+    du_an: Option<String>,
+    #[serde(default)]
+    dung_ai: bool,
+}
+
+async fn tro_chuyen_hoi(
+    State(st): State<St>,
+    UrlPath(nguoi): UrlPath<String>,
+    Json(b): Json<TinMoi>,
+) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let c = cfg(&st)?;
+        let anh = anh_chup_he_thong(&st, &c);
+        let (Some(ma), true) = (b.du_an.clone(), b.dung_ai) else {
+            return Ok(
+                json!({"tin": crate::tro_chuyen::hoi(&c, &nguoi, &b.noi_dung, &anh, None, false)?}),
+            );
+        };
+        let da = du_an::tim_du_an(&c, &ma)?;
+        // Tin AI ghi job và chi phí vào nhật ký truyện này: giữ chỗ như một việc nền (Giám đốc "đang làm")
+        // để không chạy chồng với bước sản xuất hay đăng bài của cùng truyện, theo cả hai chiều.
+        let _giu = {
+            let mut tv = st.tac_vu.lock().expect("khóa");
+            let dang_dang = st
+                .dang_dang
+                .lock()
+                .expect("khóa")
+                .as_ref()
+                .is_some_and(|d| d.du_an == ma);
+            if dang_dang || tv.get(&ma).is_some_and(|t| !t.xong) {
+                return Err(LoiHttp(
+                    StatusCode::CONFLICT,
+                    "truyện này đang chạy một việc, chọn truyện khác để ghi chi phí hoặc chờ xong"
+                        .into(),
+                ));
+            }
+            let cu = tv.insert(
+                ma.clone(),
+                TacVu {
+                    viec: "tro_chuyen".into(),
+                    bat_dau: bay_gio_utc(),
+                    xong: false,
+                    loi: None,
+                    ket_qua: None,
+                    nhat_ky: vec![],
+                },
+            );
+            GiuChoChat {
+                st: st.clone(),
+                ma: ma.clone(),
+                cu: Some(cu),
+            }
+        };
+        Ok(json!({"tin": crate::tro_chuyen::hoi(&c, &nguoi, &b.noi_dung, &anh, Some(&da), true)?}))
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+/// Trả lại chỗ của truyện khi tin AI xong (kể cả khi lỗi hay panic): khôi phục việc nền cũ nếu có.
+struct GiuChoChat {
+    st: St,
+    ma: String,
+    cu: Option<Option<TacVu>>,
+}
+
+impl Drop for GiuChoChat {
+    fn drop(&mut self) {
+        let mut tv = self.st.tac_vu.lock().unwrap_or_else(|e| e.into_inner());
+        tv.remove(&self.ma);
+        if let Some(Some(cu)) = self.cu.take() {
+            tv.insert(self.ma.clone(), cu);
+        }
+    }
+}
+
+async fn tro_chuyen_xoa(State(st): State<St>, UrlPath(nguoi): UrlPath<String>) -> Tl<Json<Value>> {
+    crate::tro_chuyen::xoa_lich_su(&cfg(&st)?, &nguoi)?;
+    Ok(Json(json!({"xong": true})))
+}
+
+#[derive(serde::Deserialize)]
+struct GhiNhoMoi {
+    #[serde(default)]
+    noi_dung: String,
+    #[serde(default)]
+    so: usize,
+}
+
+async fn ghi_nho_them(State(st): State<St>, Json(b): Json<GhiNhoMoi>) -> Tl<Json<Value>> {
+    Ok(Json(
+        json!({"ghi_nho": crate::tro_chuyen::them_ghi_nho(&cfg(&st)?, &b.noi_dung)?}),
+    ))
+}
+
+async fn ghi_nho_xoa(State(st): State<St>, Json(b): Json<GhiNhoMoi>) -> Tl<Json<Value>> {
+    Ok(Json(
+        json!({"ghi_nho": crate::tro_chuyen::xoa_ghi_nho(&cfg(&st)?, b.so)?}),
+    ))
 }
 
 fn viec_nen(st: &St) -> Vec<crate::van_phong_agent::ViecNen> {
