@@ -108,6 +108,8 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         .route("/api/du_an/{ma}/san_sang", get(san_sang))
         .route("/api/du_an/{ma}/hoi_dong", get(hoi_dong_tt))
         .route("/api/du_an/{ma}/hang_phim", get(hang_phim_tt))
+        .route("/api/du_an/{ma}/phim/{viec}", post(hang_phim_chay))
+        .route("/api/du_an/{ma}/duyet_shot", post(duyet_shot))
         .route("/api/du_an/{ma}/hoi_dong/{giai_doan}", post(hoi_dong_chay))
         .route("/api/cai_dat", get(doc_cai_dat).post(luu_cai_dat))
         .route("/api/bang_dieu_khien", get(bang_dieu_khien))
@@ -243,9 +245,81 @@ async fn hoi_dong_tt(
 async fn hang_phim_tt(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json<Value>> {
     let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
         let (c, da) = mo(&st, &ma)?;
-        let mut v = crate::hang_phim::bang_tien_do(&c, &da, false);
+        let mut v = crate::hang_phim::bang_tien_do(&c, &da, true);
         v["qa_shot"] = crate::qa_phim::danh_gia(&c, &da).unwrap_or(Value::Null);
+        let doc = |rel: &str| {
+            da.p(rel)
+                .ok()
+                .and_then(|p| crate::tien_ich::doc_json(&p).ok())
+                .unwrap_or(Value::Null)
+        };
+        v["animatic"] = doc(crate::dung_3d::REL_KET_QUA);
+        v["dung_3d_bat"] = json!(crate::dung_3d::bat(&c));
+        v["tham_chieu"] = doc(crate::bible_phim::REL_MUC_LUC_THAM_CHIEU);
+        v["uoc_tinh_tham_chieu"] = match crate::hinh_anh::uoc_tinh_tham_chieu(&c, &da) {
+            Ok(u) => u,
+            Err(e) => json!({"loi": e.to_string()}),
+        };
+        v["bible"] = doc(&format!("{}/muc_luc.json", crate::bible_phim::THU_MUC));
         Ok(v)
+    })
+    .await
+    .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    Ok(Json(v))
+}
+
+/// Việc của hãng phim chạy nền: dựng Bible, QA shot, dựng animatic 3D (Blender), vẽ ảnh tham chiếu (Gemini,
+/// sau cổng và ngân sách như bước 5).
+async fn hang_phim_chay(
+    State(st): State<St>,
+    UrlPath((ma, viec)): UrlPath<(String, String)>,
+) -> Tl<Json<Value>> {
+    if !["bible", "qa", "dung_3d", "tham_chieu"].contains(&viec.as_str()) {
+        return Err(LoiHttp(
+            StatusCode::NOT_FOUND,
+            format!("không có việc '{viec}'"),
+        ));
+    }
+    chay_nen(&st, &ma, &format!("phim:{viec}"), move |st, ma, bao| {
+        let (c, da) = mo(st, ma).map_err(|e| Loi::DuAn(e.1))?;
+        match viec.as_str() {
+            "bible" => crate::bible_phim::ghi(&c, &da),
+            "qa" => crate::qa_phim::ghi_bao_cao(&c, &da),
+            "dung_3d" => crate::dung_3d::dung(&c, &da, &mut |s| bao(s)),
+            _ => crate::hinh_anh::tao_tham_chieu(&c, &da),
+        }
+    })
+}
+
+#[derive(serde::Deserialize)]
+struct DuyetShot {
+    shots: Vec<String>,
+    nguoi: String,
+    #[serde(default)]
+    ghi_chu: String,
+}
+
+/// Người duyệt shot sau khi xem (tên người thật; tên AI bị từ chối). Shot còn lỗi nặng bị từ chối.
+async fn duyet_shot(
+    State(st): State<St>,
+    UrlPath(ma): UrlPath<String>,
+    Json(b): Json<DuyetShot>,
+) -> Tl<Json<Value>> {
+    let v = tokio::task::spawn_blocking(move || -> Tl<Value> {
+        let (c, da) = mo(&st, &ma)?;
+        if b.shots.is_empty() || b.shots.len() > 2000 {
+            return Err(LoiHttp(
+                StatusCode::BAD_REQUEST,
+                "chọn ít nhất một shot".into(),
+            ));
+        }
+        Ok(crate::qa_phim::duyet(
+            &c,
+            &da,
+            &b.shots,
+            b.nguoi.trim(),
+            b.ghi_chu.trim(),
+        )?)
     })
     .await
     .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;

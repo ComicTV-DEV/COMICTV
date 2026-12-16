@@ -5,7 +5,7 @@ use base64::Engine;
 use novelstudio::cau_hinh::{CauHinh, doi_trang_thai_cong, xac_minh_gia};
 use novelstudio::du_an::DuAn;
 use novelstudio::tien_ich::doc_json;
-use novelstudio::{du_an, hinh_anh, mau, nhap_truyen, quy_trinh};
+use novelstudio::{bible_phim, du_an, hinh_anh, mau, nhap_truyen, quy_trinh};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -289,6 +289,86 @@ fn buoc_5_anh_gemini_qua_cong() {
     {
         assert_eq!(s["nguon"], t["anh"]);
     }
+
+    // 4b. Ảnh tham chiếu nhân vật (giai đoạn 2): Gemini vẽ tờ turnaround cho nhân vật trong Character Bible;
+    // Bible nhận ảnh; bước 5 vẽ lại shot có nhân vật đó, gửi kèm ảnh (inlineData) trước lời mô tả.
+    // Kịch bản giả lập không tả ngoại hình: người chốt ngoại hình trong Cài đặt (phim.nhan_vat).
+    let mut cfg = CauHinh::nap(goc).unwrap();
+    cfg.chung["phim"] = json!({"nhan_vat": {"Hà Mai": {"ngoai_hinh": "cô gái 17 tuổi, tóc đen dài buộc đuôi ngựa, áo len xanh", "mau_nhan_dang": "#2255aa"}}});
+    let ut = hinh_anh::uoc_tinh_tham_chieu(&cfg, &a).unwrap();
+    let n_nv = ut["so_nhan_vat"].as_u64().unwrap() as usize;
+    assert!(n_nv >= 1, "{ut}");
+    let truoc = may.yeu_cau.lock().unwrap().len();
+    let kq = hinh_anh::tao_tham_chieu(&cfg, &a).unwrap();
+    assert_eq!(kq["so_anh"], n_nv, "{kq}");
+    {
+        let yc = may.yeu_cau.lock().unwrap();
+        assert_eq!(yc.len(), truoc + n_nv);
+        let p = yc[truoc].1["contents"][0]["parts"][0]["text"]
+            .as_str()
+            .unwrap();
+        assert!(
+            p.contains("reference sheet") && p.contains("back view"),
+            "{p}"
+        );
+    }
+    let nv = bible_phim::dung(&cfg, &a)
+        .unwrap()
+        .into_iter()
+        .find(|(m, _)| *m == "nhan_vat")
+        .unwrap()
+        .1;
+    let co_anh: Vec<&Value> = nv["nhan_vat"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["anh_tham_chieu_nguon"] == "tao_boi_app")
+        .collect();
+    assert_eq!(co_anh.len(), n_nv, "{nv}");
+    assert!(co_anh.iter().all(|n| {
+        !n["can_bo_sung"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x == "anh_tham_chieu")
+    }));
+    // Chạy lại không đổi gì: dùng lại, không gửi thêm.
+    hinh_anh::tao_tham_chieu(&cfg, &a).unwrap();
+    assert_eq!(may.yeu_cau.lock().unwrap().len(), truoc + n_nv);
+    // Shot 2 có Hà Mai trong khung.
+    let p_kb = a.p(quy_trinh::CAC_BUOC[3].moc).unwrap();
+    let mut kb = doc_json(&p_kb).unwrap();
+    kb["shots"][1]["dien_anh"]["nhan_vat"] = json!(["Hà Mai"]);
+    std::fs::write(&p_kb, kb.to_string()).unwrap();
+    let truoc = may.yeu_cau.lock().unwrap().len();
+    quy_trinh::chay_buoc(&cfg, &a, "hinh").unwrap();
+    {
+        let yc = may.yeu_cau.lock().unwrap();
+        let moi = &yc[truoc..];
+        assert!(
+            !moi.is_empty(),
+            "shot có nhân vật phải vẽ lại kèm ảnh tham chiếu"
+        );
+        for (_, rq) in moi {
+            let phan = rq["contents"][0]["parts"].as_array().unwrap();
+            assert!(
+                phan[0]["inlineData"]["data"].as_str().unwrap().len() > 100,
+                "{}",
+                phan.len()
+            );
+            assert_eq!(phan[0]["inlineData"]["mimeType"], "image/png");
+            let chu = phan.last().unwrap()["text"].as_str().unwrap();
+            assert!(
+                chu.contains("reference sheets show the exact look of"),
+                "{chu}"
+            );
+            assert!(
+                rq.get("anh_tham_chieu").is_none(),
+                "không gửi trường nội bộ"
+            );
+        }
+    }
+    let so_gui = may.yeu_cau.lock().unwrap().len();
 
     // 5. Sửa mô tả một shot, Gemini chặn an toàn: dừng chờ người xem, không tính tiền, không gửi lại.
     let p_kb = a.p(quy_trinh::CAC_BUOC[3].moc).unwrap();

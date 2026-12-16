@@ -15,6 +15,7 @@ pub mod dien_anh;
 pub mod dieu_phoi;
 pub mod doi_soat;
 pub mod du_an;
+pub mod dung_3d;
 pub mod dung_phim;
 pub mod duong_dan;
 pub mod gemini_anh;

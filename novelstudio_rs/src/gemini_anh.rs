@@ -79,6 +79,8 @@ pub struct GeminiAnh {
     khoa: String,
     goc_url: String,
     agent: ureq::Agent,
+    /// Thư mục dự án: để đọc ảnh tham chiếu nhân vật gửi kèm (chỉ tệp trong dự án, kiểm sha256).
+    thu_muc: Option<std::path::PathBuf>,
 }
 
 impl GeminiAnh {
@@ -112,7 +114,52 @@ impl GeminiAnh {
             khoa,
             goc_url,
             agent: b.build().into(),
+            thu_muc: None,
         })
+    }
+
+    /// Cho phép gửi kèm ảnh tham chiếu nằm trong thư mục dự án này.
+    pub fn voi_du_an(mut self, thu_muc: std::path::PathBuf) -> Self {
+        self.thu_muc = Some(thu_muc);
+        self
+    }
+
+    /// Ảnh tham chiếu ghi trong request -> phần `inlineData`. Đúng tệp đã ghi lúc tạo việc (sha256),
+    /// chỉ trong thư mục dự án; sai thì không gửi gì.
+    fn anh_kem(&self, rq: &Value) -> Result<Vec<Value>, String> {
+        let ds = rq["anh_tham_chieu"].as_array().cloned().unwrap_or_default();
+        if ds.is_empty() {
+            return Ok(vec![]);
+        }
+        let thu_muc = self
+            .thu_muc
+            .as_ref()
+            .ok_or("có ảnh tham chiếu nhưng không biết thư mục dự án")?;
+        ds.iter()
+            .map(|k| {
+                let rel = k["tep"].as_str().ok_or("ảnh tham chiếu thiếu đường dẫn")?;
+                let p =
+                    crate::duong_dan::giai_quyet(thu_muc, rel, true).map_err(|e| e.to_string())?;
+                let b = std::fs::read(&p).map_err(|e| format!("không đọc được {rel}: {e}"))?;
+                if Some(crate::tien_ich::sha256_bytes(&b).as_str()) != k["sha256"].as_str() {
+                    return Err(format!(
+                        "ảnh tham chiếu {rel} đã đổi sau khi tạo việc: chạy lại bước 5"
+                    ));
+                }
+                let mime = if b.starts_with(b"\x89PNG") {
+                    "image/png"
+                } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+                    "image/jpeg"
+                } else if b.len() > 12 && &b[8..12] == b"WEBP" {
+                    "image/webp"
+                } else {
+                    return Err(format!("{rel} không phải PNG, JPEG hay WebP"));
+                };
+                use base64::Engine;
+                Ok(json!({"inlineData": {"mimeType": mime,
+                    "data": base64::engine::general_purpose::STANDARD.encode(b)}}))
+            })
+            .collect()
     }
 }
 
@@ -142,7 +189,9 @@ fn anh_trong(v: &Value) -> Vec<(String, String)> {
 
 /// Cận trên số token prompt khi Google không báo: số byte UTF-8 (một token không ngắn hơn một byte).
 pub fn token_prompt_toi_da(request: &Value) -> u64 {
-    request["prompt"].as_str().map_or(0, |s| s.len() as u64)
+    // Mỗi ảnh tham chiếu gửi kèm tính như token đầu vào: cận trên 1.300 token/ảnh (ảnh lớn bị chia ô).
+    let anh = request["anh_tham_chieu"].as_array().map_or(0, Vec::len) as u64;
+    request["prompt"].as_str().map_or(0, |s| s.len() as u64) + anh * 1300
 }
 
 /// Phân loại phản hồi HTTP. Tách riêng để test không cần mạng.
@@ -238,8 +287,19 @@ impl BoChuyenDoi for GeminiAnh {
                 ..PhanHoi::moi(LoaiPhanHoi::LoiNoiDung, 0)
             });
         }
+        let mut phan = match self.anh_kem(rq) {
+            Ok(p) => p,
+            Err(e) => {
+                return Ok(PhanHoi {
+                    usage: khong_tinh_tien(),
+                    ghi_chu: e,
+                    ..PhanHoi::moi(LoaiPhanHoi::LoiNoiDung, 0)
+                });
+            }
+        };
+        phan.push(json!({"text": rq["prompt"]}));
         let than = json!({
-            "contents": [{"role": "user", "parts": [{"text": rq["prompt"]}]}],
+            "contents": [{"role": "user", "parts": phan}],
             "generationConfig": {"responseModalities": ["IMAGE"],
                 "imageConfig": {"aspectRatio": rq["aspectRatio"]}}
         });

@@ -757,6 +757,8 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     // Ảnh lấy theo kết quả bước 5 (thật hoặc giả lập); shot thiếu ảnh -> lỗi rõ, không dựng thiếu hình.
     let anh = hinh_anh::anh_theo_shot(da)?;
     let clip = hinh_anh::clip_theo_shot(da)?;
+    // Animatic 3D (Blender) khi bật wf7.dung_3d: thay ảnh tĩnh; clip Kling (AI thật) vẫn ưu tiên hơn khối.
+    let clip_3d = crate::dung_3d::clip_neu_bat(cfg, da)?;
     let tl_shots: Vec<Value> = shots
         .iter()
         .enumerate()
@@ -771,7 +773,10 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
                 .as_ref()
                 .map_or(s["thoi_luong"].clone(), |d| json!(d[i]));
             // Shot cao trào có clip Kling: dựng bằng clip (không chữ chạy Ken Burns).
-            let (nguon, loai) = clip.get(ma).map_or((nguon, "anh"), |c| (c, "video"));
+            let (nguon, loai) = match (clip.get(ma), clip_3d.as_ref().and_then(|m| m.get(ma))) {
+                (Some(c), _) | (None, Some(c)) => (c, "video"),
+                _ => (nguon, "anh"),
+            };
             // Chuyển cảnh theo quyết định của đạo diễn (khối dien_anh thật); kịch bản cũ hoặc giả lập
             // giữ cách cũ (fade giữa mọi shot).
             let da_shot = &s["dien_anh"];
@@ -791,11 +796,17 @@ fn buoc_dung_phim(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     // Nhạc chọn lúc dựng phim: đổi nhạc chỉ cần dựng lại, không phải lồng tiếng lại.
     let cc = CongCu::tim(cfg)?;
     let (nhac, nhac_thu) = nhac_nen(cfg, &cc)?;
-    let (nguon, thanh_phan, gia_lap) = nguon_video(
+    let (mut nguon, mut thanh_phan, mut gia_lap) = nguon_video(
         &doc_json(&da.p(CAC_BUOC[3].moc)?)?,
         &doc_json(&da.p(CAC_BUOC[4].moc)?)?,
         &lt,
     );
+    // Animatic là khối thay thế, chưa phải hình cuối: luôn tính là phần giả lập (cổng xuất bản chặn).
+    if clip_3d.is_some() {
+        thanh_phan["dung_3d"] = json!(crate::dung_3d::NGUON);
+        gia_lap.push("hình 3D khối thay thế (animatic)");
+        nguon = "gia_lap";
+    }
     let tl = json!({"project_id": da.project_id, "ten": TAP, "nguon_tao": nguon,
         "nguon_thanh_phan": thanh_phan, "phan_gia_lap": gia_lap,
         "khung": {"rong": 1920, "cao": 1080, "fps": cfg.chung["media"]["fps"].as_u64().unwrap_or(24)}, "shots": tl_shots,

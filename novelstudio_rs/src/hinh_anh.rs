@@ -64,24 +64,96 @@ fn mo_ta_shot(shot: &Value) -> String {
         .collect()
 }
 
+/// Ảnh tham chiếu dùng được cho từng nhân vật (khóa = slug tên): (đường dẫn trong dự án, sha256).
+/// Lấy từ Character Bible: ảnh người chốt (`phim.nhan_vat.<tên>.anh_tham_chieu`, đường dẫn trong dự án)
+/// hoặc ảnh app đã tạo. Tệp không còn thì bỏ qua (không gửi ảnh thiếu).
+fn tham_chieu_theo_ten(
+    cfg: &CauHinh,
+    da: &DuAn,
+) -> KetQua<std::collections::BTreeMap<String, (String, String)>> {
+    let mut m = std::collections::BTreeMap::new();
+    for (ma, b) in crate::bible_phim::dung(cfg, da)? {
+        if ma != "nhan_vat" {
+            continue;
+        }
+        for n in b["nhan_vat"].as_array().into_iter().flatten() {
+            let rel = match &n["anh_tham_chieu"] {
+                Value::String(s) => s.trim().to_string(),
+                Value::Array(a) => a
+                    .iter()
+                    .find_map(|x| x.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string(),
+                _ => String::new(),
+            };
+            if rel.is_empty() {
+                continue;
+            }
+            let Ok(p) = crate::duong_dan::giai_quyet(&da.thu_muc, &rel, true) else {
+                continue;
+            };
+            let Ok(b) = std::fs::read(&p) else {
+                continue;
+            };
+            m.insert(
+                crate::tien_ich::tao_slug(n["ten"].as_str().unwrap_or("")),
+                (rel, sha256_bytes(&b)),
+            );
+        }
+    }
+    Ok(m)
+}
+
+/// Tối đa số ảnh tham chiếu gửi kèm một shot (giữ request nhỏ, đủ cho cảnh đối thoại 3 người).
+const THAM_CHIEU_TOI_DA: usize = 3;
+
 /// (mã shot, request) cho mọi shot. Model sai dạng -> lỗi trước khi gửi gì.
-fn yeu_cau(cfg: &CauHinh, shots: &[Value]) -> KetQua<Vec<(String, Value)>> {
+/// Shot có nhân vật đã có ảnh tham chiếu (Character Bible) thì gửi kèm ảnh để giữ đúng mặt, tóc, trang phục.
+fn yeu_cau(cfg: &CauHinh, da: &DuAn, shots: &[Value]) -> KetQua<Vec<(String, Value)>> {
     let (model, phong_cach) = cau_hinh_anh(cfg);
     if !model_hop_le(&model) {
         return Err(Loi::CauHinh(format!(
             "wf4.model '{model}' không hợp lệ (chỉ chữ thường, số, dấu chấm, gạch ngang)"
         )));
     }
+    let tc = tham_chieu_theo_ten(cfg, da)?;
     let mut ds = vec![];
     for s in shots {
         let mo_ta = mo_ta_shot(s);
         if mo_ta.is_empty() {
             continue;
         }
+        let mut kem = vec![];
+        for ten in s["dien_anh"]["nhan_vat"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            if let Some((rel, sha)) = tc.get(&crate::tien_ich::tao_slug(ten))
+                && kem.len() < THAM_CHIEU_TOI_DA
+            {
+                kem.push(json!({"ten": ten, "tep": rel, "sha256": sha}));
+            }
+        }
+        let them = if kem.is_empty() {
+            String::new()
+        } else {
+            let ten: Vec<&str> = kem.iter().filter_map(|k| k["ten"].as_str()).collect();
+            format!(
+                "\n\nThe attached reference sheets show the exact look of: {}. Keep each character's face, hair, \
+                 body proportions and outfit identical to their reference sheet.",
+                ten.join(", ")
+            )
+        };
         let prompt = format!(
-            "{phong_cach}\n\nScene: {mo_ta}\n\nWide 16:9 frame. Do not draw any text, captions, letters, logos or watermarks."
+            "{phong_cach}\n\nScene: {mo_ta}{them}\n\nWide 16:9 frame. Do not draw any text, captions, letters, logos or watermarks."
         );
-        let rq = json!({"model": model, "prompt": prompt, "aspectRatio": "16:9"});
+        let mut rq = json!({"model": model, "prompt": prompt, "aspectRatio": "16:9"});
+        if !kem.is_empty() {
+            rq["anh_tham_chieu"] = json!(kem);
+        }
         ds.push((s["ma_shot"].as_str().unwrap_or("S").to_string(), rq));
     }
     Ok(ds)
@@ -132,7 +204,20 @@ fn giai_ma(ph: &Value) -> Result<(&'static str, Vec<u8>), String> {
     Ok((duoi, b))
 }
 
-struct GiaiDoanAnh;
+/// Ghi ảnh Gemini đã kiểm vào dự án: keyframe của shot, hoặc ảnh tham chiếu nhân vật (`tham_chieu`).
+struct GiaiDoanAnh {
+    tham_chieu: bool,
+}
+
+impl GiaiDoanAnh {
+    fn rel(&self, da: &DuAn, ma: &str, duoi: &str) -> String {
+        if self.tham_chieu {
+            format!("{}/{ma}.{duoi}", crate::bible_phim::THU_MUC_THAM_CHIEU)
+        } else {
+            rel_anh(da, ma, duoi)
+        }
+    }
+}
 
 impl GiaiDoan for GiaiDoanAnh {
     fn kiem_tra(&self, _da: &DuAn, _job: &Job, ph: &Value) -> Result<Value, Vec<String>> {
@@ -143,12 +228,12 @@ impl GiaiDoan for GiaiDoanAnh {
         let (duoi, du_lieu) = giai_ma(kq).map_err(Loi::DieuPhoi)?;
         // Ảnh cũ đuôi khác (đổi model) phải bỏ, để bước dựng phim không lấy nhầm.
         for d in DUOI_ANH.iter().filter(|d| **d != duoi) {
-            let cu = da.p(&rel_anh(da, ma, d))?;
+            let cu = da.p(&self.rel(da, ma, d))?;
             if cu.is_file() {
                 std::fs::remove_file(cu)?;
             }
         }
-        let rel = rel_anh(da, ma, duoi);
+        let rel = self.rel(da, ma, duoi);
         let p = da.p(&rel)?;
         std::fs::create_dir_all(p.parent().expect("có thư mục cha"))?;
         let tam = p.with_extension(format!("{duoi}.tam"));
@@ -160,7 +245,7 @@ impl GiaiDoan for GiaiDoanAnh {
 
 pub fn buoc_hinh_that(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     let shots = doc_shots(da)?;
-    let ds = yeu_cau(cfg, &shots)?;
+    let ds = yeu_cau(cfg, da, &shots)?;
     if ds.len() != shots.len() {
         return Err(Loi::DuAn(
             "có shot không có mô tả hình hay lời dẫn nào để vẽ: sửa kịch bản rồi chạy lại".into(),
@@ -171,11 +256,14 @@ pub fn buoc_hinh_that(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     } else {
         vec![]
     };
-    let api: Arc<dyn BoChuyenDoi> = Arc::new(GeminiAnh::tu_cau_hinh(cfg)?);
+    let api: Arc<dyn BoChuyenDoi> =
+        Arc::new(GeminiAnh::tu_cau_hinh(cfg)?.voi_du_an(da.thu_muc.clone()));
     let mut bdp = BoDieuPhoi::new(cfg, da);
     bdp.bo_chuyen_doi.insert(NCC.into(), api);
-    bdp.giai_doan
-        .insert(GIAI_DOAN.into(), Arc::new(GiaiDoanAnh));
+    bdp.giai_doan.insert(
+        GIAI_DOAN.into(),
+        Arc::new(GiaiDoanAnh { tham_chieu: false }),
+    );
     if !chon.is_empty() {
         // Kiểm khóa và giá Kling TRƯỚC khi vẽ ảnh, để thiếu gì thì biết ngay, chưa tốn đồng nào.
         uoc_tinh_clip_usd(cfg)?;
@@ -235,6 +323,161 @@ pub fn buoc_hinh_that(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
     )
 }
 
+// ------------------------------------------------------------------ Ảnh tham chiếu nhân vật (giai đoạn 2)
+
+const GIAI_DOAN_THAM_CHIEU: &str = "tham_chieu_nhan_vat";
+
+/// Request tạo tờ tham chiếu (turnaround 4 góc) cho từng nhân vật trong Character Bible chưa có ảnh do
+/// người chốt. Trả (id nhân vật, tên, request). Prompt chỉ lấy các trường ngoại hình của Bible, nên đổi
+/// ngoại hình là ra request mới (vẽ lại), còn chạy lại không đổi gì thì dùng lại, không trả tiền hai lần.
+fn yeu_cau_tham_chieu(cfg: &CauHinh, da: &DuAn) -> KetQua<Vec<(String, String, Value)>> {
+    let (model, phong_cach) = cau_hinh_anh(cfg);
+    if !model_hop_le(&model) {
+        return Err(Loi::CauHinh(format!(
+            "wf4.model '{model}' không hợp lệ (chỉ chữ thường, số, dấu chấm, gạch ngang)"
+        )));
+    }
+    let chot = &cfg.chung["phim"]["nhan_vat"];
+    let mut ds = vec![];
+    for (ma, b) in crate::bible_phim::dung(cfg, da)? {
+        if ma != "nhan_vat" {
+            continue;
+        }
+        for n in b["nhan_vat"].as_array().into_iter().flatten() {
+            let ten = n["ten"].as_str().unwrap_or("").trim().to_string();
+            let id = n["id"].as_str().unwrap_or("").to_string();
+            if ten.is_empty() || id.is_empty() {
+                continue;
+            }
+            // Người đã chốt ảnh thì không vẽ thay.
+            if chot[&ten]["anh_tham_chieu"]
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty())
+            {
+                continue;
+            }
+            let chu = |v: &Value| -> String {
+                match v {
+                    Value::String(s) => s.trim().to_string(),
+                    Value::Number(x) => x.to_string(),
+                    Value::Array(a) => a
+                        .iter()
+                        .map(|x| match x {
+                            Value::String(s) => s.clone(),
+                            o => o["mo_ta"].as_str().unwrap_or("").to_string(),
+                        })
+                        .filter(|s| !s.trim().is_empty())
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                    _ => String::new(),
+                }
+            };
+            let ngoai_hinh = chu(&n["ngoai_hinh_chuan"]);
+            if ngoai_hinh.is_empty() {
+                continue;
+            }
+            let mut mo_ta = format!("Character: {ten}. Appearance: {ngoai_hinh}.");
+            for (nhan, k) in [
+                ("Outfit", "trang_phuc"),
+                ("Key identity colors", "mau_nhan_dang"),
+                ("Fixed features that never change", "dac_diem_khong_doi"),
+                ("Height in cm", "chieu_cao_cm"),
+                ("Head-to-body ratio", "chieu_cao_dau"),
+                ("Age", "tuoi"),
+            ] {
+                let v = chu(&n[k]);
+                if !v.is_empty() {
+                    mo_ta.push_str(&format!(" {nhan}: {v}."));
+                }
+            }
+            let mo_ta: String = mo_ta.chars().take(2500).collect();
+            let prompt = format!(
+                "{phong_cach}\n\nCharacter reference sheet (turnaround) of ONE character, drawn four times side by side: \
+                 front view, three-quarter view, side profile, back view. Full body, neutral standing pose, plain \
+                 light-grey studio background, even soft lighting. {mo_ta} Keep exactly the same face, hair, body \
+                 proportions and outfit in all four views.\n\nDo not draw any text, labels, letters or watermarks."
+            );
+            ds.push((
+                id,
+                ten,
+                json!({"model": model, "prompt": prompt, "aspectRatio": "16:9"}),
+            ));
+        }
+    }
+    Ok(ds)
+}
+
+/// Ước tính tạo ảnh tham chiếu (không gửi gì): số nhân vật cần vẽ và USD tối đa.
+pub fn uoc_tinh_tham_chieu(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
+    let ds = yeu_cau_tham_chieu(cfg, da)?;
+    let usd: f64 = ds
+        .iter()
+        .map(|(_, _, r)| uoc_tinh_usd(cfg, r))
+        .collect::<KetQua<Vec<_>>>()?
+        .iter()
+        .sum();
+    Ok(
+        json!({"so_nhan_vat": ds.len(), "nhan_vat": ds.iter().map(|(_, t, _)| t.clone()).collect::<Vec<_>>(),
+        "usd_toi_da": ((usd * 1e4).ceil() / 1e4).max(0.0), "cong_mo": dung_gemini(cfg)}),
+    )
+}
+
+/// Vẽ ảnh tham chiếu cho nhân vật trong Character Bible bằng Gemini (TỐN TIỀN: chỉ khi cổng gemini_anh mở,
+/// giá đã xác minh, đủ ngân sách; mỗi nhân vật là một job có ước tính và nhật ký như bước 5).
+/// Ảnh ghi vào `tham_chieu/<id>.png`; Character Bible tự nhận; bước 5 gửi kèm ảnh khi vẽ shot có nhân vật đó.
+pub fn tao_tham_chieu(cfg: &CauHinh, da: &DuAn) -> KetQua<Value> {
+    if !dung_gemini(cfg) {
+        return Err(Loi::DuAn(
+            "cổng gemini_anh đang đóng: ảnh tham chiếu dùng Gemini (tốn tiền). Mở cổng như bước 5 rồi chạy lại."
+                .into(),
+        ));
+    }
+    let ds = yeu_cau_tham_chieu(cfg, da)?;
+    if ds.is_empty() {
+        return Err(Loi::DuAn(
+            "không có nhân vật nào cần vẽ: Character Bible chưa có ngoại hình, hoặc mọi nhân vật đã có ảnh người chốt"
+                .into(),
+        ));
+    }
+    let api: Arc<dyn BoChuyenDoi> = Arc::new(GeminiAnh::tu_cau_hinh(cfg)?);
+    let mut bdp = BoDieuPhoi::new(cfg, da);
+    bdp.bo_chuyen_doi.insert(NCC.into(), api);
+    bdp.giai_doan.insert(
+        GIAI_DOAN_THAM_CHIEU.into(),
+        Arc::new(GiaiDoanAnh { tham_chieu: true }),
+    );
+    let mut ket = vec![];
+    let mut tong = 0.0;
+    for (id, ten, rq) in ds {
+        let usd = uoc_tinh_usd(cfg, &rq)?;
+        tong += usd;
+        let job_id = chay_job(
+            &bdp,
+            NCC,
+            GIAI_DOAN_THAM_CHIEU,
+            &id,
+            "tao_tai_san_noi_bo",
+            rq,
+            usd,
+        )?;
+        let anh = DUOI_ANH
+            .iter()
+            .map(|d| format!("{}/{id}.{d}", crate::bible_phim::THU_MUC_THAM_CHIEU))
+            .find(|r| da.p(r).is_ok_and(|p| p.is_file()))
+            .ok_or_else(|| {
+                Loi::DuAn(format!(
+                    "job {job_id} xong nhưng không thấy ảnh tham chiếu của {ten}"
+                ))
+            })?;
+        ket.push(json!({"id": id, "ten": ten, "anh": anh, "job_id": job_id, "uoc_tinh_usd": usd}));
+    }
+    ghi_json_nguyen_tu(
+        &da.p(crate::bible_phim::REL_MUC_LUC_THAM_CHIEU)?,
+        &json!({"nguon_tao": NCC, "model": cau_hinh_anh(cfg).0, "nhan_vat": ket,
+            "ghi_chu": "Ảnh tham chiếu do Gemini vẽ theo Character Bible. Người xem lại; ảnh nào sai thì chốt ngoại hình trong Cài đặt (phim.nhan_vat) rồi vẽ lại, hoặc đặt ảnh của anh vào phim.nhan_vat.<tên>.anh_tham_chieu."}),
+    )?;
+    Ok(json!({"so_anh": ket.len(), "uoc_tinh_toi_da_usd": tong, "nhan_vat": ket}))
+}
 // ------------------------------------------------------------------ Clip Kling (giai đoạn 4b)
 
 /// Cổng Kling đã mở chưa. Chỉ có tác dụng khi bước 5 chạy ảnh thật.
@@ -366,19 +609,21 @@ pub fn uoc_tinh_voi(cfg: &CauHinh, da: &DuAn, bo_qua_cong: bool) -> Value {
     if !bo_qua_cong && !dung_gemini(cfg) {
         return json!({"che_do": "gia_lap"});
     }
-    let kq = doc_shots(da).and_then(|s| yeu_cau(cfg, &s)).and_then(|ds| {
-        let tung: Vec<f64> = ds
-            .iter()
-            .map(|(_, r)| uoc_tinh_usd(cfg, r))
-            .collect::<KetQua<_>>()?;
-        let usd: f64 = tung.iter().sum();
-        // Ảnh đắt nhất (giá ảnh + token prompt): để so với trần mỗi việc của cổng.
-        let lon_nhat = tung.iter().copied().fold(0.0, f64::max);
-        Ok(
-            json!({"so_anh": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4,
+    let kq = doc_shots(da)
+        .and_then(|s| yeu_cau(cfg, da, &s))
+        .and_then(|ds| {
+            let tung: Vec<f64> = ds
+                .iter()
+                .map(|(_, r)| uoc_tinh_usd(cfg, r))
+                .collect::<KetQua<_>>()?;
+            let usd: f64 = tung.iter().sum();
+            // Ảnh đắt nhất (giá ảnh + token prompt): để so với trần mỗi việc của cổng.
+            let lon_nhat = tung.iter().copied().fold(0.0, f64::max);
+            Ok(
+                json!({"so_anh": ds.len(), "usd_toi_da": (usd * 1e4).ceil() / 1e4,
             "usd_lan_lon_nhat": (lon_nhat * 1e4).ceil() / 1e4}),
-        )
-    });
+            )
+        });
     let mut v = kq.unwrap_or_else(|e| json!({"loi": e.to_string()}));
     v["che_do"] = json!(NCC);
     v["model"] = json!(cau_hinh_anh(cfg).0);
