@@ -189,6 +189,54 @@ dialog h2{font:600 22px var(--serif);margin:0 0 14px;color:#fff}
 dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
 .thong-bao{position:fixed;right:20px;bottom:20px;max-width:440px;z-index:9;margin:0;box-shadow:0 8px 30px rgba(0,0,0,.4)}
 
+/* Văn phòng agent */
+.so-o{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.so-o>div{padding:14px 18px;border-radius:var(--r);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13)}
+.so-o .nhan-so{font-size:14px;color:var(--phu)}
+.so-o b{display:block;font-size:30px;line-height:1.2}
+.vp{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.san{position:relative;padding:14px;border-radius:20px;background:#2a1d55;border:1px solid rgba(255,255,255,.12);background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:22px 22px}
+.phong-ds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.phong{padding:12px;border-radius:14px;min-height:122px;background:rgba(20,12,44,.6);border:1px solid rgba(255,255,255,.1)}
+.phong.rong{grid-column:span 2}
+.phong.cho{border-color:rgba(255,209,102,.6)}.phong.loi{border-color:rgba(255,122,122,.65)}
+.phong h3{margin:0;font-size:14px;display:flex;align-items:center;gap:8px}
+.phong h3 .den{margin:0}
+.phong h3 small{margin-left:auto;font-weight:500;color:var(--mo);font-size:12.5px;white-space:nowrap}
+.ban-lam{display:flex;flex-wrap:wrap;gap:12px 14px;margin-top:22px;align-items:flex-end}
+.ag{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;min-width:48px;min-height:44px;padding:4px 3px 2px;border-radius:10px}
+.ag:focus-visible{outline:2px solid var(--ho-phach)}
+.ag[aria-pressed=true]{background:rgba(198,179,255,.26)}
+.ag .nguoi{display:flex;flex-direction:column;align-items:center}
+.ag .dau-ng{width:16px;height:16px;border-radius:5px;background:#ffd9b8;box-shadow:inset 0 5px 0 var(--toc)}
+.ag .than{width:22px;height:16px;margin-top:1px;border-radius:6px 6px 3px 3px;background:var(--ao)}
+.ag .ban{width:42px;height:8px;border-radius:2px;background:#8a6f4e;margin-top:2px;box-shadow:inset 0 -3px 0 #6c5439}
+.ag .ten-ag{font-size:12.5px;color:var(--chu);margin-top:4px;white-space:nowrap}
+.ag .bong{position:absolute;top:-16px;left:50%;transform:translateX(-50%);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--ho-phach);color:#1d1200;font-size:13px;font-weight:700;line-height:20px;text-align:center}
+.ag.loi .bong{background:var(--chan)}
+.ag.lam .nguoi{animation:go .5s ease-in-out infinite}
+.ag.cho .bong,.ag.loi .bong{animation:nhap-nhay 1.2s ease-in-out infinite}
+.ag.nghi .nguoi{opacity:.85}
+.ag.sap_co{opacity:.45}.ag.sap_co .ban{background:transparent;border:1px dashed var(--mo);box-shadow:none}
+.ag.sap_co .dau-ng,.ag.sap_co .than{background:var(--vien)}
+@keyframes go{50%{transform:translateY(-2px)}}
+@keyframes nhap-nhay{50%{opacity:.35}}
+.di{position:absolute;left:0;top:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;transition:transform 1.6s ease-in-out;z-index:2}
+.di[hidden]{display:none}
+.di span{font-size:12.5px;background:#fff;color:#2a1b5c;border-radius:8px;padding:1px 7px;margin-bottom:3px;white-space:nowrap}
+.di .nguoi{animation:buoc .35s ease-in-out infinite}
+@keyframes buoc{0%,100%{transform:rotate(-5deg)}50%{transform:translateY(-3px) rotate(5deg)}}
+.ct-ag{display:grid;gap:10px}
+.ct-ag .viec{padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.22)}
+.hop-cho{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.hop-cho li{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.2)}
+.hop-cho li.loi{background:#45203f}
+.hop-cho .nho{grid-column:1}
+.hop-cho a.nut{grid-row:1/3;grid-column:2}
+@media (prefers-reduced-motion:reduce){.ag.lam .nguoi,.ag .bong,.di .nguoi{animation:none}.di{transition:none}}
+@media (max-width:1100px){.vp{grid-template-columns:1fr}}
+@media (max-width:760px){.phong-ds{grid-template-columns:repeat(2,minmax(0,1fr))}.phong.rong{grid-column:span 2}}
+
 @media (max-width:1000px){.luoi,.ncc{grid-template-columns:1fr}}
 @media (max-width:760px){
   body{grid-template-columns:1fr}
@@ -209,7 +257,7 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
   <div class="logo">NovelStudio<small>Xưởng biến truyện thành phim</small></div>
   <div class="dieu-huong">
     <div class="nhom-menu">Sản xuất</div>
-    <a href="#/van-phong" data-trang="van-phong"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/></svg>Văn phòng agent<span class="sap">Sắp có</span></a>
+    <a href="#/van-phong" data-trang="van-phong"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/></svg>Văn phòng agent<span class="sap" id="dem-cho" hidden></span></a>
     <a href="#/tong-quan" data-trang="tong-quan"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Bảng điều khiển</a>
     <a href="#/xuong" data-trang="xuong"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/></svg>Truyện và tập phim</a>
     <a href="#/tham-dinh" data-trang="tham-dinh"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Thẩm định truyện</a>
@@ -342,13 +390,14 @@ async function taiTongQuan() {
 
 function danhDau() {
   const [, trang, m] = location.hash.split("/");
-  document.querySelectorAll(".dieu-huong a").forEach(a => a.setAttribute("aria-current", a.dataset.trang === (trang || "tong-quan") ? "page" : "false"));
+  document.querySelectorAll(".dieu-huong a").forEach(a => a.setAttribute("aria-current", a.dataset.trang === (trang || "van-phong") ? "page" : "false"));
   document.querySelectorAll("#ds a").forEach(a => a.setAttribute("aria-current", XUONG[trang] && a.dataset.ma === (m || ma) ? "page" : "false"));
 }
 
 async function dinhTuyen() {
   clearTimeout(hen);
   const [, trang, m] = location.hash.split("/");
+  if (trang !== "van-phong" && trang) dongVanPhong();
   const trangTruoc = trangDangMo; trangDangMo = trang;
   try {
     if (XUONG[trang]) {
@@ -360,6 +409,7 @@ async function dinhTuyen() {
     } else if (trang === "ket-noi") { danhDau(); await moKetNoi(); }
     else if (trang === "cai-dat") { danhDau(); await moCaiDat(); }
     else if (trang === "huong-dan") { danhDau(); veHuongDan(); }
+    else if (trang === "van-phong" || !trang) { danhDau(); await moVanPhong(); }
     else if (SAP_CO[trang]) { danhDau(); veSapCo(trang); }
     else { danhDau(); await moBangDieuKhien(); }
   } catch (x) { baoLoi(x); }
@@ -371,7 +421,6 @@ const XUONG = {"xuong": "san_xuat", "tham-dinh": "tham_dinh", "phim-3d": "phim_3
 
 /* Trang của các giai đoạn sau: nói rõ sẽ làm gì và khi nào, không vẽ số liệu giả. */
 const SAP_CO = {
-  "van-phong": ["Văn phòng agent", 2, "Mỗi phòng ban là một phòng, mỗi agent là một nhân vật nhỏ. Anh nhìn thấy ai đang làm gì, ai chờ anh duyệt, ai bị lỗi, theo dữ liệu thật của app.", ["Hàng đợi việc và lịch chạy nền", "Bấm vào nhân vật để xem việc, tiền đã tiêu, kết quả", "Hộp chờ duyệt cho mọi việc ra ngoài"]],
   "lich": ["Lịch ra bài", 4, "Lịch tuần cho từng tập: ngày ra tập, ngày đăng poster và teaser đếm ngược.", ["Kéo thả để đổi ngày", "Tự nhắc trước giờ đăng"]],
   "marketing": ["Marketing", 4, "Đội Marketing làm poster nhiều cỡ và clip teaser ngắn từ cảnh cao trào để quảng bá trước khi ra tập.", ["Poster 16:9, 1:1, 9:16", "Teaser 15–45 giây có chữ và nhạc", "Tiêu đề, mô tả, hashtag cho từng kênh"]],
   "dang-bai": ["Đăng bài", 3, "Đăng video lên YouTube và Trang Facebook bằng API chính thức, đúng giờ, có ảnh bìa. TikTok đẩy vào hộp nháp để anh bấm Đăng.", ["Anh duyệt trước khi đăng (đổi được trong Cài đặt)", "Kiểm tra bài đã lên thành công"]],
@@ -394,6 +443,100 @@ function veHuongDan() {
       <li>Đổi model, giọng, nhạc nền ở <a href="#/cai-dat">Cài đặt sản xuất</a>.</li>
       <li>Cập nhật app: tắt cửa sổ đen, chép đè <code>NovelStudio.exe</code> mới, bấm đúp lại.</li>
     </ol></section>`;
+}
+
+/* ---------- Văn phòng agent ---------- */
+/* Màu áo, tóc theo vai: cố định để anh nhận ra từng người. */
+const AO = ["#7cc4ff","#b6a0ff","#ffc2a1","#9fd8ff","#ff9fb2","#c3f584","#8be3d0","#ffe08a","#d0a8ff","#a5b4ff","#ffb3e6","#7fe0c4","#ff9f7a","#ffd66b","#c9f0ff","#ffcf9f","#ff8a8a","#8ab4ff","#e0b8ff","#9ff0b5","#ffd1a8","#f5f5a0"];
+const TOC = ["#2b2b2b","#555","#6b3e1f","#222","#3b2a1a","#4a2a10","#1f1f1f","#c0392b"];
+const PHONG_RONG = ["bien_kich", "xuong", "marketing", "xuat_ban", "cong_dong", "ke_toan"];
+const TT_AG = {lam: ["xanh", "đang làm"], cho: ["vang", "chờ anh"], loi: ["do", "có lỗi"], nghi: ["xam", "rảnh"], sap_co: ["xam", "sắp có"]};
+let vp = null, vpChon = null, vpNguon = null, vpHen = null, vpDangLam = {}, vpTai = false;
+
+function dongVanPhong() { if (vpNguon) { vpNguon.close(); vpNguon = null; } clearInterval(vpHen); vpHen = null; }
+
+async function moVanPhong() {
+  $("#chinh").innerHTML = `<div class="dau"><div><h1>Văn phòng agent</h1><p>Mỗi phòng là một bộ phận, mỗi nhân vật là một vai trong app. Nhân vật chỉ "làm việc" khi app thật sự đang chạy việc đó.</p></div>
+    <div class="hang"><a class="nut" href="#/tong-quan">Xem dạng bảng</a><a class="nut chinh" href="#hop-cho" onclick="document.getElementById('hop-cho').scrollIntoView({behavior:'smooth'});return false">Hộp chờ duyệt <span id="vp-so-cho"></span></a></div></div>
+    <div class="so-o" id="vp-so"></div>
+    <div class="vp"><section class="san" aria-label="Mặt bằng văn phòng"><div class="phong-ds" id="vp-luoi"></div><div class="di" id="vp-di" hidden><span></span><div class="nguoi"><div class="dau-ng"></div><div class="than"></div></div></div></section>
+      <aside class="ct-ag khoi" id="vp-ct" aria-live="polite"></aside></div>
+    <div class="luoi" style="margin-top:16px"><section class="khoi" id="hop-cho"><h2>Hộp chờ duyệt</h2><div id="vp-cho"></div></section>
+      <section class="khoi"><h2>Nhật ký văn phòng</h2><ul class="hd" id="vp-nk"></ul></section></div>`;
+  await taiVanPhong();
+  if (!vpNguon && window.EventSource) {
+    vpNguon = new EventSource("/api/van_phong/su_kien");
+    vpNguon.addEventListener("doi", () => taiVanPhong().catch(() => {}));
+  }
+  clearInterval(vpHen);
+  vpHen = setInterval(() => taiVanPhong().catch(() => {}), 30000);
+}
+
+async function taiVanPhong() {
+  if (vpTai) return; vpTai = true;
+  try { vp = await api("/api/van_phong"); } finally { vpTai = false; }
+  const dem = $("#dem-cho");
+  if (dem) { dem.hidden = !vp.cho_duyet.length; dem.textContent = vp.cho_duyet.length; }
+  if (!$("#vp-luoi")) return;
+  const c = vp.chi_so;
+  $("#vp-so-cho").textContent = `(${c.cho_duyet})`;
+  $("#vp-so").innerHTML = [["Agent đang làm", c.dang_lam, `/ ${c.tong_agent} agent`, "var(--xong)"], ["Chờ anh duyệt", c.cho_duyet, "việc", "var(--ho-phach)"],
+    ["Có lỗi", c.co_loi, "agent", c.co_loi ? "var(--chan)" : "var(--chu)"], ["Đã chi", usd(c.da_chi_usd), "USD, mọi truyện", "var(--chu)"]]
+    .map(([n, so, phu, mau]) => `<div><span class="nhan-so">${n}</span><b style="color:${mau}">${so} <span class="nho" style="font-size:14px;font-weight:400">${phu}</span></b></div>`).join("");
+  let i = 0;
+  const ds = [];
+  $("#vp-luoi").innerHTML = vp.phong.map(p => {
+    const tt = p.agent.some(a => a.trang_thai === "loi") ? "loi" : p.agent.some(a => a.trang_thai === "cho") ? "cho" : p.agent.some(a => a.trang_thai === "lam") ? "lam" : p.agent.every(a => a.trang_thai === "sap_co") ? "sap_co" : "nghi";
+    const den = {lam: "xanh", cho: "vang", loi: "do"}[tt] || "";
+    return `<div class="phong ${tt} ${PHONG_RONG.includes(p.ma) ? "rong" : ""}"><h3><span class="den ${den}"></span>${e(p.ten)}<small>${TT_AG[tt][1]}</small></h3><div class="ban-lam">` +
+      p.agent.map(a => { ds.push(a); const k = i++;
+        const bong = a.trang_thai === "cho" ? "!" : a.trang_thai === "loi" ? "×" : "";
+        return `<button class="ag ${a.trang_thai}" data-ag="${e(a.ma)}" aria-pressed="${a.ma === vpChon}" aria-label="${e(a.ten)}: ${TT_AG[a.trang_thai][1]}" style="--ao:${AO[k % AO.length]};--toc:${TOC[k % TOC.length]}" onclick="vpChon='${e(a.ma)}';veVanPhongChiTiet();document.querySelectorAll('.ag').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ag===vpChon))">
+          ${bong ? `<span class="bong" aria-hidden="true">${bong}</span>` : ""}<span class="nguoi"><span class="dau-ng"></span><span class="than"></span></span><span class="ban"></span><span class="ten-ag">${e(a.ngan)}</span></button>`; }).join("") + `</div></div>`;
+  }).join("");
+  if (!vpChon || !ds.some(a => a.ma === vpChon)) vpChon = (ds.find(a => a.trang_thai === "lam") || ds.find(a => a.trang_thai === "cho") || ds[0]).ma;
+  document.querySelectorAll(".ag").forEach(b => b.setAttribute("aria-pressed", b.dataset.ag === vpChon));
+  veVanPhongChiTiet();
+  diChuyen(ds);
+  $("#vp-cho").innerHTML = vp.cho_duyet.length ? `<ul class="hop-cho">` + vp.cho_duyet.map(x => `<li class="${x.loai === "loi" ? "loi" : ""}"><div><b>${e(x.tieu_de)}</b> <span class="nho">${e(x.du_an)}</span></div>
+      <div class="nho">${e(x.noi_dung)}</div><a class="nut nho ${x.loai === "loi" ? "" : "chinh"}" href="${e(x.lien_ket)}">${e(x.nut)}</a></li>`).join("") + `</ul>`
+    : `<p class="ghi">Không có việc nào chờ anh. Việc đăng bài và trả lời bình luận sẽ vào đây từ giai đoạn 3.</p>`;
+  const nk = [...vp.viec_gan_day.map(v => ({luc: v.xong_luc, chu: `<b>${e(v.du_an)}</b> ${v.loi ? "lỗi" : "xong"} việc ${e(TB[v.viec] || v.viec)}${v.loi ? ": " + e(v.loi) : ""}`})),
+    ...vp.hoat_dong.map(x => ({luc: x.luc, chu: `<b>${e(x.ma)}</b> ${e(tomTat(x))}`}))].sort((a, b) => String(b.luc).localeCompare(String(a.luc))).slice(0, 30);
+  $("#vp-nk").innerHTML = nk.length ? nk.map(x => `<li><time>${gio(x.luc)}</time><span>${x.chu}</span></li>`).join("") : `<li><span class="nho">Chưa có hoạt động.</span></li>`;
+}
+
+function veVanPhongChiTiet() {
+  const a = vp.phong.flatMap(p => p.agent.map(x => ({...x, phong: p.ten}))).find(x => x.ma === vpChon);
+  if (!a) return;
+  const [mau, nhan] = TT_AG[a.trang_thai];
+  $("#vp-ct").innerHTML = `<div><div style="font-size:19px;font-weight:700">${e(a.ten)}</div><div class="nho">${e(a.phong)}</div></div>
+    <span class="chip ${mau}" style="justify-self:start">${nhan}</span>
+    <div class="viec">${e(a.viec || "")}${a.tieu_de ? `<div class="nho" style="margin-top:4px">${e(a.tieu_de)} (${e(a.du_an)})${a.bat_dau ? ", bắt đầu " + gio(a.bat_dau) : ""}</div>` : ""}</div>
+    ${a.lien_ket ? `<a class="nut chinh" href="${e(a.lien_ket)}">Mở việc này</a>` : ""}
+    <p class="nho" style="margin:0">Bấm vào một nhân vật khác để xem việc của họ.</p>`;
+}
+
+/* Khi việc chuyển từ agent này sang agent khác (cả quy trình), một người đi mang việc qua phòng mới. */
+function diChuyen(ds) {
+  const moi = {};
+  for (const a of ds) if (a.trang_thai === "lam" && a.du_an && a.ma !== "giam_doc") moi[a.du_an] = a.ma;
+  const di = $("#vp-di"), san = di?.parentElement;
+  for (const [da, ag] of Object.entries(moi)) {
+    const cu = vpDangLam[da];
+    if (!cu || cu === ag || matchMedia("(prefers-reduced-motion: reduce)").matches) continue;
+    const tu = san.querySelector(`[data-ag="${cu}"]`), den = san.querySelector(`[data-ag="${ag}"]`);
+    if (!tu || !den) continue;
+    const g = san.getBoundingClientRect(), r1 = tu.getBoundingClientRect(), r2 = den.getBoundingClientRect();
+    di.querySelector("span").textContent = "bàn giao việc " + da;
+    di.style.transition = "none"; di.hidden = false;
+    di.style.transform = `translate(${r1.left - g.left}px,${r1.top - g.top - 20}px)`;
+    di.getBoundingClientRect();
+    di.style.transition = "";
+    di.style.transform = `translate(${r2.left - g.left}px,${r2.top - g.top - 20}px)`;
+    setTimeout(() => { di.hidden = true; }, 1800);
+  }
+  vpDangLam = moi;
 }
 
 function veXuongTrong() {

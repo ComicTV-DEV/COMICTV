@@ -158,7 +158,7 @@ pub fn ket_noi(cfg: &CauHinh) -> Vec<Value> {
 }
 
 /// Tóm tắt một truyện cho bảng điều khiển.
-fn tom_tat_du_an(da: &DuAn) -> Value {
+pub fn tom_tat_du_an(da: &DuAn) -> Value {
     let buoc = quy_trinh::trang_thai(da);
     let xong = buoc.iter().filter(|b| b.trang_thai == "xong").count();
     let ke_tiep = buoc
