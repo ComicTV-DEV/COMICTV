@@ -86,6 +86,12 @@ Tham khảo (chỉ học cách làm, không chép hình): [Pixel Agents](https:/
 
 Mỗi giai đoạn: `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, chụp màn hình giao diện (máy tính và điện thoại), review bằng skill code-review (Codex đang hết lượt), rồi build exe Windows.
 
+## 6b. Đã làm
+
+- **GĐ1 (PR 16, đã gộp):** giao diện tím, menu 3 nhóm, trang Sắp có, trang Hướng dẫn.
+- **GĐ2:** trang Văn phòng agent là trang chủ. 10 phòng, 22 vai (15 vai đã có trong app, 7 vai của GĐ3–5 hiện mờ "sắp có"). Trạng thái lấy từ việc nền thật của app (`src/van_phong_agent.rs`, `GET /api/van_phong`), trang nhận tín hiệu đổi qua luồng sự kiện `GET /api/van_phong/su_kien` (mỗi giây so chữ ký việc nền, chỉ tải lại khi có đổi). Khi cả quy trình chuyển bước, một nhân vật đi mang việc sang phòng mới. Hộp chờ duyệt gom: truyện chưa khai quyền, bước cần chạy lại, shot chờ duyệt, việc lỗi. Vẽ bằng HTML/CSS thay vì Canvas: nhẹ hơn cho máy Intel UHD 730, đọc được bằng bàn phím và trình đọc màn hình.
+- Lịch chạy nền (đăng đúng giờ, quét bình luận) làm cùng GĐ3 vì lúc đó mới có việc cần hẹn giờ.
+
 ## 7. Anh cần làm (khi tới giai đoạn đó, mình sẽ hướng dẫn từng bước kèm link)
 
 - GĐ3: tạo dự án Google Cloud, bật YouTube Data API v3, tạo OAuth client loại "Desktop app"; nộp form audit YouTube để đăng công khai. Tạo app Meta (miễn phí), nối với Trang Facebook của anh.
