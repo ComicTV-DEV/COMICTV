@@ -35,7 +35,8 @@ Dữ liệu làm việc (riêng tư, không vào repo): `/mnt/project-files/doi-
 1. Chọn tối đa `ky_thuat.so_viec` việc theo thứ tự: nghị quyết của Trí > lỗi (test hỏng, lỗi review còn mở, lỗi trong báo cáo vận hành) > backlog `code` điểm cao nhất, `vung_cam: false`.
 2. Mỗi việc: làm trên nhánh `claude/project-thread-k5e52d` tạo lại từ `origin/main` mới nhất; viết test trước; sửa ít nhất đủ dùng; giữ tiếng Việt và phong cách code sẵn có.
 3. Chạy `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`; review bằng skill `code-review`, sửa hết lỗi nó tìm.
-4. Mở PR (có dòng ghi công theo quy định), rồi chạy `cargo run -q -- kiem-vung-cam --tu origin/main`.
+4. Mở PR (có dòng ghi công theo quy định), rồi kiểm vùng cấm bằng **bản dựng từ `origin/main`**, không dùng code của chính PR (PR có thể sửa người gác cổng):
+   `git worktree add --detach /tmp/goc-main origin/main && cargo build -q --manifest-path /tmp/goc-main/novelstudio_rs/Cargo.toml`, rồi trong thư mục repo của PR chạy `/tmp/goc-main/novelstudio_rs/target/debug/novelstudio kiem-vung-cam --tu origin/main`.
 5. `TU_GOP` và đủ 5 điều kiện Hiến chương mục 4: gộp (merge commit), build exe Windows vào `/mnt/project-files/doi-tu-van-hanh/NovelStudio.exe`. `CHO_TRI`: để PR mở, ghi lý do vào nhật ký đội và mục "Chờ Trí".
 6. Cập nhật `backlog.json` (trang_thai: "xong" kèm link PR, hoặc "cho_tri").
 

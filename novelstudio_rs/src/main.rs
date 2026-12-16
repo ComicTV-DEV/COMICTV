@@ -207,12 +207,23 @@ fn kiem_vung_cam(tu: &str, tep_diff: Option<PathBuf>) -> KetQua<()> {
     };
     let diff = match tep_diff {
         Some(t) => std::fs::read_to_string(t)?,
-        None => git(&["diff", "-U0", "--no-color", "-M", &format!("{tu}...HEAD")])?,
+        None => git(&[
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "-U0",
+            "--no-color",
+            "-M",
+            &format!("{tu}...HEAD"),
+        ])?,
     };
+    // Phanh khẩn cấp: trên nhánh đang kiểm, trên nhánh gốc (Trí đặt trên main),
+    // hoặc trong thư mục riêng của project.
+    const PHANH: &str = "novelstudio_rs/doi_tu_van_hanh/TAM-DUNG";
     let goc_repo = PathBuf::from(git(&["rev-parse", "--show-toplevel"])?.trim());
-    let tam_dung = goc_repo
-        .join("novelstudio_rs/doi_tu_van_hanh/TAM-DUNG")
-        .exists();
+    let tam_dung = goc_repo.join(PHANH).exists()
+        || git(&["cat-file", "-e", &format!("{tu}:{PHANH}")]).is_ok()
+        || std::path::Path::new("/mnt/project-files/doi-tu-van-hanh/TAM-DUNG").exists();
     let q = vung_cam::danh_gia(&vung_cam::doc_diff(&diff), tam_dung);
     println!("{} tệp, {} dòng thay đổi.", q.so_tep, q.tong_dong);
     if q.tu_gop {

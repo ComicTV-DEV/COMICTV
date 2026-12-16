@@ -15,6 +15,11 @@ const DUONG_DAN_CAM: &[&str] = &[
     "src/nhat_ky.rs",
     "src/vung_cam.rs",
     "src/main.rs",
+    "src/lib.rs",
+    "build.rs",
+    ".cargo/",
+    "rust-toolchain",
+    "rust-toolchain.toml",
     "tests/cong.rs",
     "tests/ghi_khoa.rs",
     "doi_tu_van_hanh/",
@@ -25,8 +30,6 @@ const DUONG_DAN_CAM: &[&str] = &[
     "01_tai_lieu_goc/",
     "99_luu_tru_cu/",
     "trang_thai_cong.json",
-    "bi_mat.env",
-    ".env",
 ];
 
 /// Từ khóa trong dòng thêm hoặc bớt: đụng cổng, ngân sách, giá, khóa, quyền, nhãn giả lập.
@@ -48,14 +51,17 @@ const TU_KHOA_CAM: &[&str] = &[
     "bi_mat",
     "_api_key",
     "external_api",
-    "unsafe ",
-    "#[ignore",
 ];
+
+/// Tên định danh (đứng riêng, không là một phần của tên khác) bị cấm trong dòng thay đổi.
+const TEN_CAM: &[&str] = &["unsafe", "cong"];
 
 /// Thay đổi của một tệp trong diff.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TepDoi {
     pub duong_dan: String,
+    /// Mọi tên khác của tệp trong diff (tên cũ khi đổi tên, tên ở dòng ---/+++).
+    pub ten_khac: Vec<String>,
     pub them: usize,
     pub bot: usize,
     pub nhi_phan: bool,
@@ -75,31 +81,60 @@ pub struct PhanQuyet {
     pub ly_do: Vec<String>,
 }
 
+/// Bỏ ngoặc kép git thêm vào tên lạ và tiền tố `a/` hoặc `b/`.
+fn ten_sach(ten: &str) -> String {
+    let t = ten.trim();
+    let t = t
+        .strip_prefix('"')
+        .and_then(|x| x.strip_suffix('"'))
+        .unwrap_or(t);
+    let t = t
+        .strip_prefix("a/")
+        .or_else(|| t.strip_prefix("b/"))
+        .unwrap_or(t);
+    t.to_string()
+}
+
 /// Đọc diff git dạng unified (`git diff -U0`), gom theo tệp.
 pub fn doc_diff(diff: &str) -> Vec<TepDoi> {
     let mut ds: Vec<TepDoi> = Vec::new();
+    // Đang ở phần đầu mục của một tệp (trước dòng @@ đầu tiên).
+    let mut dau_muc = false;
     for dong in diff.lines() {
         if let Some(phan) = dong.strip_prefix("diff --git ") {
-            // "a/x b/x": lấy nửa sau, bỏ tiền tố b/.
+            // "a/x b/x": lấy nửa sau. Tên lạ được lấy lại từ dòng ---/+++ bên dưới.
             let ten = phan
                 .rsplit_once(" b/")
-                .map(|(_, b)| b.to_string())
-                .unwrap_or_else(|| phan.to_string());
+                .map(|(_, b)| b.trim_end_matches('"').to_string())
+                .unwrap_or_else(|| ten_sach(phan));
             ds.push(TepDoi {
                 duong_dan: ten,
+                ten_khac: vec![phan.to_string()],
                 ..Default::default()
             });
+            dau_muc = true;
             continue;
         }
         let Some(tep) = ds.last_mut() else { continue };
-        if dong.starts_with("Binary files ") || dong == "GIT binary patch" {
+        if dong.starts_with("@@") {
+            dau_muc = false;
+        } else if dau_muc {
+            if dong.starts_with("Binary files ") || dong == "GIT binary patch" {
+                tep.nhi_phan = true;
+            } else if let Some(ten) = dong
+                .strip_prefix("rename from ")
+                .or_else(|| dong.strip_prefix("rename to "))
+                .or_else(|| dong.strip_prefix("copy from "))
+                .or_else(|| dong.strip_prefix("copy to "))
+                .or_else(|| dong.strip_prefix("--- "))
+                .or_else(|| dong.strip_prefix("+++ "))
+            {
+                if ten != "/dev/null" {
+                    tep.ten_khac.push(ten_sach(ten));
+                }
+            }
+        } else if dong.starts_with("Binary files ") || dong == "GIT binary patch" {
             tep.nhi_phan = true;
-        } else if let Some(ten) = dong.strip_prefix("rename from ") {
-            // Đổi tên: tên cũ cũng phải qua kiểm vùng cấm.
-            tep.dong_bot.push(String::new());
-            tep.duong_dan = format!("{} <- {ten}", tep.duong_dan);
-        } else if dong.starts_with("+++") || dong.starts_with("---") {
-            // Đầu mục tệp, bỏ qua.
         } else if let Some(x) = dong.strip_prefix('+') {
             tep.them += 1;
             tep.dong_them.push(x.to_string());
@@ -111,18 +146,62 @@ pub fn doc_diff(diff: &str) -> Vec<TepDoi> {
     ds
 }
 
-fn khop_duong_dan(duong_dan: &str) -> Option<&'static str> {
-    let thuong = duong_dan.to_lowercase().replace('\\', "/");
-    // Đổi tên ghi "moi <- cu": kiểm cả hai tên.
-    thuong.split(" <- ").find_map(|p| {
-        DUONG_DAN_CAM.iter().copied().find(|m| {
-            if m.ends_with('/') {
-                p.starts_with(m) || p.contains(&format!("/{m}"))
-            } else {
-                p == *m || p.ends_with(&format!("/{m}"))
-            }
-        })
+fn la_tep_bi_mat(p: &str) -> bool {
+    let ten = p.rsplit('/').next().unwrap_or(p);
+    ten.starts_with(".env")
+        || ten.ends_with(".env")
+        || ten.contains("bi_mat")
+        || ten.contains("secret")
+        || ten.ends_with(".pem")
+        || ten.ends_with(".key")
+}
+
+fn khop_mot_ten(p: &str) -> Option<&'static str> {
+    let p = p.to_lowercase().replace('\\', "/");
+    if la_tep_bi_mat(&p) {
+        return Some("tệp bí mật");
+    }
+    DUONG_DAN_CAM.iter().copied().find(|m| {
+        if m.ends_with('/') {
+            p.starts_with(m) || p.contains(&format!("/{m}"))
+        } else {
+            p == *m || p.ends_with(&format!("/{m}"))
+        }
     })
+}
+
+fn khop_duong_dan(t: &TepDoi) -> Option<&'static str> {
+    std::iter::once(&t.duong_dan)
+        .chain(t.ten_khac.iter())
+        .find_map(|p| {
+            // Dòng "diff --git a/x b/y" còn nguyên: tách thành từng tên.
+            let mut ten: Vec<String> = vec![ten_sach(p)];
+            if let Some((a, b)) = p.split_once(" b/") {
+                ten.push(ten_sach(a));
+                ten.push(b.trim_end_matches('"').to_string());
+            }
+            ten.iter().find_map(|x| khop_mot_ten(x))
+        })
+}
+
+fn la_ky_tu_ten(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// `dong` có chứa `ten` đứng riêng như một tên định danh không.
+fn co_ten(dong: &str, ten: &str) -> bool {
+    let mut tu = 0;
+    while let Some(vt) = dong[tu..].find(ten) {
+        let dau = tu + vt;
+        let cuoi = dau + ten.len();
+        let truoc = dong[..dau].chars().next_back();
+        let sau = dong[cuoi..].chars().next();
+        if !truoc.is_some_and(la_ky_tu_ten) && !sau.is_some_and(la_ky_tu_ten) {
+            return true;
+        }
+        tu = cuoi;
+    }
+    false
 }
 
 /// Quyết định tự gộp hay chờ Trí. `tam_dung` = có phanh khẩn cấp.
@@ -139,7 +218,7 @@ pub fn danh_gia(teps: &[TepDoi], tam_dung: bool) -> PhanQuyet {
         ly_do.push(format!("{tong_dong} dòng thay đổi, quá trần {TRAN_DONG}"));
     }
     for t in teps {
-        if let Some(m) = khop_duong_dan(&t.duong_dan) {
+        if let Some(m) = khop_duong_dan(t) {
             ly_do.push(format!("{}: tệp trong vùng cấm ({m})", t.duong_dan));
         }
         if t.nhi_phan {
@@ -155,12 +234,22 @@ pub fn danh_gia(teps: &[TepDoi], tam_dung: bool) -> PhanQuyet {
             if let Some(k) = TU_KHOA_CAM.iter().find(|k| thuong.contains(*k)) {
                 ly_do.push(format!("{}: dòng {dau} đụng \"{k}\"", t.duong_dan));
             }
-            if dau == '-' && thuong.contains("#[test]") {
+            if let Some(k) = TEN_CAM.iter().find(|k| co_ten(&thuong, k)) {
+                ly_do.push(format!("{}: dòng {dau} đụng \"{k}\"", t.duong_dan));
+            }
+            // Thuộc tính test viết kiểu nào cũng bắt: bỏ hết khoảng trắng rồi so.
+            let gon: String = thuong.chars().filter(|c| !c.is_whitespace()).collect();
+            if gon.contains("#[ignore") || (gon.contains("#[cfg_attr(") && gon.contains("ignore")) {
+                ly_do.push(format!("{}: bỏ qua test (ignore)", t.duong_dan));
+            }
+            if dau == '-' && gon.starts_with("#[") && gon.contains("test") {
                 ly_do.push(format!("{}: xóa một test", t.duong_dan));
             }
         }
     }
-    ly_do.dedup();
+    // Bỏ lý do trùng, giữ thứ tự.
+    let mut da_co = std::collections::HashSet::new();
+    ly_do.retain(|l| da_co.insert(l.clone()));
     PhanQuyet {
         tu_gop: ly_do.is_empty(),
         tong_dong,
@@ -288,5 +377,65 @@ mod tests {
         let tot = doc_diff(&diff("a.rs", &["x"], &[]));
         assert!(!danh_gia(&tot, true).tu_gop);
         assert!(!danh_gia(&[], false).tu_gop);
+    }
+    #[test]
+    fn tep_build_va_bi_mat_bien_the_bi_chan() {
+        for ten in [
+            "novelstudio_rs/src/lib.rs",
+            "novelstudio_rs/build.rs",
+            "novelstudio_rs/.cargo/config.toml",
+            "novelstudio_rs/.env.local",
+            "novelstudio_rs/bi_mat.env.bak",
+            "novelstudio_rs/secrets.env",
+        ] {
+            let q = danh_gia(&doc_diff(&diff(ten, &["a"], &[])), false);
+            assert!(!q.tu_gop, "{ten} phải bị chặn");
+        }
+    }
+
+    #[test]
+    fn ten_trong_ngoac_kep_van_bi_nhan_ra() {
+        let d = "diff --git \"a/novelstudio_rs/d\\341/.env\" \"b/novelstudio_rs/d\\341/.env\"\n--- /dev/null\n+++ \"b/novelstudio_rs/d\\341/.env\"\n@@ -0,0 +1 @@\n+KHOA=x\n";
+        let q = danh_gia(&doc_diff(d), false);
+        assert!(!q.tu_gop, "{:?}", q.ly_do);
+    }
+
+    #[test]
+    fn dong_bat_dau_bang_hai_gach_trong_hunk_van_duoc_dem_va_kiem() {
+        let d = "diff --git a/x.rs b/x.rs\n--- a/x.rs\n+++ b/x.rs\n@@ -1 +1 @@\n---ngan_sach_con;\n+++x;\n";
+        let ds = doc_diff(d);
+        assert_eq!((ds[0].them, ds[0].bot), (1, 1));
+        assert!(!danh_gia(&ds, false).tu_gop);
+    }
+
+    #[test]
+    fn unsafe_ignore_test_async_va_bi_danh_cong_bi_chan() {
+        let cases: [(&[&str], &[&str]); 5] = [
+            (&["unsafe{ x() }"], &[]),
+            (&["#[ ignore ]"], &[]),
+            (&[], &["#[tokio::test]"]),
+            (&["use crate::cong as g;"], &[]),
+            (&["#[cfg_attr(windows, ignore)]"], &[]),
+        ];
+        for (them, bot) in cases {
+            let q = danh_gia(
+                &doc_diff(&diff("novelstudio_rs/src/ui.rs", them, bot)),
+                false,
+            );
+            assert!(!q.tu_gop, "{them:?} {bot:?} phải bị chặn");
+        }
+    }
+
+    #[test]
+    fn ten_chua_cong_nhu_mot_phan_khong_bi_chan() {
+        let q = danh_gia(
+            &doc_diff(&diff(
+                "novelstudio_rs/src/ui.rs",
+                &["let cong_viec = thanh_cong;"],
+                &[],
+            )),
+            false,
+        );
+        assert!(q.tu_gop, "{:?}", q.ly_do);
     }
 }
