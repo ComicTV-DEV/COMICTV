@@ -43,12 +43,35 @@ NovelStudio.exe duyet-shot NV001 C01S01 C01S02   # hoặc: tat_ca
 NovelStudio.exe van-phong NV001 --tu 1 --den 3   # Style DNA + độ lệch bản biên tập
 ```
 
-Giao diện có thêm đường đọc `GET /api/du_an/<MA>/hang_phim` (tiến độ + QA, chỉ đọc). Nút trên giao diện để ở bước sau.
+Giao diện có thêm đường đọc `GET /api/du_an/<MA>/hang_phim` (tiến độ + QA). Nút trên giao diện: xem mục 3b.
 
 Đổi hành vi cần biết:
 - Bước 4 thật: trần đầu ra mặc định 32.000 token (thêm khối điện ảnh); `wf3.max_tokens` vẫn ghi đè được. Cận trên chi phí bước 4 vì vậy tăng (Sonnet 5.5: tối đa khoảng 0,32 USD phần đầu ra mỗi tập).
 - Viết lại của hội đồng: prompt thêm Style DNA (tối đa 3.000 ký tự); ước tính chi phí đã cộng phần này.
 - Cổng xuất bản: thêm điều kiện "mọi shot đã duyệt". Bản giả lập vốn đã bị chặn, nay có thêm lý do rõ.
+
+
+## 3b. Giai đoạn 2 (đã làm)
+
+| Phần | Tệp | Làm gì |
+|---|---|---|
+| Bộ nối Blender | `src/dung_3d.rs`, `src/blender/dung_canh.py` | Từ shot list + Bible dựng cảnh 3D khối và render animatic bằng Blender chạy nền (`blender -b -P`), 0 đồng. Rust tính hết: khoảng cách máy theo cỡ cảnh và tiêu cự (cảm biến full-frame 36 mm), phía máy theo luật 180 độ, độ cao và nghiêng theo góc máy, khóa chuyển động (dolly, pan, tilt, truck, crane, tracking, orbit 5 khóa, zoom), bố cục một phần ba, qua vai, góc nhìn nhân vật, vật cản tiền cảnh, đèn theo kiểu sáng (high key, low key, chiaroscuro, ngược sáng, viền sáng, nguồn sáng thực, màu kỳ ảo) và nhiệt màu, độ sâu trường ảnh, nền trời theo thời điểm, nhân vật cao và màu theo Character Bible. Tệp Python chỉ dựng đúng những gì JSON ghi (Blender chỉ có API Python). |
+| Render từng shot | `dung_3d::dung` | Mỗi shot một lần chạy Blender, báo tiến độ; shot không đổi (cùng mã băm) thì giữ bản cũ, chỉ render shot đã sửa. Ra `12_dung_phim_va_render/animatic_3d/<shot>.mp4` có dòng chú thích (cỡ cảnh, tiêu cự, chuyển động, ánh sáng, nhân vật) và ảnh khung giữa. |
+| Ghép vào Dựng phim | `quy_trinh` bước 7 | Bật `wf7.dung_3d` (Cài đặt sản xuất) thì bước Dựng phim dùng animatic thay ảnh tĩnh; clip Kling vẫn ưu tiên. Kịch bản, Bible hay cấu hình đổi sau khi render thì báo animatic cũ, không lặng lẽ dùng. Video dùng animatic luôn gắn nhãn giả lập: cổng xuất bản chặn cho tới khi có nhân vật thật (giai đoạn 3). |
+| Ảnh tham chiếu nhân vật | `hinh_anh::tao_tham_chieu`, `gemini_anh` | Gemini vẽ tờ turnaround 4 góc cho từng nhân vật theo Character Bible (tốn tiền: sau cổng `gemini_anh`, giá đã xác minh, ngân sách, nhật ký như bước 5). Character Bible tự nhận ảnh. Bước 5 gửi kèm ảnh tham chiếu (tối đa 3) khi vẽ shot có nhân vật đó, để giữ đúng mặt, tóc, trang phục. Ảnh người chốt (`phim.nhan_vat.<tên>.anh_tham_chieu`, đường dẫn trong dự án) luôn thắng. |
+| Giao diện | `src/ui.rs`, `src/ui/index.html` | Thẻ "Hãng phim 3D" trong Xưởng sản xuất: nút Dựng 7 Bible, QA từng shot, Dựng animatic 3D, Vẽ ảnh tham chiếu (có ước tính USD); bảng 14 công đoạn; Bible còn thiếu gì; xem clip animatic từng shot; chọn shot, ghi tên người duyệt rồi duyệt. Cài đặt sản xuất có bật/tắt animatic và khung render. |
+| Tìm Blender | `hang_phim::tim_blender` | `media.blender`, thư mục `blender\` cạnh exe, PATH, rồi `Program Files\Blender Foundation\Blender x.y` (bản mới nhất). Cài Blender bản thường là đủ, không cần cấu hình. |
+
+Lệnh mới:
+
+```
+NovelStudio.exe dung-3d NV001                 # render animatic 3D (cần Blender)
+NovelStudio.exe dung-3d NV001 --chi-ke-hoach  # chỉ ghi kế hoạch cảnh, không cần Blender
+```
+
+Kiểm: test đơn vị cho quang học (khoảng cách theo tiêu cự), luật 180 độ, góc máy, chuyển động, ánh sáng, màu; test tích hợp render thật bằng Blender 4.0.2 (2 shot ra MP4 đúng khung và độ dài, ghép vào Dựng phim, phát hiện animatic cũ, chỉ render lại shot đổi); test máy chủ Gemini giả cho ảnh tham chiếu (vẽ, Bible nhận, chạy lại không gửi lại, bước 5 gửi kèm ảnh). Chạy thử cả tập mẫu 12 shot qua giao diện.
+
+Hiệu năng: máy không GPU (render phần mềm) mất khoảng 10 phút cho 1.700 khung ở 320x180. Máy có card đồ họa nhanh hơn nhiều lần; khung mặc định 1280x720, chỉnh ở Cài đặt.
 
 ## 4. Kiến trúc đích
 
@@ -129,9 +152,9 @@ Phần cứng:
 
 **MUST HAVE**
 1. ✅ Giai đoạn 1 (PR này): `dien_anh`, 7 Bible, QA từng shot + duyệt người + chặn bản dựng cuối, Style DNA, bảng hãng phim.
-2. Giai đoạn 2: **bộ nối Blender** - đọc `shot.json` + Bible, đặt máy đúng cỡ cảnh/tiêu cự/chuyển động, ánh sáng theo Lighting Bible, khối thay thế cho nhân vật, render EEVEE → thay ảnh Ken Burns bằng animatic 3D thật. Kiểm bằng ảnh render (ống kính, khung hình) và test tự động khi máy có Blender.
-3. Giai đoạn 2: ảnh tham chiếu nhân vật theo Character Bible (Gemini, có ảnh mẫu) để khung hình giữ đúng mặt, trang phục.
-4. Giai đoạn 2: nút trên giao diện cho Bible, QA shot, duyệt shot.
+2. ✅ Giai đoạn 2: **bộ nối Blender** - đọc `shot.json` + Bible, đặt máy đúng cỡ cảnh/tiêu cự/chuyển động, ánh sáng theo Lighting Bible, khối thay thế cho nhân vật, render EEVEE → thay ảnh Ken Burns bằng animatic 3D thật. Kiểm bằng ảnh render (ống kính, khung hình) và test tự động khi máy có Blender.
+3. ✅ Giai đoạn 2: ảnh tham chiếu nhân vật theo Character Bible (Gemini, có ảnh mẫu) để khung hình giữ đúng mặt, trang phục.
+4. ✅ Giai đoạn 2: nút trên giao diện cho Bible, QA shot, duyệt shot.
 
 **SHOULD HAVE**
 5. Giai đoạn 3: nhân vật chính 3D (Meshy hoặc TRELLIS.2), rig, thư viện động tác, khẩu hình Rhubarb, render Blender có nhân vật thật.
@@ -146,7 +169,7 @@ Phần cứng:
 
 ## 8. Chưa làm và chưa kiểm (nói thẳng)
 
-- Chưa có dòng mã 3D nào chạy thật: Blender, Meshy, rig, khẩu hình mới ở mức nghiên cứu và kiến trúc.
+- Blender đã chạy thật (animatic khối). Meshy, rig, khẩu hình vẫn ở mức nghiên cứu và kiến trúc.
 - Chưa chạy bước 4 với Claude thật để xem khối điện ảnh có đủ hay; test dùng máy chủ Claude giả.
 - QA máy chưa chấm được chuyển động và vật lý (cần hình động): luôn cần người xem rồi duyệt.
 - Danh sách 32 cụm "văn AI" là bộ khởi đầu, đo tương đối với bản gốc; cần chỉnh theo phản hồi khi đọc bản viết lại thật.

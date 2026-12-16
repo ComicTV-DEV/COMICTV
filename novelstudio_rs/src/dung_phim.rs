@@ -49,7 +49,7 @@ pub fn tim_font(cfg: &CauHinh) -> KetQua<PathBuf> {
 }
 
 /// Đường dẫn font viết cho filtergraph FFmpeg.
-fn font_filter(font: &Path) -> String {
+pub(crate) fn font_filter(font: &Path) -> String {
     format!(
         "fontfile='{}'",
         font.to_string_lossy()

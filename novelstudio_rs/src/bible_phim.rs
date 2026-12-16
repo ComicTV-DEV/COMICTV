@@ -347,6 +347,44 @@ fn color_bible(cfg: &CauHinh, nv: &Value) -> Value {
         "can_bo_sung": if thieu_bang { json!(["phim.mau_sac.bang_mau_chung (5-7 mã màu hex)"]) } else { json!([]) }})
 }
 
+/// Thư mục ảnh tham chiếu nhân vật do app tạo (Gemini) và mục lục của nó.
+pub const THU_MUC_THAM_CHIEU: &str = "03_so_tay_the_gioi/bible_dien_anh/tham_chieu";
+pub const REL_MUC_LUC_THAM_CHIEU: &str =
+    "03_so_tay_the_gioi/bible_dien_anh/tham_chieu/muc_luc.json";
+
+/// Nhân vật chưa có ảnh tham chiếu do người chốt thì lấy ảnh app đã tạo (nếu còn tệp), và bỏ
+/// "anh_tham_chieu" khỏi danh sách cần bổ sung. Ảnh người chốt luôn thắng.
+fn gan_tham_chieu_da_tao(da: &DuAn, nv: &mut Value) {
+    let Some(ml) = doc(da, REL_MUC_LUC_THAM_CHIEU) else {
+        return;
+    };
+    for n in nv["nhan_vat"].as_array_mut().into_iter().flatten() {
+        let co_san = match &n["anh_tham_chieu"] {
+            Value::String(s) => !s.trim().is_empty(),
+            Value::Array(a) => !a.is_empty(),
+            _ => false,
+        };
+        if co_san {
+            continue;
+        }
+        let Some(m) = mang(&ml["nhan_vat"])
+            .into_iter()
+            .find(|m| m["ten"] == n["ten"] && m["anh"].is_string())
+        else {
+            continue;
+        };
+        let rel = m["anh"].as_str().unwrap_or("").to_string();
+        if !da.p(&rel).is_ok_and(|p| p.is_file()) {
+            continue;
+        }
+        n["anh_tham_chieu"] = json!(rel);
+        n["anh_tham_chieu_nguon"] = json!("tao_boi_app");
+        if let Some(cb) = n["can_bo_sung"].as_array_mut() {
+            cb.retain(|x| x != "anh_tham_chieu");
+        }
+    }
+}
+
 /// Dựng 7 Bible từ dữ liệu hiện có (không ghi file).
 pub fn dung(cfg: &CauHinh, da: &DuAn) -> KetQua<Vec<(&'static str, Value)>> {
     let vb = doc(da, CAC_BUOC[1].moc).unwrap_or(json!({}));
@@ -356,7 +394,8 @@ pub fn dung(cfg: &CauHinh, da: &DuAn) -> KetQua<Vec<(&'static str, Value)>> {
     let shots = doc(da, CAC_BUOC[3].moc)
         .map(|k| mang(&k["shots"]))
         .unwrap_or_default();
-    let nv = character_bible(cfg, &vb, hs_nv.as_ref());
+    let mut nv = character_bible(cfg, &vb, hs_nv.as_ref());
+    gan_tham_chieu_da_tao(da, &mut nv);
     let mau = color_bible(cfg, &nv);
     Ok(vec![
         ("nhan_vat", nv),

@@ -68,6 +68,14 @@ enum Viec {
     HangPhim { ma: Option<String> },
     /// Dựng 7 Bible điện ảnh (nhân vật, môi trường, đạo cụ, hoạt hình, camera, ánh sáng, màu). 0 đồng.
     BiblePhim { ma: String },
+    /// Dựng animatic 3D bằng Blender (cảnh khối, máy và ánh sáng theo kịch bản + Bible). 0 đồng, cần Blender.
+    /// --chi-ke-hoach: chỉ ghi kế hoạch cảnh (không cần Blender).
+    #[command(name = "dung-3d")]
+    Dung3d {
+        ma: String,
+        #[arg(long)]
+        chi_ke_hoach: bool,
+    },
     /// QA điện ảnh từng shot (10 tiêu chí, lỗi có bằng chứng và cách sửa). 0 đồng.
     QaPhim { ma: String },
     /// Người duyệt shot sau khi xem (mã shot, hoặc tat_ca cho mọi shot đang chờ). Shot còn lỗi bị từ chối.
@@ -287,6 +295,22 @@ fn chay(l: Lenh) -> KetQua<()> {
                 "{}",
                 serde_json::to_string_pretty(&bible_phim::ghi(&cfg, &da)?)?
             );
+            Ok(())
+        }
+        Viec::Dung3d { ma, chi_ke_hoach } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let kq = if chi_ke_hoach {
+                let kh = novelstudio::dung_3d::ke_hoach(&cfg, &da)?;
+                novelstudio::tien_ich::ghi_json_nguyen_tu(
+                    &da.p(novelstudio::dung_3d::REL_KE_HOACH)?,
+                    &kh,
+                )?;
+                serde_json::json!({"so_shot": kh["shots"].as_array().map_or(0, Vec::len), "ke_hoach": novelstudio::dung_3d::REL_KE_HOACH})
+            } else {
+                novelstudio::dung_3d::dung(&cfg, &da, &mut |s| eprintln!("{s}"))?
+            };
+            println!("{}", serde_json::to_string_pretty(&kq)?);
             Ok(())
         }
         Viec::QaPhim { ma } => {

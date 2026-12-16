@@ -70,6 +70,8 @@ pub fn doc(cfg: &CauHinh) -> Value {
             "giong_dan": giong_dan, "giong_thoai": giong_thoai,
             "nhac_nen": wf5["nhac_nen"].as_str().unwrap_or(""),
             "am_luong_nhac": crate::quy_trinh::am_luong_nhac(cfg),
+            "dung_3d": crate::dung_3d::bat(cfg),
+            "phim3d_rong": crate::dung_3d::khung_render(cfg).rong,
         },
         "lua_chon": {
             "claude": khoa_bang_gia(cfg, claude::NCC),
@@ -79,6 +81,7 @@ pub fn doc(cfg: &CauHinh) -> Value {
             "nhac": ds_nhac(cfg),
         },
         "thu_muc_nhac": cfg.duong_dan("thu_vien").join("nhac").to_string_lossy(),
+        "co_blender": crate::hang_phim::tim_blender(cfg).map(|(_, v)| v),
     })
 }
 
@@ -170,6 +173,18 @@ pub fn luu(cfg: &CauHinh, thay: &Value) -> KetQua<Vec<String>> {
             "am_luong_nhac" => match v.as_f64() {
                 Some(x) if (0.05..=1.0).contains(&x) => ("wf5", "am_luong_nhac", json!(x)),
                 _ => return Err(Loi::CauHinh("âm lượng nhạc: 0,05-1".into())),
+            },
+            "dung_3d" => match v.as_bool() {
+                Some(b) => ("wf7", "dung_3d", json!(b)),
+                _ => return Err(Loi::CauHinh("dựng 3D: true hoặc false".into())),
+            },
+            "phim3d_rong" => match v.as_u64() {
+                Some(n) if [640, 960, 1280, 1920].contains(&n) => ("phim3d", "rong", json!(n)),
+                _ => {
+                    return Err(Loi::CauHinh(
+                        "khung animatic: 640, 960, 1280 hoặc 1920".into(),
+                    ));
+                }
             },
             _ => {
                 return Err(Loi::CauHinh(format!(

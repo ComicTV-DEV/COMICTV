@@ -653,23 +653,68 @@ fn doc(da: &DuAn, rel: &str) -> Option<Value> {
     da.p(rel).ok().and_then(|p| doc_json(&p).ok())
 }
 
-/// Tìm Blender: `media.blender` trong cấu hình, rồi PATH. Trả về đường dẫn + phiên bản nếu chạy được.
+/// Tìm Blender: `media.blender` trong cấu hình, cạnh file .exe (thư mục `blender/`), PATH, rồi nơi cài mặc định
+/// trên Windows (`Program Files\Blender Foundation\Blender x.y`, bản mới nhất). Trả về lệnh + phiên bản nếu chạy được.
 pub fn tim_blender(cfg: &CauHinh) -> Option<(String, String)> {
-    let lenh = cfg.chung["media"]["blender"]
+    let mut thu: Vec<String> = cfg.chung["media"]["blender"]
         .as_str()
-        .unwrap_or("blender")
-        .to_string();
-    let ra = std::process::Command::new(&lenh)
-        .arg("--version")
-        .output()
-        .ok()?;
-    let dong = String::from_utf8_lossy(&ra.stdout)
-        .lines()
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    (ra.status.success() && dong.starts_with("Blender")).then_some((lenh, dong))
+        .map(String::from)
+        .into_iter()
+        .collect();
+    let ten = format!("blender{}", std::env::consts::EXE_SUFFIX);
+    if let Some(d) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+    {
+        thu.push(d.join("blender").join(&ten).to_string_lossy().into_owned());
+    }
+    thu.push("blender".into());
+    for goc in [
+        "C:/Program Files/Blender Foundation",
+        "D:/Program Files/Blender Foundation",
+    ] {
+        let mut ds: Vec<std::path::PathBuf> = std::fs::read_dir(goc)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path().join(&ten))
+            .filter(|p| p.is_file())
+            .collect();
+        // "Blender 4.10" sau "Blender 4.9": so theo số phiên bản, không theo chữ.
+        ds.sort_by_key(|p| {
+            p.parent()
+                .and_then(|x| x.file_name())
+                .map(|x| {
+                    x.to_string_lossy()
+                        .split(|c: char| !c.is_ascii_digit())
+                        .filter_map(|s| s.parse::<u64>().ok())
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        });
+        thu.extend(
+            ds.into_iter()
+                .rev()
+                .map(|p| p.to_string_lossy().into_owned()),
+        );
+    }
+    thu.into_iter().find_map(|lenh| {
+        let mut c = std::process::Command::new(&lenh);
+        c.arg("--version").stdin(std::process::Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000);
+        }
+        let ra = c.output().ok()?;
+        let dong = String::from_utf8_lossy(&ra.stdout)
+            .lines()
+            .find(|l| l.trim_start().starts_with("Blender"))
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        (ra.status.success() && !dong.is_empty()).then_some((lenh, dong))
+    })
 }
 
 /// Trạng thái từng công đoạn của một dự án, đọc từ tệp kết quả (không chạy gì).
@@ -687,6 +732,7 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
     let qa = doc(da, crate::qa_phim::REL_BAO_CAO);
     let xb = doc(da, CAC_BUOC[8].moc);
     let blender = if do_blender { tim_blender(cfg) } else { None };
+    let animatic = doc(da, crate::dung_3d::REL_KET_QUA);
     let tt = |ma: &str| -> (&'static str, String) {
         match ma {
             "storyboard" => match (&kb, dien_anh_that, hinh_that) {
@@ -704,6 +750,10 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
                     "kịch bản giả lập: chưa có quyết định đạo diễn".into(),
                 ),
             },
+            "animatic" if animatic.is_some() => (
+                "mot_phan",
+                "animatic 3D (Blender) đã render: xem từng shot ở bảng QA bên dưới".into(),
+            ),
             "animatic" | "compositing" => match &render {
                 Some(r) if r["nguon_tao"] == "that" => ("xong", "đã dựng từ phần thật (2D)".into()),
                 Some(_) => ("gia_lap", "đã dựng nhưng còn phần giả lập".into()),
@@ -728,12 +778,22 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
                     "chưa dựng Bible (lệnh bible-phim hoặc bước 8)".into(),
                 ),
             },
-            "layout" | "lighting" | "rendering" => match &blender {
-                Some((_, ver)) => (
-                    "san_sang_cong_cu",
-                    format!("{ver} đã có trên máy; bộ nối Blender làm ở giai đoạn 2"),
+            "layout" | "lighting" | "rendering" => match (&animatic, &blender) {
+                (Some(a), _) => (
+                    "mot_phan",
+                    format!(
+                        "animatic 3D khối thay thế đã render ({} shot, {}); nhân vật 3D thật ở giai đoạn 3",
+                        a["shots"].as_array().map_or(0, Vec::len),
+                        a["blender"].as_str().unwrap_or("Blender")
+                    ),
                 ),
-                None => (
+                (None, Some((_, ver))) => (
+                    "san_sang_cong_cu",
+                    format!(
+                        "{ver} đã có trên máy: bấm \"Dựng 3D\" (lệnh dung-3d) để render animatic"
+                    ),
+                ),
+                (None, None) => (
                     "chua_co_cong_cu",
                     "chưa thấy Blender (cài Blender rồi ghi media.blender nếu không ở PATH)".into(),
                 ),
@@ -742,7 +802,19 @@ pub fn bang_tien_do(cfg: &CauHinh, da: &DuAn, do_blender: bool) -> Value {
                 (_, Some(x)) if x["ket_luan"]["dat"] == true => {
                     ("xong", "cổng xuất bản đạt (mọi shot đã duyệt)".into())
                 }
-                (Some(q), _) => ("dang_duyet", format!("QA shot: {}", q["dem"])),
+                (Some(q), _) => (
+                    "dang_duyet",
+                    format!(
+                        "QA shot: {}",
+                        q["dem"]
+                            .as_object()
+                            .into_iter()
+                            .flatten()
+                            .map(|(k, n)| format!("{n} {}", k.replace('_', " ")))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                ),
                 _ => ("chua_chay", "chưa QA shot (bước 8)".into()),
             },
             _ => ("chua_co", "chưa có trong app".into()),

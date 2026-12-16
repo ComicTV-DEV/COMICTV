@@ -400,10 +400,11 @@ async function taiChiTiet() {
   }).join("") + `</div></div>`;
   h += `<div class="thanh-chay"><div class="tac-vu" aria-live="polite">${trangThaiTacVu(tv)}</div><span class="chip ${ct.uoc_tinh?.che_do === "claude" ? "vang" : "xam"}">${ct.uoc_tinh?.che_do === "claude" ? "Claude chạy thật ở bước 2 và 4" : "Giả lập, 0 đồng"}</span></div>`;
   if (tv && tv.xong && tv.loi) h += `<div class="bao loi" style="margin-top:12px">${e(tv.loi)}</div>`;
-  const tab = [["san_xuat", "Sản xuất"], ["tham_dinh", "Thẩm định truyện"], ["san_sang", "Chạy thật và chi phí"], ["quyen", "Quyền sử dụng" + (quyenOk ? "" : " ⚠")], ["nhat_ky", "Nhật ký"]];
+  const tab = [["san_xuat", "Sản xuất"], ["tham_dinh", "Thẩm định truyện"], ["phim_3d", "Hãng phim 3D"], ["san_sang", "Chạy thật và chi phí"], ["quyen", "Quyền sử dụng" + (quyenOk ? "" : " ⚠")], ["nhat_ky", "Nhật ký"]];
   h += `<div class="the-con" role="tablist">${tab.map(([k, t]) => `<button role="tab" aria-selected="${theCon === k}" onclick="theCon='${k}';taiChiTiet().catch(baoLoi)">${t}</button>`).join("")}</div>`;
   if (theCon === "san_xuat") h += theBuoc(ct.buoc.find(b => b.ma === buocChon), dangChay, quyenOk);
   else if (theCon === "tham_dinh") h += await theThamDinh(dangChay);
+  else if (theCon === "phim_3d") h += await theHangPhim(dangChay);
   else if (theCon === "san_sang") h += theSanSang();
   else if (theCon === "quyen") h += theQuyen();
   else h += theNhatKy();
@@ -417,7 +418,7 @@ async function taiChiTiet() {
 
 function trangThaiTacVu(tv) {
   if (!tv) return "Bấm từng khung phim để xem và chạy từng bước.";
-  const ten = tv.viec === "tat_ca" ? "Cả quy trình" : tv.viec.startsWith("hoi_dong:") ? "Hội đồng thẩm định (" + (GD_HD[tv.viec.slice(9)] || tv.viec.slice(9)) + ")" : (ct.buoc.find(b => b.ma === tv.viec)?.ten || tv.viec);
+  const ten = tv.viec === "tat_ca" ? "Cả quy trình" : tv.viec.startsWith("phim:") ? (VIEC_PHIM[tv.viec.slice(5)] || tv.viec) : tv.viec.startsWith("hoi_dong:") ? "Hội đồng thẩm định (" + (GD_HD[tv.viec.slice(9)] || tv.viec.slice(9)) + ")" : (ct.buoc.find(b => b.ma === tv.viec)?.ten || tv.viec);
   const cuoi = tv.nhat_ky.length ? ": " + e(tv.nhat_ky[tv.nhat_ky.length - 1]) : "";
   if (!tv.xong) return `<b>Đang chạy ${e(ten)}</b>${cuoi}. Bước dựng phim mất vài phút.`;
   return tv.loi ? `<b>${e(ten)}</b> dừng vì lỗi (xem bên dưới).` : `<b>${e(ten)}</b> đã xong.`;
@@ -608,6 +609,58 @@ async function theThamDinh(dangChay) {
 }
 async function chayHd(gd) { try { await api(`/api/du_an/${ma}/hoi_dong/${gd}?tu=${hdTu}&den=${hdDen}`, {method: "POST"}); await taiChiTiet(); } catch (x) { baoLoi(x); } }
 
+
+/* ---------- Hãng phim 3D ---------- */
+const VIEC_PHIM = {bible: "Dựng 7 Bible", qa: "QA từng shot", dung_3d: "Dựng animatic 3D (Blender)", tham_chieu: "Vẽ ảnh tham chiếu nhân vật"};
+const TT_CD = {xong: ["xanh", "Xong"], mot_phan: ["vang", "Một phần"], dang_duyet: ["vang", "Đang duyệt"], gia_lap: ["xam", "Giả lập"], san_sang_cong_cu: ["vang", "Có công cụ"], chua_co_cong_cu: ["do", "Thiếu công cụ"], chua_chay: ["xam", "Chưa chạy"], chua_co: ["xam", "Chưa có"]};
+const TT_SHOT = {loi: ["do", "Còn lỗi"], cho_duyet: ["vang", "Chờ duyệt"], da_duyet: ["xanh", "Đã duyệt"], het_han_duyet: ["vang", "Đổi sau khi duyệt"]};
+async function theHangPhim(dangChay) {
+  const d = await api(`/api/du_an/${ma}/hang_phim`);
+  const q = d.qa_shot, a = d.animatic, u = d.uoc_tinh_tham_chieu || {};
+  const clip = {};
+  (a?.shots || []).forEach(s => clip[s.ma_shot] = s);
+  const nut = (v, t, chinh, tat) => `<button class="nut ${chinh ? "chinh" : "nhe"}" ${dangChay || tat ? "disabled" : ""} onclick="chayPhim('${v}')">${t}</button>`;
+  let h = `<section class="khoi"><header><h2>Hãng phim 3D</h2><span class="chip ${d.blender ? "xanh" : "do"}">${d.blender ? e(d.blender.phien_ban) : "Chưa thấy Blender"}</span></header>
+    <p class="ghi">Bible giữ nhân vật, bối cảnh, ánh sáng nhất quán. Animatic 3D dựng cảnh khối bằng Blender theo đúng cỡ cảnh, tiêu cự, góc, chuyển động máy và ánh sáng trong kịch bản (0 đồng). Mọi shot phải được người duyệt trước bản dựng cuối.</p>
+    <div class="hang">${nut("bible", "Dựng 7 Bible")}${nut("qa", "QA từng shot")}${nut("dung_3d", "Dựng animatic 3D", true, !d.blender)}${nut("tham_chieu", "Vẽ ảnh tham chiếu", false, !u.cong_mo || !u.so_nhan_vat)}</div>
+    ${d.blender ? "" : `<div class="bao canh" style="margin-top:12px">Cài Blender (miễn phí, <a href="https://www.blender.org/download/" target="_blank" rel="noopener">blender.org</a>) rồi mở lại trang này. App tự tìm trong Program Files; cài chỗ khác thì ghi đường dẫn blender.exe vào <code>media.blender</code>.</div>`}
+    <p class="nho" style="margin-top:10px">Ảnh tham chiếu: ${u.loi ? e(u.loi) : u.so_nhan_vat ? `${u.so_nhan_vat} nhân vật cần vẽ (${e((u.nhan_vat || []).join(", "))}), tối đa ${u.usd_toi_da} USD qua Gemini${u.cong_mo ? "" : ". Cổng Gemini đang đóng: mở ở Kết nối API"}.` : "không có nhân vật cần vẽ (Character Bible chưa tả ngoại hình, hoặc anh đã chốt ảnh)."}
+    Dựng phim bằng animatic: <b>${d.dung_3d_bat ? "đang bật" : "đang tắt"}</b> (đổi ở <a href="#/cai-dat">Cài đặt sản xuất</a>).</p></section>`;
+  h += `<section class="khoi" style="margin-top:16px"><h2>Dây chuyền 14 công đoạn</h2><div class="cuon-bang"><table style="margin-top:8px"><thead><tr><th>Công đoạn</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead><tbody>` +
+    d.cong_doan.map(c => { const [m, t] = TT_CD[c.trang_thai] || ["xam", c.trang_thai]; return `<tr><td>${e(c.ten)}</td><td><span class="chip ${m}">${t}</span></td><td class="nho">${e(c.ghi_chu)}</td></tr>`; }).join("") + `</tbody></table></div></section>`;
+  if (d.bible?.bible) h += `<section class="khoi" style="margin-top:16px"><h2>7 Bible</h2><p class="ghi">Mục còn thiếu anh chốt trong <code>01_cau_hinh/cau_hinh.json</code>, khóa <code>phim</code> (xem STUDIO-PHIM.md). Tệp: ${e(d.bible.thu_muc || "03_so_tay_the_gioi/bible_dien_anh")}</p><div class="cuon-bang"><table><tbody>` +
+    d.bible.bible.map(b => `<tr><td>${e(b.ten || b.ma)}</td><td>${b.so_muc_can_bo_sung ? `<span class="chua">${b.so_muc_can_bo_sung} mục cần bổ sung</span>` : `<span class="dat">đủ</span>`}</td></tr>`).join("") + `</tbody></table></div>` +
+    ((d.tham_chieu?.nhan_vat || []).length ? `<div class="anh-ds" style="margin-top:12px">${d.tham_chieu.nhan_vat.map(n => `<figure style="margin:0"><img alt="${e(n.ten)}" src="${tep(n.anh)}" loading="lazy"><figcaption>${e(n.ten)}</figcaption></figure>`).join("")}</div>` : "") + `</section>`;
+  if (q && q.shots) {
+    h += `<section class="khoi" style="margin-top:16px"><header><h2>QA từng shot và duyệt</h2><span class="chip ${q.tat_ca_da_duyet ? "xanh" : "vang"}">${q.tat_ca_da_duyet ? "Đã duyệt hết" : Object.entries(q.dem).map(([k, n]) => (TT_SHOT[k]?.[1] || k) + " " + n).join(" · ")}</span></header>
+      <p class="ghi">${e(q.ghi_chu)}</p>
+      <form onsubmit="duyetShot(event)"><div class="cuon-bang"><table><thead><tr><th></th><th>Shot</th><th>Xem</th><th>Trạng thái</th><th>Điểm máy</th><th>Lỗi và cách sửa</th></tr></thead><tbody>` +
+      q.shots.map(s => { const [m, t] = TT_SHOT[s.trang_thai] || ["xam", s.trang_thai]; const c = clip[s.ma_shot]; const duyetDuoc = s.trang_thai === "cho_duyet" || s.trang_thai === "het_han_duyet";
+        return `<tr><td><input type="checkbox" name="shot" value="${e(s.ma_shot)}" ${duyetDuoc ? "" : "disabled"} aria-label="Chọn ${e(s.ma_shot)}"></td><td><b>${e(s.ma_shot)}</b></td>
+        <td>${c ? `<video src="${tep(c.clip)}" poster="${tep(c.khung_giua)}" controls preload="none" style="width:200px;border-radius:4px;background:#000"></video>` : `<span class="nho">chưa có animatic</span>`}</td>
+        <td><span class="chip ${m}">${t}</span>${s.nguoi_duyet ? `<br><span class="nho">${e(s.nguoi_duyet)}</span>` : ""}</td><td>${s.diem_trung_binh_may ?? "—"}</td>
+        <td class="nho">${(s.loi || []).map(l => `<div><b>[${e(l.muc_do)}] ${e(l.tieu_chi)}</b>: ${e(l.mo_ta)}. Sửa: ${e(l.de_xuat_sua)}</div>`).join("") || "không có lỗi máy phát hiện"}</td></tr>`; }).join("") +
+      `</tbody></table></div>
+      <div class="hang" style="margin-top:12px"><label>Người duyệt <input name="nguoi" required minlength="2" maxlength="80" autocomplete="name" placeholder="Họ tên anh"></label>
+        <label style="flex:1">Ghi chú <input name="ghi_chu" maxlength="300" style="width:100%"></label>
+        <button type="button" class="nut nhe" onclick="document.querySelectorAll('input[name=shot]:not(:disabled)').forEach(x=>x.checked=true)">Chọn mọi shot chờ duyệt</button>
+        <button class="nut chinh" ${dangChay ? "disabled" : ""}>Duyệt shot đã chọn</button></div>
+      <p class="nho">Chỉ duyệt sau khi đã xem. Shot đổi (kịch bản, ảnh, Bible) thì phê duyệt cũ hết hiệu lực. Báo cáo: ${e(q.tep || "13_kiem_dinh_video/tap01_qa_shot.md")}</p></form></section>`;
+  } else h += `<section class="khoi" style="margin-top:16px"><p class="ghi">Chưa có kịch bản để QA. Chạy bước 4 trước.</p></section>`;
+  return h;
+}
+async function chayPhim(v) { try { await api(`/api/du_an/${ma}/phim/${v}`, {method: "POST"}); await taiChiTiet(); } catch (x) { baoLoi(x); } }
+async function duyetShot(ev) {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const shots = f.getAll("shot");
+  if (!shots.length) return baoLoi(new Error("Chưa chọn shot nào."));
+  try {
+    const r = await api(`/api/du_an/${ma}/duyet_shot`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({shots, nguoi: f.get("nguoi"), ghi_chu: f.get("ghi_chu") || ""})});
+    thongBao(`Đã duyệt ${r.da_duyet.length} shot.` + (r.tu_choi.length ? ` Từ chối ${r.tu_choi.length}: ${r.tu_choi.map(t => t.ma_shot + " (" + t.ly_do + ")").join("; ")}` : ""), r.tu_choi.length ? "canh" : "on");
+    document.activeElement?.blur(); await taiChiTiet();
+  } catch (x) { baoLoi(x); }
+}
 async function chay(b) { try { await api(`/api/du_an/${ma}/chay/${b}`, {method: "POST"}); await taiChiTiet(); } catch (x) { baoLoi(x); } }
 
 async function nhap() {
@@ -649,6 +702,10 @@ async function moCaiDat() {
         <label>Bản nhạc<select name="nhac_nen"><option value="">Nhạc thử tự tạo (chưa chọn)</option>${g.nhac_nen && !l.nhac.includes(g.nhac_nen) ? `<option selected value="${e(g.nhac_nen)}">${e(g.nhac_nen)} (không thấy tệp)</option>` : ""}${l.nhac.map(x => `<option ${x === g.nhac_nen ? "selected" : ""}>${e(x)}</option>`).join("")}</select></label>
         <label>Âm lượng nhạc so với lời đọc (0,05–1)<input type="number" name="am_luong_nhac" min="0.05" max="1" step="0.05" value="${g.am_luong_nhac}"></label>
         <p class="rong nho" style="margin:0">Thêm nhạc: chép file .mp3, .wav hoặc .m4a có quyền dùng vào <code>${e(c.thu_muc_nhac)}</code> rồi mở lại trang này.</p></div></div>
+      <div class="nhom-cai"><div><h2>Hãng phim 3D</h2><p>Animatic dựng bằng Blender (0 đồng): cảnh khối theo đúng máy quay và ánh sáng trong kịch bản. Bật thì bước Dựng phim dùng animatic thay ảnh tĩnh; video khi đó là bản xem thử, cổng xuất bản sẽ chặn.</p></div><div class="mau">
+        <label class="rong"><span><input type="checkbox" name="dung_3d" ${g.dung_3d ? "checked" : ""}> Dựng phim bằng animatic 3D</span></label>
+        <label>Khung animatic<select name="phim3d_rong">${[640, 960, 1280, 1920].map(x => `<option value="${x}" ${x === g.phim3d_rong ? "selected" : ""}>${x}x${x * 9 / 16}</option>`).join("")}</select></label>
+        <p class="rong nho" style="margin:0">${c.co_blender ? "Đã thấy " + e(c.co_blender) + "." : "Chưa thấy Blender: cài từ blender.org (miễn phí)."}</p></div></div>
       <div class="hang" style="justify-content:flex-end;border-top:1px solid var(--vien-nhat);padding-top:16px"><button class="nut chinh">Lưu cài đặt</button></div>
     </form>`;
 }
@@ -657,6 +714,7 @@ async function luuCaiDat(ev) {
   ev.preventDefault();
   const f = Object.fromEntries(new FormData(ev.target));
   f.so_clip_toi_da = Number(f.so_clip_toi_da); f.am_luong_nhac = Number(f.am_luong_nhac);
+  f.dung_3d = ev.target.dung_3d.checked; f.phim3d_rong = Number(f.phim3d_rong);
   // Chỉ gửi mục anh đổi: mục còn để mặc định thì vẫn theo mặc định của app.
   for (const k of Object.keys(f)) if (String(f[k]).trim() === String(caiDat[k])) delete f[k];
   try {
