@@ -1,4 +1,5 @@
-//! Bộ chuyển đổi Kling image-to-video (REST `v1/videos/image2video`), giai đoạn 4b: clip cho cảnh cao trào.
+//! Bộ chuyển đổi Kling image-to-video (REST `v1/videos/image2video`), giai đoạn 4b: clip cho cảnh cao trào;
+//! giai đoạn 5 thêm khung cuối tùy chọn (`image_tail`) để phủ phong cách lên animatic Blender.
 //!
 //! Kling chạy bất đồng bộ: gửi việc nhận `task_id`, rồi hỏi lại tới khi `succeed`/`failed`, sau đó tải
 //! file MP4 từ đường dẫn Kling trả về. Cả ba bước nằm trong một lần `gui()`; đã gửi việc mà hết giờ chờ
@@ -134,12 +135,13 @@ impl Kling {
         })
     }
 
-    /// Ảnh keyframe base64, đúng file đã ghi trong request (kiểm sha256).
-    fn doc_anh(&self, rq: &Value) -> Result<String, String> {
-        let rel = rq["anh"].as_str().ok_or("thiếu đường dẫn ảnh")?;
+    /// Ảnh base64 ở khóa `k` (`anh` = khung đầu, `anh_cuoi` = khung cuối), đúng file đã ghi trong request
+    /// (kiểm `<k>_sha256`).
+    fn doc_anh(&self, rq: &Value, k: &str) -> Result<String, String> {
+        let rel = rq[k].as_str().ok_or("thiếu đường dẫn ảnh")?;
         let p = giai_quyet(&self.thu_muc, rel, true).map_err(|e| e.to_string())?;
         let b = std::fs::read(&p).map_err(|e| format!("không đọc được ảnh {rel}: {e}"))?;
-        if Some(sha256_bytes(&b).as_str()) != rq["anh_sha256"].as_str() {
+        if Some(sha256_bytes(&b).as_str()) != rq[format!("{k}_sha256")].as_str() {
             return Err(format!(
                 "ảnh {rel} đã đổi sau khi tạo việc: chạy lại bước 5"
             ));
@@ -250,12 +252,19 @@ impl BoChuyenDoi for Kling {
         if rq["model"] != yc["model"] || !matches!(giay, 5 | 10) {
             return sai("model không khớp job hoặc duration khác 5/10 giây".into());
         }
-        let anh = match self.doc_anh(rq) {
+        let anh = match self.doc_anh(rq, "anh") {
             Ok(a) => a,
             Err(e) => return sai(e),
         };
-        let than = json!({"model_name": model_name, "mode": mode, "duration": giay.to_string(),
+        let mut than = json!({"model_name": model_name, "mode": mode, "duration": giay.to_string(),
             "image": anh, "prompt": rq["prompt"], "negative_prompt": rq["negative_prompt"], "sound": "off"});
+        // Khung cuối (tùy chọn): giữ điểm kết của chuyển động máy theo animatic Blender.
+        if rq["anh_cuoi"].is_string() {
+            match self.doc_anh(rq, "anh_cuoi") {
+                Ok(a) => than["image_tail"] = json!(a),
+                Err(e) => return sai(e),
+            }
+        }
         let mut tl = self
             .agent
             .post(format!("{}/v1/videos/image2video", self.goc_url))

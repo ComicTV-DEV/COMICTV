@@ -77,6 +77,8 @@ pub fn doc(cfg: &CauHinh) -> Value {
             "phim3d_dong_co": crate::dung_3d::khung_render(cfg).dong_co,
             "phim3d_thiet_bi": crate::dung_3d::khung_render(cfg).thiet_bi,
             "meshy_model": crate::mo_hinh_3d::model(cfg),
+            "shot_chua_phu": crate::phu_phong_cach::shot_chua_phu(cfg),
+            "so_shot_phu_toi_da": cfg.chung["phim3d"]["so_shot_phu_toi_da"].as_u64().unwrap_or(3),
         },
         "lua_chon": {
             "claude": khoa_bang_gia(cfg, claude::NCC),
@@ -199,6 +201,18 @@ pub fn luu(cfg: &CauHinh, thay: &Value) -> KetQua<Vec<String>> {
             "phim3d_thiet_bi" => match v.as_str() {
                 Some(s @ ("CPU" | "GPU")) => ("phim3d", "thiet_bi", json!(s)),
                 _ => return Err(Loi::CauHinh("thiết bị render: CPU hoặc GPU".into())),
+            },
+            "shot_chua_phu" => match v.as_str() {
+                Some(s @ ("animatic" | "anh_buoc_5")) => ("phim3d", "shot_chua_phu", json!(s)),
+                _ => {
+                    return Err(Loi::CauHinh(
+                        "shot chưa phủ: animatic hoặc anh_buoc_5".into(),
+                    ));
+                }
+            },
+            "so_shot_phu_toi_da" => match v.as_u64() {
+                Some(n) if n <= 40 => ("phim3d", "so_shot_phu_toi_da", json!(n)),
+                _ => return Err(Loi::CauHinh("số shot phủ tối đa: 0-40".into())),
             },
             "meshy_model" => {
                 let s = chuoi(v, k)?;

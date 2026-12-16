@@ -130,7 +130,29 @@ Kiểm: Rhubarb thật trên âm thanh có nhịp (khẩu hình gắn đúng ng�
 Chưa làm và vì sao:
 - Gọi Meshy thật: chờ anh dán khóa, đối chiếu giá và mở cổng.
 - Diễn xuất thân và mặt chi tiết (text-to-motion, Audio2Face): cần GPU mạnh, để sau khi anh nâng cấp máy.
-- AI stylize video từ animatic: chưa chọn công cụ có giá và giấy phép rõ.
+- AI stylize video từ animatic: làm ở giai đoạn 5 (mục 3e).
+
+## 3e. Giai đoạn 5 (đã làm)
+
+Phủ phong cách AI lên animatic cho shot quan trọng (`src/phu_phong_cach.rs`, lệnh `phu-phong-cach <MA> [--uoc-tinh]`, nút "Phủ phong cách AI" ở tab Hãng phim 3D):
+1. FFmpeg lấy khung đầu và khung cuối của clip animatic từng shot (0 đồng).
+2. Gemini vẽ lại từng khung theo `wf4.phong_cach` và ảnh tham chiếu nhân vật, giữ đúng bố cục, góc máy, vị trí, tư thế của bản Blender.
+3. Kling dựng clip từ khung đầu đã vẽ (và khung cuối đã vẽ qua `image_tail`), lời nhắc lấy từ khối điện ảnh (chuyển động máy, diễn xuất). Shot dài hơn 5,5 giây làm clip 10 giây. Khung cuối mặc định chỉ bật với Kling bản `-pro` (tài liệu không ghi rõ bản `-std` nhận `image_tail`); bật tay bằng `phim3d.phu_khung_cuoi`.
+
+Vì sao không dùng video-to-video (Kling Omni, `refer_type: base`): API đó chỉ nhận video qua đường dẫn công khai, tức phải đưa bản dựng lên máy chủ ngoài. Cách hai khung giữ dữ liệu tác phẩm trên máy, dùng lại hai API đã có cổng, ngân sách và nhật ký.
+
+Chọn shot: `phim3d.phu_shot` (danh sách mã shot) hoặc shot Claude đánh dấu `cao_trao`; tối đa `phim3d.so_shot_phu_toi_da` (mặc định 3). Cần cả cổng `gemini_anh` lẫn `kling` mở, giá đã xác minh và ngân sách dự án. Ước tính mỗi shot (Kling std, 1 khung) ≈ 1 ảnh Gemini + 5 giây Kling ≈ 0,45 USD; bản pro có khung cuối ≈ 2 ảnh + 5 giây × 0,112 ≈ 0,63 USD (giá tham khảo, cần đối chiếu).
+
+Dựng phim: shot đã phủ dùng clip đã phủ. Shot chưa phủ dùng khối animatic (bản xem thử, cổng xuất bản chặn) hoặc ảnh bước 5 (`phim3d.shot_chua_phu = "anh_buoc_5"`, phim lai xuất bản được). Animatic đổi sau khi phủ thì clip phủ cũ không được dùng (shot lùi về khối hoặc ảnh bước 5, xem thử vẫn dựng được 0 đồng); timeline ghi `phu_phong_cach_cu` để biết shot nào cần phủ lại. Mỗi khung và clip lưu theo dấu của chính request, nên chạy lại dùng job cũ không bao giờ trỏ nhầm tệp của job khác.
+
+Kiểm: máy chủ Gemini/Kling giả (cổng đóng không gửi; giá chưa xác minh chặn trước khi gửi; Gemini nhận khung animatic làm ảnh đầu; Kling nhận khung đầu và khung cuối đã vẽ; chạy lại không gửi lại; dựng phim thay khối, nhãn nguồn đúng; animatic đổi thì báo cũ; khóa không lọt vào dự án).
+
+Cùng PR: sửa 7 lỗi do review lần hai của PR 13 tìm ra (Codex hết lượt nên dùng Claude review):
+- Khẩu hình: kịch bản đổi sau lồng tiếng thì báo lỗi (trước đây cắt sai đoạn âm thanh); chỉ shot THOẠI mới mấp máy (lời dẫn có người nói không tính); khẩu hình của shot không còn là thoại thì xóa; animatic chỉ dùng khẩu hình khi người nói và lời còn đúng như lúc làm.
+- Meshy: lần sau gắn xương hỏng thì xóa tệp xương cũ (không dùng nhầm mô hình cũ); mục lục ghi sau mỗi nhân vật và giữ nhân vật của lần trước; nhân vật có `phim.nhan_vat.<tên>.dong_tac` dùng bản có động tác đi.
+- Blender: mô hình có xương mà không có động tác thì không lấy nhầm động tác của vật khác.
+
+Review lần hai của PR 14 (Claude) thêm 6 sửa: clip phủ thắng clip Kling bước 5 của cùng shot; tệp theo dấu request; clip phủ cũ lùi về thay vì chặn dựng phim; khung cuối mặc định theo bản Kling; khẩu hình làm từ bản trước (chưa có `bam_loi`) vẫn dùng; Blender chỉ lấy động tác đi kèm chính tệp GLB vừa nhập (nhân vật khác dùng chung tên xương như Hips).
 
 ## 4. Kiến trúc đích
 
@@ -219,7 +241,7 @@ Phần cứng:
 5. ✅ Giai đoạn 3-4: nhân vật chính 3D qua Meshy API (sau cổng) hoặc tệp GLB, gắn xương tự động, chạy động tác trong GLB, khẩu hình Rhubarb, render Blender có nhân vật thật, render bằng card đồ họa khi có. Còn lại: diễn xuất thân/mặt chi tiết.
 6. ✅ Giai đoạn 3: QA bằng AI thị giác (Claude đọc ảnh render so với Character Bible), sau cổng và ngân sách như các bước trả phí khác; vẫn cần người duyệt cuối.
 7. ✅ Biên tập văn học: bước Claude đánh dấu từng đoạn thiếu tự nhiên (có vị trí, lý do) trước khi viết lại.
-8. Phủ phong cách bằng video AI lên render Blender cho shot quan trọng.
+8. ✅ Giai đoạn 5: phủ phong cách bằng video AI lên render Blender cho shot quan trọng (Gemini vẽ lại khung đầu/cuối, Kling dựng clip giữa hai khung).
 
 **OPTIONAL**
 9. Unreal Engine + Movie Render Queue cho cảnh lớn.

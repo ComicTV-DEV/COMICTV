@@ -60,38 +60,64 @@ pub fn rel_shot(ma: &str) -> String {
     format!("{THU_MUC}/{}.json", tao_slug(ma))
 }
 
-/// (mã shot, người nói, giây bắt đầu trong lời đọc cả tập, độ dài) của các shot thoại.
-fn doan_thoai(da: &DuAn, shots: &[Value]) -> KetQua<Vec<(String, String, f64, f64)>> {
+/// Người nói của shot nếu là shot THOẠI (lời dẫn có `nguoi_noi` vẫn không tính) và người đó có trong khung.
+fn nguoi_noi_trong_shot(s: &Value) -> Option<String> {
+    if s["loai_loi"] != "thoai" {
+        return None;
+    }
+    let nguoi = s["nguoi_noi"].as_str().unwrap_or("").trim();
+    if nguoi.is_empty() {
+        return None;
+    }
+    let trong_shot = s["dien_anh"]["nhan_vat"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|x| x.as_str().is_some_and(|x| tao_slug(x) == tao_slug(nguoi)));
+    trong_shot.then(|| nguoi.to_string())
+}
+
+/// Dấu của lời thoại một shot: khẩu hình cũ chỉ dùng khi lời và người nói còn đúng như lúc làm.
+fn bam_loi(s: &Value) -> String {
+    sha256_bytes(
+        format!(
+            "{}\u{1f}{}",
+            s["nguoi_noi"].as_str().unwrap_or("").trim(),
+            s["loi_dan"].as_str().unwrap_or("").trim()
+        )
+        .as_bytes(),
+    )
+}
+
+/// (mã shot, người nói, dấu lời, giây bắt đầu trong lời đọc cả tập, độ dài) của các shot thoại.
+/// Kịch bản đổi sau khi lồng tiếng -> lỗi rõ (mốc cắt âm thanh sẽ lệch), như bước Dựng phim.
+/// (mã shot, người nói, dấu lời, giây bắt đầu, độ dài).
+type DoanThoai = (String, String, String, f64, f64);
+
+fn doan_thoai(da: &DuAn, shots: &[Value]) -> KetQua<Vec<DoanThoai>> {
     let lt = doc_json(&da.p(CAC_BUOC[5].moc)?).ok();
-    let thoi_luong: Vec<f64> = lt
-        .as_ref()
-        .and_then(|l| crate::long_tieng::thoi_luong_khop(l, shots).ok().flatten())
-        .unwrap_or_else(|| {
-            shots
-                .iter()
-                .map(|s| s["thoi_luong"].as_f64().unwrap_or(3.0))
-                .collect()
-        });
+    let khop = match &lt {
+        Some(l) => crate::long_tieng::thoi_luong_khop(l, shots)?,
+        None => None,
+    };
+    let thoi_luong: Vec<f64> = khop.unwrap_or_else(|| {
+        shots
+            .iter()
+            .map(|s| s["thoi_luong"].as_f64().unwrap_or(3.0))
+            .collect()
+    });
     let mut t = 0.0;
     let mut ra = vec![];
     for (i, (s, d)) in shots.iter().zip(&thoi_luong).enumerate() {
         let bd = if i == 0 { t } else { t - 0.5 };
         t = bd + d;
-        let nguoi = s["nguoi_noi"].as_str().unwrap_or("").trim();
-        if nguoi.is_empty() {
+        let Some(nguoi) = nguoi_noi_trong_shot(s) else {
             continue;
-        }
-        let trong_shot = s["dien_anh"]["nhan_vat"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|x| x.as_str().is_some_and(|x| tao_slug(x) == tao_slug(nguoi)));
-        if !trong_shot {
-            continue;
-        }
+        };
         ra.push((
             s["ma_shot"].as_str().unwrap_or("").to_string(),
-            nguoi.to_string(),
+            nguoi,
+            bam_loi(s),
             bd,
             *d,
         ));
@@ -133,7 +159,18 @@ pub fn tao(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Valu
     let n = ds.len();
     let mut ket = vec![];
     let mut moi = 0;
-    for (i, (ma, nguoi, bd, d)) in ds.into_iter().enumerate() {
+    // Khẩu hình của shot không còn là shot thoại (kịch bản đổi) phải bỏ, để animatic không mấp máy sai.
+    let giu: std::collections::BTreeSet<String> = ds
+        .iter()
+        .map(|x| format!("{}.json", tao_slug(&x.0)))
+        .collect();
+    for e in std::fs::read_dir(da.p(THU_MUC)?)?.flatten() {
+        let ten = e.file_name().to_string_lossy().into_owned();
+        if ten.ends_with(".json") && !giu.contains(&ten) {
+            std::fs::remove_file(e.path())?;
+        }
+    }
+    for (i, (ma, nguoi, bam, bd, d)) in ds.into_iter().enumerate() {
         let wav = tam.join(format!("{}.wav", tao_slug(&ma)));
         cc.ff(
             &[
@@ -157,7 +194,9 @@ pub fn tao(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Valu
         let rel = rel_shot(&ma);
         let cu = da.p(&rel).ok().and_then(|p| doc_json(&p).ok());
         if cu.as_ref().is_some_and(|c| {
-            c["sha256_am_thanh"] == sha.as_str() && c["nguoi_noi"] == nguoi.as_str()
+            c["sha256_am_thanh"] == sha.as_str()
+                && c["nguoi_noi"] == nguoi.as_str()
+                && c["bam_loi"] == bam.as_str()
         }) {
             ket.push(json!({"ma_shot": ma, "nguoi_noi": nguoi, "dung_lai": true}));
             continue;
@@ -181,7 +220,7 @@ pub fn tao(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Valu
         let cues = doc_rhubarb(&doc_json(&ra)?);
         ghi_json_nguyen_tu(
             &da.p(&rel)?,
-            &json!({"ma_shot": ma, "nguoi_noi": nguoi, "giay_trong_tap": bd,
+            &json!({"ma_shot": ma, "nguoi_noi": nguoi, "bam_loi": bam, "giay_trong_tap": bd,
                 "sha256_am_thanh": sha, "nguon_am_thanh": lt["nguon_tao"], "rhubarb": phien_ban,
                 "luc": bay_gio_utc(), "khau_hinh": cues}),
         )?;
@@ -213,9 +252,16 @@ pub fn da_co(da: &DuAn) -> usize {
 }
 
 /// Khẩu hình của một shot (cho bộ nối Blender): (người nói, [(khung, hình)]) theo `fps`, bắt đầu khung 1.
-pub fn khung_shot(da: &DuAn, ma: &str, fps: u64, so_khung: u64) -> Option<(String, Vec<Value>)> {
+/// Chỉ dùng khi shot hiện tại vẫn là shot thoại của đúng người đó với đúng lời như lúc làm khẩu hình.
+pub fn khung_shot(da: &DuAn, sh: &Value, fps: u64, so_khung: u64) -> Option<(String, Vec<Value>)> {
+    let ma = sh["ma_shot"].as_str()?;
     let v = doc_json(&da.p(&rel_shot(ma)).ok()?).ok()?;
     let nguoi = v["nguoi_noi"].as_str()?.to_string();
+    // Tệp làm trước khi có `bam_loi` (bản cũ) vẫn dùng được: chỉ kiểm người nói.
+    let loi_doi = v["bam_loi"].as_str().is_some_and(|b| b != bam_loi(sh));
+    if nguoi_noi_trong_shot(sh).as_deref() != Some(nguoi.as_str()) || loi_doi {
+        return None;
+    }
     let mut ds: Vec<Value> = vec![];
     for c in v["khau_hinh"].as_array()? {
         // Đoạn âm thanh được cắt từ đầu shot (đã gồm 0,2 giây chờ), nên mốc của Rhubarb là mốc trong shot.
@@ -244,5 +290,21 @@ mod tests {
         let c = doc_rhubarb(&v);
         assert_eq!(c.len(), 2);
         assert_eq!(c[1]["hinh"], "D");
+    }
+
+    #[test]
+    fn chi_shot_thoai_co_nguoi_noi_trong_khung() {
+        let sh = |loai: &str, nguoi: &str, nv: Value| json!({"loai_loi": loai, "nguoi_noi": nguoi, "loi_dan": "Chào", "dien_anh": {"nhan_vat": nv}});
+        assert_eq!(
+            nguoi_noi_trong_shot(&sh("thoai", "Tô Bình", json!(["Tô Bình"]))).as_deref(),
+            Some("Tô Bình")
+        );
+        // Lời dẫn ngôi thứ nhất vẫn có nguoi_noi: không mấp máy miệng.
+        assert!(nguoi_noi_trong_shot(&sh("dan", "Tô Bình", json!(["Tô Bình"]))).is_none());
+        assert!(nguoi_noi_trong_shot(&sh("thoai", "Tô Bình", json!(["Hà Mai"]))).is_none());
+        let a = sh("thoai", "Tô Bình", json!(["Tô Bình"]));
+        let mut b = a.clone();
+        b["loi_dan"] = json!("Tạm biệt");
+        assert_ne!(bam_loi(&a), bam_loi(&b));
     }
 }

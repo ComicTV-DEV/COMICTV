@@ -241,14 +241,19 @@ impl GiaiDoan for GiaiDoanMoHinh {
         let slug = job.thong_tin["muc"].as_str().unwrap_or("x");
         let mut tep = json!({});
         for (k, duoi) in TEP {
-            if let Some(b) = giai_ma(kq, k).map_err(Loi::DieuPhoi)? {
-                let rel = format!("{THU_MUC}/{slug}{duoi}.glb");
-                let p = da.p(&rel)?;
-                std::fs::create_dir_all(p.parent().expect("có thư mục cha"))?;
-                let tam = p.with_extension("glb.tam");
-                std::fs::write(&tam, b)?;
-                std::fs::rename(&tam, &p)?;
-                tep[k] = json!(rel);
+            let rel = format!("{THU_MUC}/{slug}{duoi}.glb");
+            let p = da.p(&rel)?;
+            match giai_ma(kq, k).map_err(Loi::DieuPhoi)? {
+                Some(b) => {
+                    std::fs::create_dir_all(p.parent().expect("có thư mục cha"))?;
+                    let tam = p.with_extension("glb.tam");
+                    std::fs::write(&tam, b)?;
+                    std::fs::rename(&tam, &p)?;
+                    tep[k] = json!(rel);
+                }
+                // Lần này không có tệp đó (vd. gắn xương hỏng): bỏ tệp của lần trước, kẻo dùng nhầm mô hình cũ.
+                None if p.is_file() => std::fs::remove_file(&p)?,
+                None => {}
             }
         }
         Ok(json!({"tep": tep, "ghi_chu_xuong": kq["ghi_chu_xuong"]}))
@@ -286,6 +291,14 @@ pub fn tao(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Valu
         .insert(GIAI_DOAN.into(), Arc::new(GiaiDoanMoHinh));
     let mut ket = vec![];
     let n = ds.len();
+    // Mục lục giữ nhân vật của các lần trước; ghi sau MỖI nhân vật xong, để một nhân vật lỗi giữa chừng
+    // không làm mất mô hình đã trả tiền của nhân vật khác.
+    let mut muc_luc: Vec<Value> = da
+        .p(REL_MUC_LUC)
+        .ok()
+        .and_then(|p| doc_json(&p).ok())
+        .and_then(|v| v["nhan_vat"].as_array().cloned())
+        .unwrap_or_default();
     for (i, ((slug, ten, rq), u)) in ds.into_iter().zip(usd).enumerate() {
         bao(format!(
             "Meshy {}/{n}: tạo mô hình {ten} (có thể mất vài phút)",
@@ -302,16 +315,17 @@ pub fn tao(cfg: &CauHinh, da: &DuAn, bao: &mut dyn FnMut(String)) -> KetQua<Valu
             ))
         })?;
         let xuong = rel("_xuong");
-        ket.push(
-            json!({"ten": ten, "tep": xuong.clone().unwrap_or(goc.clone()), "tep_goc": goc,
-            "tep_xuong": xuong, "tep_di_bo": rel("_di_bo"), "job_id": job_id, "uoc_tinh_usd": u}),
-        );
+        let muc = json!({"ten": ten, "tep": xuong.clone().unwrap_or(goc.clone()), "tep_goc": goc,
+            "tep_xuong": xuong, "tep_di_bo": rel("_di_bo"), "job_id": job_id, "uoc_tinh_usd": u});
+        muc_luc.retain(|m| m["ten"] != ten.as_str());
+        muc_luc.push(muc.clone());
+        ghi_json_nguyen_tu(
+            &da.p(REL_MUC_LUC)?,
+            &json!({"nguon_tao": NCC, "model": model(cfg), "luc": bay_gio_utc(), "nhan_vat": muc_luc,
+                "ghi_chu": "Mô hình Meshy theo ảnh tham chiếu. Animatic dùng 'tep' (bản có xương, đứng yên); nhân vật có phim.nhan_vat.<tên>.dong_tac thì dùng 'tep_di_bo' (có động tác đi). Mô hình nào sai: sửa ảnh (phim.nhan_vat.<tên>.anh_3d) rồi tạo lại, hoặc chọn tệp của anh ở phim.nhan_vat.<tên>.mo_hinh_3d."}),
+        )?;
+        ket.push(muc);
     }
-    ghi_json_nguyen_tu(
-        &da.p(REL_MUC_LUC)?,
-        &json!({"nguon_tao": NCC, "model": model(cfg), "luc": bay_gio_utc(), "nhan_vat": ket,
-            "ghi_chu": "Mô hình Meshy theo ảnh tham chiếu. Animatic tự dùng tệp 'tep' (bản có xương nếu gắn được). Mô hình nào sai: sửa ảnh (phim.nhan_vat.<tên>.anh_3d) rồi tạo lại, hoặc chọn tệp của anh ở phim.nhan_vat.<tên>.mo_hinh_3d."}),
-    )?;
     Ok(
         json!({"so_mo_hinh": ket.len(), "nhan_vat": ket, "thieu_anh": thieu,
         "ghi_chu": "Bấm Dựng animatic 3D để thấy nhân vật thật trong cảnh."}),

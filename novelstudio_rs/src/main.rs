@@ -89,12 +89,19 @@ enum Viec {
         #[arg(long)]
         chi_ke_hoach: bool,
     },
-    /// Khẩu hình theo lời thoại (Rhubarb Lip Sync, 0 đồng): cần lời đọc bước 6 và Rhubarb cạnh exe.
+    /// Khẩu hình theo lời thoại (Rhubarb Lip Sync, 0 đồng): cần lời đọc bước 6 và Rhubarb (cạnh exe hoặc C:\NovelStudio_local\rhubarb).
     #[command(name = "khau-hinh")]
     KhauHinh { ma: String },
     /// Tạo mô hình 3D nhân vật qua Meshy (TỐN TIỀN: cần cổng meshy). --uoc-tinh: chỉ ước tính.
     #[command(name = "mo-hinh-3d")]
     MoHinh3d {
+        ma: String,
+        #[arg(long)]
+        uoc_tinh: bool,
+    },
+    /// Phủ phong cách AI lên animatic cho shot quan trọng (Gemini + Kling, TỐN TIỀN: cần cả hai cổng). --uoc-tinh: chỉ ước tính.
+    #[command(name = "phu-phong-cach")]
+    PhuPhongCach {
         ma: String,
         #[arg(long)]
         uoc_tinh: bool,
@@ -374,6 +381,17 @@ fn chay(l: Lenh) -> KetQua<()> {
                 novelstudio::mo_hinh_3d::uoc_tinh(&cfg, &da)
             } else {
                 novelstudio::mo_hinh_3d::tao(&cfg, &da, &mut |s| eprintln!("{s}"))?
+            };
+            println!("{}", serde_json::to_string_pretty(&kq)?);
+            Ok(())
+        }
+        Viec::PhuPhongCach { ma, uoc_tinh } => {
+            let cfg = CauHinh::nap(&goc)?;
+            let da = du_an::tim_du_an(&cfg, &ma)?;
+            let kq = if uoc_tinh {
+                novelstudio::phu_phong_cach::uoc_tinh(&cfg, &da)
+            } else {
+                novelstudio::phu_phong_cach::tao(&cfg, &da, &mut |s| eprintln!("{s}"))?
             };
             println!("{}", serde_json::to_string_pretty(&kq)?);
             Ok(())
