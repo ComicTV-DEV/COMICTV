@@ -157,6 +157,16 @@ enum ViecCong {
         tran_moi_viec_usd: f64,
     },
     DongApi,
+    /// Cho phép app đăng lên một nền tảng (youtube | facebook). Vẫn cần duyệt từng bài.
+    MoDang {
+        #[arg(long)]
+        nen_tang: String,
+    },
+    /// Chặn đăng lên một nền tảng, hoặc tất cả nếu không ghi --nen-tang.
+    DongDang {
+        #[arg(long)]
+        nen_tang: Option<String>,
+    },
 }
 
 fn hoi(cau: &str) -> KetQua<String> {
@@ -498,6 +508,34 @@ fn chay(l: Lenh) -> KetQua<()> {
             );
             Ok(())
         }
+        Viec::Cong {
+            viec: ViecCong::MoDang { nen_tang },
+        } => {
+            let nguoi = hoi("Tên chủ dự án (người thật) thực hiện thay đổi: ")?;
+            if hoi(&format!(
+                "Cho phép app đăng lên {nen_tang} (mỗi bài vẫn cần duyệt) - gõ CO để tiếp tục: "
+            ))? != "CO"
+            {
+                println!("Đã hủy, không đổi gì.");
+                return Ok(());
+            }
+            let cfg = CauHinh::nap(&goc)?;
+            novelstudio::dang_bai::doi_cong_dang(&cfg, Some(&nen_tang), true, &nguoi)?;
+            println!("Đã mở cổng đăng {nen_tang}.");
+            Ok(())
+        }
+        Viec::Cong {
+            viec: ViecCong::DongDang { nen_tang },
+        } => {
+            let nguoi = hoi("Tên chủ dự án (người thật) thực hiện thay đổi: ")?;
+            let cfg = CauHinh::nap(&goc)?;
+            novelstudio::dang_bai::doi_cong_dang(&cfg, nen_tang.as_deref(), false, &nguoi)?;
+            println!(
+                "Đã đóng cổng đăng {}.",
+                nen_tang.as_deref().unwrap_or("mọi nền tảng")
+            );
+            Ok(())
+        }
         Viec::Cong { viec } => {
             let nguoi = hoi("Tên chủ dự án (người thật) thực hiện thay đổi: ")?;
             let (ten, ncc, ns, tran) = match &viec {
@@ -512,6 +550,9 @@ fn chay(l: Lenh) -> KetQua<()> {
                     Some(*tran_moi_viec_usd),
                 ),
                 ViecCong::DongApi => ("dong-api", None, None, None),
+                ViecCong::MoDang { .. } | ViecCong::DongDang { .. } => {
+                    unreachable!("đã xử lý ở trên")
+                }
             };
             if hoi(&format!(
                 "Xác nhận {ten} {} - gõ CO để tiếp tục: ",

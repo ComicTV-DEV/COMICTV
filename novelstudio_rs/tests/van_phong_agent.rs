@@ -39,8 +39,9 @@ fn van_phong_theo_du_lieu_that() {
     assert_eq!(v["cho_duyet"].as_array().unwrap().len(), 0);
     assert_eq!(v["chi_so"]["dang_lam"], 0);
     assert_eq!(agent(&v, "bien_kich")["trang_thai"], "nghi");
-    assert_eq!(agent(&v, "dang_bai")["trang_thai"], "sap_co");
-    assert_eq!(agent(&v, "dang_bai")["giai_doan"], 3);
+    assert_eq!(agent(&v, "dang_bai")["trang_thai"], "nghi");
+    assert_eq!(agent(&v, "bao_cao")["trang_thai"], "sap_co");
+    assert_eq!(agent(&v, "bao_cao")["giai_doan"], 5);
 
     // Truyện chưa khai quyền: Giám đốc chờ anh, hộp chờ có đúng một việc.
     let a = du_an::tao_du_an(&cfg, "NV901", "Truyện A", "", "").unwrap();

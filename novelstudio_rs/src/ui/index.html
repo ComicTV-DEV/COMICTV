@@ -146,6 +146,10 @@ form.khoa input{flex:1;min-width:180px}
 
 /* Bảng, biểu mẫu */
 table{border-collapse:collapse;width:100%;font-size:14px}
+.cuon-ngang{overflow-x:auto;max-width:100%}.cuon-ngang table{min-width:640px}
+.hd-buoc{margin:6px 0 12px;padding-left:20px;display:grid;gap:6px;color:var(--phu);font-size:14px}
+.luoi-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.luoi-form label{display:grid;gap:4px;font-size:13.5px;color:var(--phu)}
 th,td{text-align:left;padding:8px;border-bottom:1px solid var(--vien-nhat);vertical-align:top}
 th{font-weight:600;color:var(--phu);font-size:13px}
 .cuon-bang{overflow-x:auto}
@@ -263,12 +267,12 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
     <a href="#/tham-dinh" data-trang="tham-dinh"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Thẩm định truyện</a>
     <a href="#/phim-3d" data-trang="phim-3d"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Hãng phim 3D</a>
     <div class="nhom-menu">Xuất bản</div>
-    <a href="#/lich" data-trang="lich"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Lịch ra bài<span class="sap">Sắp có</span></a>
+    <a href="#/lich" data-trang="lich"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Lịch ra bài</a>
     <a href="#/marketing" data-trang="marketing"><svg viewBox="0 0 24 24"><path d="M4 10v4l11 5V5z"/><path d="M15 9a3 3 0 0 1 0 6"/></svg>Marketing<span class="sap">Sắp có</span></a>
-    <a href="#/dang-bai" data-trang="dang-bai"><svg viewBox="0 0 24 24"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg>Đăng bài<span class="sap">Sắp có</span></a>
+    <a href="#/dang-bai" data-trang="dang-bai"><svg viewBox="0 0 24 24"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg>Đăng bài</a>
     <a href="#/binh-luan" data-trang="binh-luan"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Bình luận, báo cáo<span class="sap">Sắp có</span></a>
     <div class="nhom-menu">Quản lý</div>
-    <a href="#/tai-khoan" data-trang="tai-khoan"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Tài khoản kênh<span class="sap">Sắp có</span></a>
+    <a href="#/tai-khoan" data-trang="tai-khoan"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Tài khoản kênh</a>
     <a href="#/ket-noi" data-trang="ket-noi"><svg viewBox="0 0 24 24"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg>Kết nối API và số dư</a>
     <a href="#/cai-dat" data-trang="cai-dat"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Cài đặt sản xuất</a>
     <a href="#/huong-dan" data-trang="huong-dan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h0"/></svg>Hướng dẫn</a>
@@ -398,6 +402,7 @@ async function dinhTuyen() {
   clearTimeout(hen);
   const [, trang, m] = location.hash.split("/");
   if (trang !== "van-phong" && trang) dongVanPhong();
+  clearTimeout(dbHen);
   const trangTruoc = trangDangMo; trangDangMo = trang;
   try {
     if (XUONG[trang]) {
@@ -409,6 +414,9 @@ async function dinhTuyen() {
     } else if (trang === "ket-noi") { danhDau(); await moKetNoi(); }
     else if (trang === "cai-dat") { danhDau(); await moCaiDat(); }
     else if (trang === "huong-dan") { danhDau(); veHuongDan(); }
+    else if (trang === "tai-khoan") { danhDau(); await moTaiKhoan(); }
+    else if (trang === "dang-bai") { danhDau(); await moDangBai(m); }
+    else if (trang === "lich") { danhDau(); await moLich(); }
     else if (trang === "van-phong" || !trang) { danhDau(); await moVanPhong(); }
     else if (SAP_CO[trang]) { danhDau(); veSapCo(trang); }
     else { danhDau(); await moBangDieuKhien(); }
@@ -421,11 +429,8 @@ const XUONG = {"xuong": "san_xuat", "tham-dinh": "tham_dinh", "phim-3d": "phim_3
 
 /* Trang của các giai đoạn sau: nói rõ sẽ làm gì và khi nào, không vẽ số liệu giả. */
 const SAP_CO = {
-  "lich": ["Lịch ra bài", 4, "Lịch tuần cho từng tập: ngày ra tập, ngày đăng poster và teaser đếm ngược.", ["Kéo thả để đổi ngày", "Tự nhắc trước giờ đăng"]],
   "marketing": ["Marketing", 4, "Đội Marketing làm poster nhiều cỡ và clip teaser ngắn từ cảnh cao trào để quảng bá trước khi ra tập.", ["Poster 16:9, 1:1, 9:16", "Teaser 15–45 giây có chữ và nhạc", "Tiêu đề, mô tả, hashtag cho từng kênh"]],
-  "dang-bai": ["Đăng bài", 3, "Đăng video lên YouTube và Trang Facebook bằng API chính thức, đúng giờ, có ảnh bìa. TikTok đẩy vào hộp nháp để anh bấm Đăng.", ["Anh duyệt trước khi đăng (đổi được trong Cài đặt)", "Kiểm tra bài đã lên thành công"]],
-  "binh-luan": ["Bình luận và báo cáo", 5, "Đội Cộng đồng đọc bình luận, trả lời theo giọng kênh anh duyệt, câu nhạy cảm chờ anh, và tóm tắt cho anh mỗi sáng.", ["Phân loại: khen, hỏi, góp ý, spam, tiêu cực", "Báo cáo ngày và theo tập"]],
-  "tai-khoan": ["Tài khoản kênh", 3, "Kết nối tài khoản YouTube, Facebook, TikTok của anh bằng trang đăng nhập chính thức. App không bao giờ thấy mật khẩu.", ["Thẻ từng kênh: đang kết nối, hạn mức hôm nay", "Nút Kết nối lại khi hết hạn"]]
+  "binh-luan": ["Bình luận và báo cáo", 5, "Đội Cộng đồng đọc bình luận, trả lời theo giọng kênh anh duyệt, câu nhạy cảm chờ anh, và tóm tắt cho anh mỗi sáng.", ["Phân loại: khen, hỏi, góp ý, spam, tiêu cực", "Báo cáo ngày và theo tập"]]
 };
 function veSapCo(k) {
   const [ten, gd, mo, ds] = SAP_CO[k];
@@ -441,8 +446,161 @@ function veHuongDan() {
       <li>Thử cả quy trình ở chế độ giả lập (0 đồng) bằng nút <b>Chạy cả quy trình</b>.</li>
       <li>Muốn chạy thật: dán khóa ở <a href="#/ket-noi">Kết nối API và số dư</a>, rồi mở cổng và đặt ngân sách bằng dòng lệnh như trang đó hướng dẫn.</li>
       <li>Đổi model, giọng, nhạc nền ở <a href="#/cai-dat">Cài đặt sản xuất</a>.</li>
+      <li>Muốn đăng: nối kênh ở <a href="#/tai-khoan">Tài khoản kênh</a>, tạo bài ở <a href="#/dang-bai">Đăng bài</a> khi bước 9 đạt, ghi tên để duyệt. App đăng khi tới giờ, nhớ để app mở.</li>
       <li>Cập nhật app: tắt cửa sổ đen, chép đè <code>NovelStudio.exe</code> mới, bấm đúp lại.</li>
     </ol></section>`;
+}
+
+/* ---------- Tài khoản kênh ---------- */
+const TEN_NT = {youtube: "YouTube", facebook: "Trang Facebook"};
+const HD_NT = {
+  youtube: `<ol class="hd-buoc">
+    <li>Vào <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a>, tạo dự án (ví dụ "NovelStudio").</li>
+    <li>Bật <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
+    <li>Mở <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>: loại người dùng External, thêm Gmail của anh vào Test users.</li>
+    <li>Vào <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, Create client, chọn <b>Desktop app</b>. Chép Client ID và Client secret dán vào ô dưới.</li>
+    <li>Bấm <b>Kết nối</b>, đăng nhập đúng tài khoản có kênh, cho phép quyền. Ứng dụng ở chế độ Testing thì quyền hết hạn sau 7 ngày: bấm Publish app ở trang Audience để giữ lâu dài.</li></ol>`,
+  facebook: `<ol class="hd-buoc">
+    <li>Vào <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meta for Developers</a>, Create app, chọn trường hợp dùng quản lý Trang (Manage everything on your Page).</li>
+    <li>Trong Facebook Login, Settings, thêm địa chỉ quay về <code id="fb-ve">http://localhost:17890/oauth/facebook</code> vào Valid OAuth Redirect URIs.</li>
+    <li>Ở App settings, Basic: chép App ID và App secret dán vào ô dưới.</li>
+    <li>Bấm <b>Kết nối</b>, đăng nhập Facebook, tick chọn Trang của anh và cho phép đăng bài. Ứng dụng ở chế độ Development vẫn đăng được lên Trang anh quản lý.</li></ol>`
+};
+async function moTaiKhoan() {
+  const k = await api("/api/kenh");
+  const cong = location.port || "80";
+  let h = `<div class="dau"><div><h1>Tài khoản kênh</h1><p>Nối kênh của anh bằng trang đăng nhập chính thức của Google và Meta. App không thấy mật khẩu; quyền được lưu ở <code>${e(k.thu_muc || "")}</code>, ngoài thư mục dự án.</p></div></div><div class="cot">`;
+  for (const t of k.nen_tang) {
+    const ten = TEN_NT[t.nen_tang];
+    const chip = t.loi ? ["do", "Lỗi"] : t.da_ket_noi ? ["xanh", "Đã kết nối"] : t.co_ung_dung ? ["vang", "Chưa đăng nhập"] : ["xam", "Chưa có ứng dụng"];
+    const ai = t.nen_tang === "youtube" ? (t.kenh?.ten ? `Kênh: <b>${e(t.kenh.ten)}</b>` : "") :
+      (t.trang?.length ? `Trang đăng: <select onchange="chonTrang(this.value)">${t.trang.map(x => `<option value="${e(x.id)}" ${x.id === t.trang_chon ? "selected" : ""}>${e(x.ten)}</option>`).join("")}</select>` : "");
+    h += `<section class="khoi"><div class="hang" style="justify-content:space-between"><h2>${ten}</h2><span class="chip ${chip[0]}">${chip[1]}</span></div>
+      ${t.loi ? `<div class="bao loi">${e(t.loi)}</div>` : ""}
+      ${t.da_ket_noi ? `<p>${ai}${t.ket_noi_luc ? ` <span class="nho">· nối lúc ${gio(t.ket_noi_luc)}</span>` : ""}</p>` : HD_NT[t.nen_tang].replace("17890", e(cong))}
+      <form class="khoa" onsubmit="luuUngDung(event,'${t.nen_tang}')">
+        <label class="nho" style="flex-basis:100%">${t.co_ung_dung ? `Ứng dụng đang dùng: ${e(t.client_id)}. Dán lại để thay.` : (t.nen_tang === "youtube" ? "Client ID và Client secret" : "App ID và App secret")}</label>
+        <input name="client_id" autocomplete="off" spellcheck="false" required maxlength="300" placeholder="${t.nen_tang === "youtube" ? "…apps.googleusercontent.com" : "App ID (chỉ chữ số)"}">
+        <input name="client_secret" type="password" autocomplete="off" spellcheck="false" required maxlength="300" placeholder="Secret">
+        <button class="nut nho">Lưu</button></form>
+      <div class="hang" style="margin-top:12px">${t.co_ung_dung ? `<button class="nut chinh" onclick="ketNoi('${t.nen_tang}')">${t.da_ket_noi ? "Kết nối lại" : "Kết nối"}</button>` : ""}
+        ${t.da_ket_noi ? `<button class="nut nhe" onclick="ngatKenh('${t.nen_tang}')">Gỡ kết nối</button>` : ""}<span id="url-${t.nen_tang}" class="nho"></span></div>
+      <div class="so-du"><div class="hang" style="justify-content:space-between"><b>Cổng đăng</b><span class="chip ${k.cong_dang[t.nen_tang].mo ? "xanh" : "xam"}">${k.cong_dang[t.nen_tang].mo ? "Đang mở" : "Đang đóng"}</span></div>
+        <p class="nho">${k.cong_dang[t.nen_tang].mo ? `Mở bởi ${e(k.cong_dang[t.nen_tang].nguoi)} lúc ${gio(k.cong_dang[t.nen_tang].luc)}. Mỗi bài vẫn cần anh duyệt. Chặn lại:` : "App chỉ đăng khi anh tự mở cổng bằng dòng lệnh (hỏi tên, gõ CO). Mỗi bài vẫn cần anh duyệt."}</p>
+        ${lenh(k.cong_dang[t.nen_tang].mo ? `.\\NovelStudio.exe cong dong-dang --nen-tang ${t.nen_tang}` : `.\\NovelStudio.exe cong mo-dang --nen-tang ${t.nen_tang}`)}</div></section>`;
+  }
+  h += `<section class="khoi"><div class="hang" style="justify-content:space-between"><h2>TikTok</h2><span class="chip vang">Giai đoạn 6</span></div>
+    <p class="ghi">TikTok chỉ cho ứng dụng chưa được duyệt đăng ở chế độ riêng tư, nên app sẽ đẩy video vào hộp nháp TikTok để anh bấm Đăng trên điện thoại.</p></section></div>`;
+  $("#chinh").innerHTML = h;
+}
+async function luuUngDung(ev, nt) {
+  ev.preventDefault();
+  const f = ev.target;
+  try {
+    await api(`/api/kenh/${nt}/ung_dung`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({client_id: f.client_id.value, client_secret: f.client_secret.value})});
+    f.client_secret.value = ""; thongBao("Đã lưu. Bấm Kết nối để đăng nhập.", "on"); await moTaiKhoan();
+  } catch (x) { f.client_secret.value = ""; baoLoi(x); }
+}
+async function ketNoi(nt) {
+  try {
+    const r = await api(`/api/kenh/${nt}/ket_noi`, {method: "POST"});
+    $(`#url-${nt}`).innerHTML = `Đã mở trang đăng nhập. Không thấy thì <a href="${e(r.url)}" target="_blank" rel="noopener">bấm vào đây</a>. Xong quay lại và tải lại trang này.`;
+  } catch (x) { baoLoi(x); }
+}
+async function ngatKenh(nt) { try { await api(`/api/kenh/${nt}/ngat`, {method: "POST"}); await moTaiKhoan(); } catch (x) { baoLoi(x); } }
+async function chonTrang(id) {
+  try { await api("/api/kenh/facebook/trang", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id})}); thongBao("Đã đổi Trang đăng.", "on"); } catch (x) { baoLoi(x); }
+}
+
+/* ---------- Đăng bài ---------- */
+const TT_BAI = {cho_duyet: ["vang", "Chờ anh duyệt"], da_duyet: ["xanh", "Đã duyệt, chờ giờ đăng"], dang_dang: ["xanh", "Đang đăng"], da_dang: ["xanh", "Đã đăng"], loi: ["do", "Lỗi"], huy: ["xam", "Đã hủy"]};
+const CD = {youtube: [["private", "Riêng tư"], ["unlisted", "Không công khai"], ["public", "Công khai"]], facebook: [["cong_khai", "Đăng lên Trang"], ["an", "Tải lên ẩn (chưa đăng)"]]};
+let db = null, dbMa = null, dbHen = null;
+function chonCheDo(nt) { return CD[nt].map(([v, t]) => `<option value="${v}">${t}</option>`).join(""); }
+function theBai(b, coMa) {
+  const [m, n] = TT_BAI[b.trang_thai] || ["xam", b.trang_thai];
+  const duAn = coMa ? `<a href="#/dang-bai/${e(b.du_an)}">${e(b.ten_truyen || b.du_an)}</a> · ` : "";
+  const nut = coMa ? "" : (b.trang_thai === "cho_duyet" || b.trang_thai === "loi"
+    ? `<form class="hang" onsubmit="duyetBai(event,'${e(b.id)}')"><input name="nguoi" required minlength="2" placeholder="Tên người duyệt" value="${e(localStorage.nguoiDuyet || "")}" style="max-width:180px"><button class="nut chinh nho">${b.trang_thai === "loi" ? "Duyệt đăng lại" : "Duyệt đăng"}</button><button type="button" class="nut nhe nho" onclick="huyBai('${e(b.id)}')">Hủy</button></form>`
+    : b.trang_thai === "da_duyet" ? `<button class="nut nhe nho" onclick="huyBai('${e(b.id)}')">Hủy</button>` : "");
+  return `<tr><td>${duAn}<b>${e(b.tieu_de)}</b><br><span class="nho">${TEN_NT[b.nen_tang] || e(b.nen_tang)} · ${e((CD[b.nen_tang] || []).find(x => x[0] === b.che_do)?.[1] || b.che_do)}</span></td>
+    <td>${b.lich ? gio(b.lich) : "Ngay khi duyệt"}</td>
+    <td><span class="chip ${m}">${n}</span>${b.duyet ? `<br><span class="nho">${e(b.duyet.nguoi)} duyệt ${gio(b.duyet.luc)}</span>` : ""}
+      ${b.ket_qua?.url ? `<br><a href="${e(b.ket_qua.url)}" target="_blank" rel="noopener">Xem bài</a>` : ""}${b.loi ? `<br><span class="chua">${e(b.loi)}</span>` : ""}</td>
+    <td>${nut}</td></tr>`;
+}
+async function moDangBai(m) {
+  const ds = (tq?.du_an || []).filter(d => d.ma);
+  dbMa = m || dbMa || ds[0]?.ma;
+  if (!dbMa) { $("#chinh").innerHTML = `<div class="dau"><div><h1>Đăng bài</h1><p>Chưa có truyện nào.</p></div></div>`; return; }
+  db = await api(`/api/du_an/${dbMa}/dang_bai`);
+  const noi = Object.fromEntries(db.kenh.nen_tang.map(t => [t.nen_tang, t.da_ket_noi]));
+  const v = db.video;
+  let h = `<div class="dau"><div><h1>Đăng bài</h1><p>Mỗi bài cần anh duyệt. Bài đã duyệt được app đăng đúng giờ hẹn khi app đang mở.</p></div>
+    <label class="hang">Truyện <select onchange="location.hash='#/dang-bai/'+this.value">${ds.map(d => `<option value="${e(d.ma)}" ${d.ma === dbMa ? "selected" : ""}>${e(d.tieu_de)} (${e(d.ma)})</option>`).join("")}</select></label></div>`;
+  h += `<section class="khoi" style="margin-bottom:20px"><h2>Tạo bài mới</h2>`;
+  if (!v.dat) h += `<div class="bao canh">Chưa có video được phép đăng: ${e(v.ly_do)}</div><p class="nho">Video chỉ đăng được sau khi bước 9 Xuất bản đạt (bản thật, đã khai quyền đăng công khai, đã duyệt QC và phát hành).</p>`;
+  else h += `<p class="nho">Video: <code>${e(v.duong_dan)}</code></p>
+    ${Object.values(noi).some(x => x) ? "" : `<div class="bao canh">Chưa nối kênh nào. Vào <a href="#/tai-khoan">Tài khoản kênh</a> trước.</div>`}
+    ${Object.keys(CD).some(k => noi[k] && !db.cong_dang?.[k]?.mo) ? `<div class="bao canh">Có kênh đã nối nhưng cổng đăng đang đóng: bài đã duyệt sẽ báo lỗi khi tới giờ. Xem lệnh mở ở <a href="#/tai-khoan">Tài khoản kênh</a>.</div>` : ""}
+    <form id="form-bai" class="luoi-form" onsubmit="taoBai(event)">
+      <label>Nền tảng<select name="nen_tang" onchange="this.form.che_do.innerHTML=chonCheDo(this.value)">${Object.keys(CD).map(k => `<option value="${k}">${TEN_NT[k]}${noi[k] ? "" : " (chưa nối)"}</option>`).join("")}</select></label>
+      <label>Chế độ<select name="che_do">${chonCheDo("youtube")}</select></label>
+      <label style="grid-column:1/-1">Tiêu đề<input name="tieu_de" required maxlength="100" value="${e(v.metadata_mau?.tieu_de || "")}"></label>
+      <label style="grid-column:1/-1">Mô tả<textarea name="mo_ta" rows="4" maxlength="5000">${e(v.metadata_mau?.cong_bo_ai || "")}</textarea></label>
+      <label>Thẻ (cách nhau bởi dấu phẩy)<input name="the" placeholder="truyện tranh, hoạt hình"></label>
+      <label>Giờ đăng (để trống = đăng ngay khi duyệt)<input name="lich" type="datetime-local"></label>
+      <div style="grid-column:1/-1"><button class="nut chinh">Tạo bài chờ duyệt</button></div></form>`;
+  h += `</section><section class="khoi"><h2>Hàng đợi</h2><div id="hang-doi">${veHangDoi()}</div></section>`;
+  $("#chinh").innerHTML = h;
+  henHangDoi();
+}
+function veHangDoi() {
+  return db.bai.length ? `<div class="cuon-ngang"><table><thead><tr><th>Bài</th><th>Giờ đăng</th><th>Trạng thái</th><th></th></tr></thead><tbody>${db.bai.slice().reverse().map(b => theBai(b, false)).join("")}</tbody></table></div>` : `<p class="nho">Chưa có bài nào.</p>`;
+}
+/* Tự làm mới riêng bảng hàng đợi (không đụng form tạo bài), bỏ qua lượt đó nếu anh đang gõ trong bảng. */
+function henHangDoi() {
+  clearTimeout(dbHen);
+  if (!db.bai.some(b => b.trang_thai === "da_duyet" || b.trang_thai === "dang_dang")) return;
+  dbHen = setTimeout(async () => {
+    if (!location.hash.startsWith("#/dang-bai")) return;
+    const o = $("#hang-doi");
+    if (o && !o.contains(document.activeElement)) {
+      try { db = await api(`/api/du_an/${dbMa}/dang_bai`); o.innerHTML = veHangDoi(); } catch {}
+    }
+    henHangDoi();
+  }, 10000);
+}
+async function taoBai(ev) {
+  ev.preventDefault();
+  const f = ev.target;
+  const lich = f.lich.value ? new Date(f.lich.value).toISOString() : null;
+  const the = f.the.value.split(",").map(x => x.trim()).filter(Boolean);
+  try {
+    await api(`/api/du_an/${dbMa}/dang_bai`, {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({nen_tang: f.nen_tang.value, che_do: f.che_do.value, tieu_de: f.tieu_de.value, mo_ta: f.mo_ta.value, the, lich})});
+    thongBao("Đã tạo bài, chờ anh duyệt.", "on"); await moDangBai(dbMa);
+  } catch (x) { baoLoi(x); }
+}
+async function duyetBai(ev, id) {
+  ev.preventDefault();
+  const nguoi = ev.target.nguoi.value.trim();
+  try {
+    await api(`/api/du_an/${dbMa}/dang_bai/${id}/duyet`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({nguoi})});
+    localStorage.nguoiDuyet = nguoi; thongBao("Đã duyệt. App sẽ đăng khi tới giờ (app phải đang mở).", "on"); await moDangBai(dbMa);
+  } catch (x) { baoLoi(x); }
+}
+async function huyBai(id) { try { await api(`/api/du_an/${dbMa}/dang_bai/${id}/huy`, {method: "POST"}); await moDangBai(dbMa); } catch (x) { baoLoi(x); } }
+
+/* ---------- Lịch ra bài ---------- */
+async function moLich() {
+  const r = await api("/api/lich_dang");
+  const sap = r.bai.filter(b => ["cho_duyet", "da_duyet", "dang_dang", "loi"].includes(b.trang_thai));
+  const xong = r.bai.filter(b => b.trang_thai === "da_dang").reverse().slice(0, 30);
+  const bang = ds => `<div class="cuon-ngang"><table><thead><tr><th>Bài</th><th>Giờ đăng</th><th>Trạng thái</th><th></th></tr></thead><tbody>${ds.map(b => theBai(b, true)).join("")}</tbody></table></div>`;
+  $("#chinh").innerHTML = `<div class="dau"><div><h1>Lịch ra bài</h1><p>Mọi bài của mọi truyện. App đăng bài đã duyệt khi tới giờ, chỉ khi app đang mở. Poster và teaser đếm ngược sẽ vào lịch này ở giai đoạn 4.</p></div><a class="nut chinh" href="#/dang-bai">Tạo bài</a></div>
+    <section class="khoi" style="margin-bottom:20px"><h2>Sắp đăng và cần xử lý</h2>${sap.length ? bang(sap) : `<p class="nho">Không có bài nào đang chờ.</p>`}</section>
+    <section class="khoi"><h2>Đã đăng gần đây</h2>${xong.length ? bang(xong) : `<p class="nho">Chưa đăng bài nào.</p>`}</section>`;
 }
 
 /* ---------- Văn phòng agent ---------- */
@@ -813,6 +971,10 @@ function tomTat(x) {
   if (x.loai === "nhap_truyen") return `nhập ${d.so_chuong} chương từ ${d.nguon}`;
   if (x.loai === "danh_gia_phat_hanh") return d.dat ? "đạt cổng phát hành" : "bị chặn phát hành";
   if (x.loai === "chi_phi_thuc_te") return `chi ${d.usd ?? "?"} USD`;
+  const nt = TEN_NT[d.nen_tang] || d.nen_tang;
+  if (x.loai === "tao_bai_dang") return `tạo bài ${nt} “${d.tieu_de}”${d.lich ? ", hẹn " + gio(d.lich) : ""}`;
+  if (x.loai === "duyet_bai_dang") return `${d.nguoi} duyệt bài ${nt}`;
+  if (x.loai === "dang_bai") return d.dat ? `đã đăng ${nt} “${d.tieu_de}”` : `đăng ${nt} “${d.tieu_de}” lỗi: ${d.loi}`;
   return (x.loai || "") + " " + JSON.stringify(d).slice(0, 120);
 }
 

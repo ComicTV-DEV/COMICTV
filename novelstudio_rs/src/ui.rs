@@ -42,6 +42,8 @@ struct TrangThaiApp {
     tac_vu: Mutex<HashMap<String, TacVu>>,
     /// Việc nền đã xong gần đây (mới nhất trước, tối đa 30) cho nhật ký Văn phòng agent.
     lich_su: Mutex<Vec<Value>>,
+    /// Bài lịch chạy nền đang đăng (cho vai Đăng bài trong văn phòng).
+    dang_dang: Mutex<Option<crate::van_phong_agent::ViecNen>>,
 }
 
 type St = Arc<TrangThaiApp>;
@@ -92,12 +94,20 @@ async fn bao_ve(State(st): State<St>, req: Request, next: Next) -> Response {
 }
 
 pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
-    let st: St = Arc::new(TrangThaiApp {
+    router_tu(tao_trang_thai(goc, cong))
+}
+
+fn tao_trang_thai(goc: PathBuf, cong: u16) -> St {
+    Arc::new(TrangThaiApp {
         goc,
         cong,
         tac_vu: Mutex::default(),
         lich_su: Mutex::default(),
-    });
+        dang_dang: Mutex::default(),
+    })
+}
+
+fn router_tu(st: St) -> Router {
     Router::new()
         .route("/", get(|| async { Html(TRANG) }))
         .route("/api/tong_quan", get(tong_quan))
@@ -122,6 +132,18 @@ pub fn tao_router(goc: PathBuf, cong: u16) -> Router {
         .route("/api/ket_noi/{ncc}/khoa", post(ghi_khoa))
         .route("/api/ket_noi/so_du", get(xem_so_du))
         .route("/api/ket_noi/{ncc}/so_du", post(ghi_so_du))
+        .route("/api/kenh", get(kenh_tt))
+        .route("/api/kenh/{nt}/ung_dung", post(kenh_ung_dung))
+        .route("/api/kenh/{nt}/ket_noi", post(kenh_ket_noi))
+        .route("/api/kenh/{nt}/ngat", post(kenh_ngat))
+        .route("/api/kenh/facebook/trang", post(kenh_chon_trang))
+        .route("/oauth/{nt}", get(oauth_ve))
+        .route("/api/lich_dang", get(lich_dang))
+        .route(
+            "/api/du_an/{ma}/dang_bai",
+            get(dang_bai_ds).post(dang_bai_tao),
+        )
+        .route("/api/du_an/{ma}/dang_bai/{id}/{viec}", post(dang_bai_viec))
         .route("/tep/{ma}/{*rel}", get(tep))
         .layer(DefaultBodyLimit::max(1 << 30))
         .layer(middleware::from_fn_with_state(st.clone(), bao_ve))
@@ -425,6 +447,7 @@ async fn bang_dieu_khien(State(st): State<St>) -> Tl<Json<Value>> {
 }
 
 fn viec_nen(st: &St) -> Vec<crate::van_phong_agent::ViecNen> {
+    let dang = st.dang_dang.lock().expect("khóa").clone();
     st.tac_vu
         .lock()
         .expect("khóa")
@@ -437,6 +460,7 @@ fn viec_nen(st: &St) -> Vec<crate::van_phong_agent::ViecNen> {
             loi: t.loi.clone(),
             dong_cuoi: t.nhat_ky.last().cloned(),
         })
+        .chain(dang)
         .collect()
 }
 
@@ -625,6 +649,18 @@ fn chay_nen(
                 "dự án đang chạy một việc khác, chờ xong đã".into(),
             ));
         }
+        if st
+            .dang_dang
+            .lock()
+            .expect("khóa")
+            .as_ref()
+            .is_some_and(|d| d.du_an == ma)
+        {
+            return Err(LoiHttp(
+                StatusCode::CONFLICT,
+                "app đang đăng video của truyện này, chờ đăng xong đã".into(),
+            ));
+        }
         tv.insert(
             ma.into(),
             TacVu {
@@ -759,6 +795,258 @@ async fn tep(
     }
 }
 
+// ------------------------------------------------------------------ Tài khoản kênh, đăng bài
+
+/// Chạy blocking, đổi lỗi thành HTTP 400.
+async fn chan<T: Send + 'static>(f: impl FnOnce() -> Tl<T> + Send + 'static) -> Tl<T> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| LoiHttp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+}
+
+async fn kenh_tt(State(st): State<St>) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || Ok(crate::tai_khoan_kenh::trang_thai(&cfg(&st)?))).await?,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+struct UngDung {
+    client_id: String,
+    client_secret: String,
+}
+
+/// Ghi thông tin ứng dụng OAuth (ngoài dự án). Không trả lại secret.
+async fn kenh_ung_dung(
+    State(st): State<St>,
+    UrlPath(nt): UrlPath<String>,
+    Json(b): Json<UngDung>,
+) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || {
+            Ok(crate::tai_khoan_kenh::ghi_ung_dung(
+                &cfg(&st)?,
+                &nt,
+                &b.client_id,
+                &b.client_secret,
+            )?)
+        })
+        .await?,
+    ))
+}
+
+/// Bắt đầu đăng nhập: mở trang đăng nhập chính thức trong trình duyệt, trả URL để trang hiện dự phòng.
+async fn kenh_ket_noi(State(st): State<St>, UrlPath(nt): UrlPath<String>) -> Tl<Json<Value>> {
+    let cong = st.cong;
+    let url = chan(move || Ok(crate::tai_khoan_kenh::bat_dau(&cfg(&st)?, &nt, cong)?)).await?;
+    if !cfg!(test) {
+        let _ = open::that_detached(&url);
+    }
+    Ok(Json(json!({"url": url})))
+}
+
+async fn kenh_ngat(State(st): State<St>, UrlPath(nt): UrlPath<String>) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || Ok(crate::tai_khoan_kenh::ngat_ket_noi(&cfg(&st)?, &nt)?)).await?,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+struct ChonTrang {
+    id: String,
+}
+
+async fn kenh_chon_trang(State(st): State<St>, Json(b): Json<ChonTrang>) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || Ok(crate::tai_khoan_kenh::chon_trang(&cfg(&st)?, &b.id)?)).await?,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+struct OauthVe {
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+fn thoat_html(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Trình duyệt quay về từ trang đăng nhập Google/Meta.
+async fn oauth_ve(
+    State(st): State<St>,
+    UrlPath(nt): UrlPath<String>,
+    Query(q): Query<OauthVe>,
+) -> Html<String> {
+    let kq = chan(move || {
+        if let Some(e) = q.error {
+            return Err(LoiHttp(
+                StatusCode::BAD_REQUEST,
+                format!("anh đã hủy hoặc nền tảng từ chối ({e})"),
+            ));
+        }
+        Ok(crate::tai_khoan_kenh::hoan_tat(
+            &cfg(&st)?,
+            &nt,
+            q.code.as_deref().unwrap_or(""),
+            q.state.as_deref().unwrap_or(""),
+        )?)
+    })
+    .await;
+    let (tieu_de, noi_dung) = match kq {
+        Ok(v) => (
+            "Đã kết nối",
+            format!(
+                "Đã nối {}. Quay lại app để tạo bài đăng.",
+                thoat_html(
+                    v["kenh"]["ten"]
+                        .as_str()
+                        .map(|t| format!("kênh YouTube “{t}”"))
+                        .unwrap_or_else(|| "Trang Facebook".into())
+                        .as_str()
+                )
+            ),
+        ),
+        Err(LoiHttp(_, e)) => ("Chưa kết nối được", thoat_html(&e)),
+    };
+    Html(format!(
+        "<!DOCTYPE html><html lang=\"vi\"><meta charset=\"utf-8\"><title>{tieu_de}</title>\
+<body style=\"font-family:system-ui,sans-serif;background:#2a1f57;color:#f4f0ff;padding:48px\">\
+<h1>{tieu_de}</h1><p>{noi_dung}</p><p><a style=\"color:#c6b3ff\" href=\"/#/tai-khoan\">Về trang Tài khoản kênh</a></p></body></html>"
+    ))
+}
+
+async fn lich_dang(State(st): State<St>) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || Ok(json!({"bai": crate::dang_bai::tat_ca(&cfg(&st)?)}))).await?,
+    ))
+}
+
+/// Hàng đợi bài đăng của một truyện + video đã qua cổng phát hành (nếu có) + trạng thái kết nối.
+async fn dang_bai_ds(State(st): State<St>, UrlPath(ma): UrlPath<String>) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || {
+            let (c, da) = mo(&st, &ma)?;
+            let video = match crate::dang_bai::video_da_duyet(&da) {
+                Ok((rel, sha, meta)) => {
+                    json!({"dat": true, "duong_dan": rel, "sha256": sha, "metadata_mau": meta})
+                }
+                Err(e) => json!({"dat": false, "ly_do": e.to_string()}),
+            };
+            Ok(json!({"bai": crate::dang_bai::ds(&da)?, "video": video, "cong_dang": crate::dang_bai::trang_thai_cong_dang(&c),
+                "kenh": crate::tai_khoan_kenh::trang_thai(&c), "tieu_de": da.tieu_de()}))
+        })
+        .await?,
+    ))
+}
+
+async fn dang_bai_tao(
+    State(st): State<St>,
+    UrlPath(ma): UrlPath<String>,
+    Json(b): Json<crate::dang_bai::BaiMoi>,
+) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || {
+            let (_c, da) = mo(&st, &ma)?;
+            Ok(crate::dang_bai::tao(&da, &b)?)
+        })
+        .await?,
+    ))
+}
+
+#[derive(serde::Deserialize, Default)]
+struct ViecBai {
+    #[serde(default)]
+    nguoi: String,
+}
+
+/// duyet (cần tên người) | huy.
+async fn dang_bai_viec(
+    State(st): State<St>,
+    UrlPath((ma, id, viec)): UrlPath<(String, String, String)>,
+    b: Option<Json<ViecBai>>,
+) -> Tl<Json<Value>> {
+    let b = b.map(|Json(b)| b).unwrap_or_default();
+    Ok(Json(
+        chan(move || {
+            let (_c, da) = mo(&st, &ma)?;
+            Ok(match viec.as_str() {
+                "duyet" => crate::dang_bai::duyet(&da, &id, &b.nguoi)?,
+                "huy" => crate::dang_bai::huy(&da, &id)?,
+                _ => return Err(LoiHttp(StatusCode::NOT_FOUND, "việc lạ".into())),
+            })
+        })
+        .await?,
+    ))
+}
+
+/// Lịch chạy nền: dọn bài kẹt khi mở app, rồi mỗi chu kỳ đăng bài đã duyệt tới giờ.
+fn chay_lich(st: St) {
+    tokio::spawn(async move {
+        // Chỉ một cửa sổ app giữ lịch đăng (khóa tệp của hệ điều hành, tự nhả khi app tắt).
+        let st0 = st.clone();
+        let khoa = tokio::task::spawn_blocking(move || {
+            crate::nhat_ky::KhoaTep::lay(
+                &st0.goc.join("01_cau_hinh/lich_dang.lock"),
+                std::time::Duration::ZERO,
+            )
+        })
+        .await;
+        let Ok(Ok(_khoa)) = khoa else {
+            eprintln!(
+                "Lịch đăng: một cửa sổ NovelStudio khác đang giữ lịch đăng, cửa sổ này không tự đăng."
+            );
+            return;
+        };
+        let st0 = st.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Ok(c) = cfg(&st0) {
+                let n = crate::dang_bai::don_dang_do(&c);
+                if n > 0 {
+                    eprintln!("Lịch đăng: {n} bài bị ngắt giữa chừng lần trước, đã chuyển sang lỗi để anh kiểm tra.");
+                }
+            }
+        })
+        .await;
+        let mut nhip = tokio::time::interval(crate::lich_chay::CHU_KY);
+        loop {
+            nhip.tick().await;
+            let st1 = st.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let Ok(c) = cfg(&st1) else { return };
+                let st2 = st1.clone();
+                crate::lich_chay::mot_vong(&c, &mut |dang| {
+                    // Giữ khóa tac_vu khi kiểm và đặt dang_dang: chay_nen kiểm cùng khóa này nên hai bên không chồng nhau.
+                    let tv = st2.tac_vu.lock().expect("khóa");
+                    if let Some((ma, _, _)) = dang
+                        && tv.get(ma).is_some_and(|t| !t.xong)
+                    {
+                        return false;
+                    }
+                    *st2.dang_dang.lock().expect("khóa") =
+                        dang.map(|(ma, _id, td)| crate::van_phong_agent::ViecNen {
+                            du_an: ma.into(),
+                            viec: "dang_bai".into(),
+                            bat_dau: bay_gio_utc(),
+                            xong: false,
+                            loi: None,
+                            dong_cuoi: Some(format!("Đang đăng “{td}”")),
+                        });
+                    true
+                });
+            })
+            .await;
+        }
+    });
+}
+
 /// Mở app: tìm cổng trống, mở trình duyệt, chạy tới khi đóng cửa sổ dòng lệnh.
 pub fn chay_app(goc: PathBuf, mo_trinh_duyet: bool) -> KetQua<()> {
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -782,7 +1070,9 @@ pub fn chay_app(goc: PathBuf, mo_trinh_duyet: bool) -> KetQua<()> {
         if mo_trinh_duyet {
             let _ = open::that_detached(&url);
         }
-        axum::serve(nghe, tao_router(goc, cong)).await?;
+        let st = tao_trang_thai(goc, cong);
+        chay_lich(st.clone());
+        axum::serve(nghe, router_tu(st)).await?;
         Ok(())
     })
 }
