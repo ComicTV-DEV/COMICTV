@@ -804,12 +804,22 @@ fn in_san_sang(v: &serde_json::Value) {
 }
 
 fn main() {
-    // Có lệnh (kể cả --help): gắn cửa sổ dòng lệnh trước khi clap in gì ra.
-    let la_app = std::env::args_os().len() <= 1;
+    let l = match Lenh::try_parse() {
+        Ok(l) => l,
+        Err(e) => {
+            // --help, --version hoặc gõ sai lệnh: cần cửa sổ để in.
+            cua_so::mo_cho_dong_lenh();
+            let ma = e.exit_code();
+            let _ = e.print();
+            cua_so::truoc_khi_thoat();
+            std::process::exit(ma);
+        }
+    };
+    // Mở app (không lệnh, chỉ --goc, hoặc mo-app): không cửa sổ đen. Lệnh khác: gắn cửa sổ để in.
+    let la_app = matches!(l.viec, None | Some(Viec::MoApp { .. }));
     if !la_app {
         cua_so::mo_cho_dong_lenh();
     }
-    let l = Lenh::parse();
     let ket_qua = chay(l);
     if let Err(e) = &ket_qua {
         eprintln!("LỖI: {e}");

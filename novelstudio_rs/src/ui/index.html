@@ -643,7 +643,8 @@ async function dinhTuyen() {
 window.addEventListener("hashchange", dinhTuyen);
 
 /* ---------- Vòng đời app: báo còn mở, thoát hẳn, số phiên bản ---------- */
-const guiSong = (dong = false) => fetch("/api/song", {method: "POST", keepalive: true, headers: {...H, "Content-Type": "application/json"}, body: JSON.stringify({dong})}).catch(() => {});
+const maTab = Math.random().toString(36).slice(2) + Date.now().toString(36);
+const guiSong = (dong = false) => fetch("/api/song", {method: "POST", keepalive: true, headers: {...H, "Content-Type": "application/json"}, body: JSON.stringify({tab: maTab, dong})}).catch(() => {});
 guiSong(); setInterval(guiSong, 10000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) guiSong(); });
 window.addEventListener("pagehide", () => guiSong(true));
@@ -689,7 +690,7 @@ function veHuongDan() {
       <li>Đổi model, giọng, nhạc nền ở <a href="#/cai-dat">Cài đặt sản xuất</a>.</li>
       <li>Cần ảnh lịch sử, hiện vật, trang phục xưa hay bài Wikipedia để tham khảo: vào <a href="#/tu-lieu">Phòng Tư liệu</a>. Miễn phí, chỉ cần mở cổng một lần; ảnh đã lưu có nguồn, giấy phép và note trong Obsidian.</li>
       <li>Muốn đăng: nối kênh ở <a href="#/tai-khoan">Tài khoản kênh</a>, tạo bài ở <a href="#/dang-bai">Đăng bài</a> khi bước 9 đạt, ghi tên để duyệt. App đăng khi tới giờ, nhớ để app mở.</li>
-      <li>Tắt app: bấm <b>Thoát app</b> ở cuối menu trái, hoặc đóng hết tab NovelStudio (app tự tắt sau khoảng 20 giây nếu không còn việc đang chạy). Cập nhật: chép đè <code>NovelStudio.exe</code> mới rồi bấm đúp; bản mới tự tắt bản cũ. Góc dưới menu trái ghi số bản và giờ dựng.</li>
+      <li>Tắt app: bấm <b>Thoát app</b> ở cuối menu trái, hoặc đóng hết tab NovelStudio (app tự tắt sau khoảng 20 giây, trừ khi còn việc đang chạy hoặc còn bài đã duyệt chờ đăng). Cập nhật: bấm <b>Thoát app</b> trước (Windows không cho chép đè file đang chạy), chép đè <code>NovelStudio.exe</code> mới rồi bấm đúp. Cuối menu trái ghi số bản và giờ dựng để anh biết đang chạy bản nào.</li>
     </ol></section>`;
 }
 
