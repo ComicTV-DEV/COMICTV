@@ -835,11 +835,16 @@ fn chay_nen(
         };
         let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&st2, &ma2, &mut bao)));
         // Việc xong thì cập nhật sổ tay Obsidian của truyện (một chiều, lỗi không làm hỏng việc chính).
-        if matches!(kq, Ok(Ok(_)))
-            && let Ok((c, da)) = mo(&st2, &ma2)
-            && let Err(e) = crate::kho_tri_thuc::xuat_du_an(&c, &da)
-        {
-            eprintln!("Không cập nhật được sổ tay Obsidian của {ma2}: {e}");
+        // Bọc catch_unwind để một lỗi bất ngờ ở đây không bỏ việc kẹt ở trạng thái "đang chạy".
+        if matches!(kq, Ok(Ok(_))) {
+            let xuat = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                mo(&st2, &ma2).map(|(c, da)| crate::kho_tri_thuc::xuat_du_an(&c, &da))
+            }));
+            match xuat {
+                Ok(Ok(Err(e))) => eprintln!("Không cập nhật được sổ tay Obsidian của {ma2}: {e}"),
+                Err(_) => eprintln!("Lỗi bất ngờ khi cập nhật sổ tay Obsidian của {ma2}"),
+                _ => {}
+            }
         }
         let mut tv = st2.tac_vu.lock().expect("khóa");
         if let Some(t) = tv.get_mut(&ma2) {

@@ -83,18 +83,38 @@ struct Dem {
 }
 
 /// Thân note (sau frontmatter) của một tệp đã có.
-fn tach(cu: &str) -> (Option<String>, String) {
+/// Tách note thành (dòng frontmatter, thân). Không có frontmatter thì trả (rỗng, cả file).
+fn tach(cu: &str) -> (Vec<String>, String) {
+    let cu = cu.replace("\r\n", "\n");
     let Some(sau) = cu.strip_prefix("---\n") else {
-        return (None, cu.to_string());
+        return (vec![], cu);
     };
     let Some((dau, than)) = sau.split_once("\n---\n") else {
-        return (None, cu.to_string());
+        return (vec![], cu.clone());
     };
-    let bam = dau.lines().find_map(|l| {
-        l.strip_prefix("noi_dung_sha256: ")
-            .map(|x| x.trim().trim_matches('"').to_string())
-    });
-    (bam, than.to_string())
+    (dau.lines().map(str::to_string).collect(), than.to_string())
+}
+
+fn gia_tri<'a>(dau: &'a [String], khoa: &str) -> Option<&'a str> {
+    dau.iter().find_map(|l| {
+        l.strip_prefix(khoa)
+            .and_then(|x| x.strip_prefix(": "))
+            .map(|x| x.trim().trim_matches('"'))
+    })
+}
+
+/// Băm cả frontmatter (trừ giờ xuất và các dòng băm) lẫn thân: sửa tay ở đâu cũng nhận ra.
+fn bam_ban(dau: &[String], than: &str) -> String {
+    let giu: Vec<&str> = dau
+        .iter()
+        .map(String::as_str)
+        .filter(|l| {
+            !l.starts_with("xuat_luc:")
+                && !l.starts_with("noi_dung_sha256:")
+                && !l.starts_with("ban_sha256:")
+        })
+        .collect();
+    sha256_chuoi(&format!("{}\n---\n{than}", giu.join("\n")))
 }
 
 fn ghi_note(
@@ -105,30 +125,31 @@ fn ghi_note(
     dem: &mut Dem,
 ) -> KetQua<()> {
     let than = format!("{}\n", than.trim_end());
-    let bam = sha256_chuoi(&than);
-    let mut dau = vec!["---".to_string()];
-    for (k, v) in meta {
-        dau.push(format!(
-            "{k}: {}",
-            serde_json::to_string(v).unwrap_or_default()
-        ));
-    }
+    let mut dau: Vec<String> = meta
+        .iter()
+        .map(|(k, v)| format!("{k}: {}", serde_json::to_string(v).unwrap_or_default()))
+        .collect();
     dau.push("tu_dong: true".into());
-    dau.push(format!("noi_dung_sha256: \"{bam}\""));
-    dau.push("---".into());
-    let toan_van = format!("{}\n{than}", dau.join("\n"));
+    let ban = bam_ban(&dau, &than);
+    dau.push(format!("noi_dung_sha256: \"{}\"", sha256_chuoi(&than)));
+    dau.push(format!("ban_sha256: \"{ban}\""));
+    let toan_van = format!("---\n{}\n---\n{than}", dau.join("\n"));
     let p = goc.join(rel);
     if p.is_file() {
         let cu = std::fs::read_to_string(&p).unwrap_or_default();
-        let (bam_cu, than_cu) = tach(&cu);
-        let sua_tay = bam_cu.as_deref() != Some(sha256_chuoi(&than_cu).as_str());
+        let (dau_cu, than_cu) = tach(&cu);
+        // Note mới có `ban_sha256` (băm cả frontmatter); note cũ (bản V2) chỉ có băm thân.
+        let sua_tay = match gia_tri(&dau_cu, "ban_sha256") {
+            Some(b) => b != bam_ban(&dau_cu, &than_cu),
+            None => gia_tri(&dau_cu, "noi_dung_sha256") != Some(sha256_chuoi(&than_cu).as_str()),
+        };
         if sua_tay {
             let xd = format!("{}.xung_dot.md", rel.trim_end_matches(".md"));
             ghi_van_ban_nguyen_tu(&goc.join(&xd), &toan_van)?;
             dem.xung_dot.push(rel.to_string());
             return Ok(());
         }
-        if than_cu == than {
+        if gia_tri(&dau_cu, "ban_sha256") == Some(ban.as_str()) {
             dem.giu += 1;
             return Ok(());
         }
@@ -561,7 +582,10 @@ pub fn tim(cfg: &CauHinh, cau: &str, toi_da: usize) -> Vec<Value> {
             continue;
         }
         diem *= trung as f64 / tk.len() as f64;
-        let cua_anh = !nd.contains("\ntu_dong: true");
+        // Chỉ note trong hai thư mục ghi chú tay mới tính là "của anh" (README, script, tư liệu thì không).
+        let cua_anh = (rel.starts_with(&format!("{GHI_CHU_ANH}/"))
+            || rel.contains("/Ghi chú biên tập/"))
+            && !nd.contains("\ntu_dong: true");
         if cua_anh {
             diem *= 1.5;
         }
@@ -604,12 +628,41 @@ mod tests {
     }
 
     #[test]
-    fn nhan_ra_sua_tay() {
-        let than = "# A\n".to_string();
-        let bam = sha256_chuoi(&than);
-        let tep = format!("---\nloai: \"x\"\nnoi_dung_sha256: \"{bam}\"\n---\n{than}");
-        let (b, t) = tach(&tep);
-        assert_eq!(b.as_deref(), Some(bam.as_str()));
-        assert_eq!(t, than);
+    fn nhan_ra_sua_tay_ca_than_lan_frontmatter() {
+        let goc = std::env::temp_dir().join(format!("kho_sua_tay_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&goc);
+        std::fs::create_dir_all(&goc).unwrap();
+        let meta = [("loai", "x".to_string()), ("xuat_luc", "t1".to_string())];
+        let mut dem = Dem::default();
+        ghi_note(&goc, "a.md", &meta, "# A", &mut dem).unwrap();
+        // Chạy lại, chỉ khác giờ xuất: giữ nguyên.
+        let meta2 = [("loai", "x".to_string()), ("xuat_luc", "t2".to_string())];
+        ghi_note(&goc, "a.md", &meta2, "# A", &mut dem).unwrap();
+        assert_eq!((dem.ghi, dem.giu), (1, 1));
+        // Sửa tay frontmatter: không ghi đè, sinh file xung đột.
+        let p = goc.join("a.md");
+        let cu = std::fs::read_to_string(&p).unwrap();
+        std::fs::write(
+            &p,
+            cu.replace("loai: \"x\"", "loai: \"y\"\ntags: [cua-anh]"),
+        )
+        .unwrap();
+        ghi_note(&goc, "a.md", &meta, "# A moi", &mut dem).unwrap();
+        assert_eq!(dem.xung_dot, vec!["a.md".to_string()]);
+        assert!(std::fs::read_to_string(&p).unwrap().contains("cua-anh"));
+        // Note V2 cũ (chỉ băm thân, không sửa tay) vẫn được cập nhật.
+        let than = "# B\n";
+        let v2 = format!(
+            "---\nloai: \"x\"\nnoi_dung_sha256: \"{}\"\n---\n{than}",
+            sha256_chuoi(than)
+        );
+        std::fs::write(goc.join("b.md"), v2).unwrap();
+        ghi_note(&goc, "b.md", &meta, "# B moi", &mut dem).unwrap();
+        assert!(
+            std::fs::read_to_string(goc.join("b.md"))
+                .unwrap()
+                .contains("# B moi")
+        );
+        let _ = std::fs::remove_dir_all(&goc);
     }
 }

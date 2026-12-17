@@ -71,9 +71,20 @@ fn nguon(ma: &str) -> Option<&'static (&'static str, &'static str, &'static str)
 }
 
 /// Lệnh chủ dự án gõ để cho app ra mạng với một nhóm nguồn (cổng không tốn tiền).
-pub fn lenh_mo_cong(ncc: &str) -> String {
+/// Lệnh mở cổng cho nguồn miễn phí. `cong mo-api` ghi đè ngân sách chung, nên lệnh gợi ý
+/// giữ đúng số đang dùng (mặc định 5/1 khi cổng chưa có ngân sách) để không hạ ngân sách
+/// của các nhà cung cấp trả phí đã mở.
+pub fn lenh_mo_cong_theo(cong: &Value, ncc: &str) -> String {
+    let so = |k: &str, md: f64| {
+        cong[k]
+            .as_f64()
+            .filter(|x| x.is_finite() && *x > 0.0)
+            .unwrap_or(md)
+    };
     format!(
-        "NovelStudio.exe cong mo-api --nha-cung-cap {ncc} --ngan-sach-usd 5 --tran-moi-viec-usd 1"
+        "NovelStudio.exe cong mo-api --nha-cung-cap {ncc} --ngan-sach-usd {} --tran-moi-viec-usd {}",
+        so("MVP_EXTERNAL_API_BUDGET_USD", 5.0),
+        so("tran_chi_phi_moi_cong_viec_usd", 1.0)
     )
 }
 
@@ -222,11 +233,28 @@ pub fn lam_sach(s: &str, toi_da: usize) -> String {
 /// "No known restrictions" của LoC: vẫn nên ghi công),
 /// chi_tham_khao (còn lại hoặc không rõ).
 pub fn muc_dung(giay_phep: &str) -> &'static str {
-    let g = giay_phep.trim().to_lowercase();
-    if g.contains("public domain") || g.starts_with("pd") || g.starts_with("cc0") {
+    let g = giay_phep.trim().to_lowercase().replace(['-', '_'], " ");
+    let co = |x: &str| {
+        g.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|t| t == x)
+    };
+    // Phủ định ("not public domain", "no/non ...") hoặc hạn chế thương mại/phái sinh
+    // (NC, ND, "non commercial", "no derivatives") thì chỉ để tham khảo.
+    let phu_dinh = g.contains("not ")
+        || (g.starts_with("no ") && !g.contains("no known restrictions"))
+        || g.contains("non ")
+        || g.contains("copyright");
+    let han_che = co("nc")
+        || co("nd")
+        || g.contains("noncommercial")
+        || g.contains("non commercial")
+        || g.contains("noderiv")
+        || g.contains("no deriv");
+    if phu_dinh || han_che {
+        "chi_tham_khao"
+    } else if g.contains("public domain") || co("pd") || g.starts_with("pd") || co("cc0") {
         "dung_duoc"
     } else if g.starts_with("cc by")
-        || g.starts_with("cc-by")
         || g.starts_with("attribution")
         || g.contains("no known restrictions")
     {
@@ -549,8 +577,10 @@ fn tim_mot(ma: &str, yc: &YeuCauTim, mc: &dyn MayChu) -> Result<Vec<Value>, Stri
             let ten = doc_tim_wiki(&lay_json(mc, &url_tim_wiki(&yc.ngon_ngu, q, yc.so))?);
             let mut kq = vec![];
             for t in ten.iter().take(yc.so) {
-                if let Some(m) =
-                    doc_tom_tat(&lay_json(mc, &url_tom_tat(&yc.ngon_ngu, t))?, &yc.ngon_ngu)
+                // Một bài lỗi (404, mạng chập chờn) thì bỏ qua bài đó, không hỏng cả nguồn.
+                if let Some(m) = lay_json(mc, &url_tom_tat(&yc.ngon_ngu, t))
+                    .ok()
+                    .and_then(|v| doc_tom_tat(&v, &yc.ngon_ngu))
                 {
                     kq.push(m);
                 }
@@ -566,7 +596,11 @@ fn tim_mot(ma: &str, yc: &YeuCauTim, mc: &dyn MayChu) -> Result<Vec<Value>, Stri
                 if kq.len() >= yc.so {
                     break;
                 }
-                if let Some(m) = doc_met_vat(&lay_json(mc, &url_met_vat(id))?) {
+                // Hiện vật lỗi (404 khi Met gỡ mã) thì bỏ qua, không hỏng cả nguồn.
+                if let Some(m) = lay_json(mc, &url_met_vat(id))
+                    .ok()
+                    .and_then(|v| doc_met_vat(&v))
+                {
                     kq.push(m);
                 }
             }
@@ -588,7 +622,7 @@ pub fn tim(cfg: &CauHinh, yc: &YeuCauTim, mc: &dyn MayChu) -> KetQua<Value> {
         let (ma, ten, ncc) = *nguon(ma).expect("đã kiểm");
         let cong = cong_ket_noi_ngoai(&cfg.cong, ncc, false);
         if !cong.dat {
-            bi_chan.push(json!({"nguon": ma, "ten": ten, "cong": ncc, "ly_do": cong.ly_do, "lenh": lenh_mo_cong(ncc)}));
+            bi_chan.push(json!({"nguon": ma, "ten": ten, "cong": ncc, "ly_do": cong.ly_do, "lenh": lenh_mo_cong_theo(&cfg.cong, ncc)}));
             continue;
         }
         match tim_mot(ma, yc, mc) {
@@ -831,7 +865,7 @@ pub fn luu(
         return Err(Loi::CauHinh(format!(
             "cổng '{ncc}' chưa mở ({}). Chủ dự án mở bằng lệnh: {}",
             cong.ly_do.join("; "),
-            lenh_mo_cong(ncc)
+            lenh_mo_cong_theo(&cfg.cong, ncc)
         )));
     }
     let goc_ten = tao_slug(m["tieu_de"].as_str().unwrap_or(""));
@@ -924,7 +958,7 @@ pub fn tong_quan(cfg: &CauHinh) -> Value {
         .iter()
         .map(|(ma, ten, ncc)| {
             let c = cong_ket_noi_ngoai(&cfg.cong, ncc, false);
-            json!({"ma": ma, "ten": ten, "cong": ncc, "mo": c.dat, "ly_do": c.ly_do, "lenh": lenh_mo_cong(ncc)})
+            json!({"ma": ma, "ten": ten, "cong": ncc, "mo": c.dat, "ly_do": c.ly_do, "lenh": lenh_mo_cong_theo(&cfg.cong, ncc)})
         })
         .collect();
     let mut da_luu = doc_muc_luc(cfg)["muc"]
@@ -973,6 +1007,21 @@ mod tests {
             "ghi_cong"
         );
         assert_eq!(muc_dung("Fair use"), "chi_tham_khao");
+        assert_eq!(muc_dung("CC BY-NC-SA 4.0"), "chi_tham_khao");
+        assert_eq!(muc_dung("CC BY-ND 2.0"), "chi_tham_khao");
+        assert_eq!(muc_dung("Not public domain"), "chi_tham_khao");
+        assert_eq!(muc_dung("cc-by-4.0"), "ghi_cong");
+        assert_eq!(muc_dung("Attribution"), "ghi_cong");
+        assert_eq!(
+            lenh_mo_cong_theo(
+                &json!({"MVP_EXTERNAL_API_BUDGET_USD": 12.5, "tran_chi_phi_moi_cong_viec_usd": 2}),
+                "wikipedia"
+            ),
+            "NovelStudio.exe cong mo-api --nha-cung-cap wikipedia --ngan-sach-usd 12.5 --tran-moi-viec-usd 2"
+        );
+        assert!(
+            lenh_mo_cong_theo(&json!({}), "x").ends_with("--ngan-sach-usd 5 --tran-moi-viec-usd 1")
+        );
         assert_eq!(muc_dung(""), "chi_tham_khao");
     }
 
