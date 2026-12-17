@@ -290,6 +290,17 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:650}
 .hop-cho a.nut{grid-row:1/3;grid-column:2}
 @media (prefers-reduced-motion:reduce){.ag.lam .nguoi,.ag .bong,.di .nguoi{animation:none}.di{transition:none}}
 @media (max-width:1100px){.vp{grid-template-columns:1fr}}
+.tl-form{display:grid;grid-template-columns:1fr auto auto auto;gap:10px;align-items:center}
+.tl-form input[name=q]{min-width:0}
+.tl-nguon{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13.5px}
+.tl-nguon label{display:flex;align-items:center;gap:6px}
+.tl-luoi{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.tl-the{border:1.5px solid var(--muc);border-radius:12px;overflow:hidden;background:var(--tam);display:flex;flex-direction:column;min-width:0}
+.tl-the img{width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--tam-2);display:block;border-bottom:1.5px solid var(--muc)}
+.tl-chu{aspect-ratio:4/3;padding:12px;font-size:13px;line-height:1.5;color:var(--phu);background:var(--tam-2);overflow:hidden;border-bottom:1.5px solid var(--muc)}
+.tl-than{padding:10px 12px;display:grid;gap:5px;font-size:13.5px}
+.tl-than b{font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+@media (max-width:760px){.tl-form{grid-template-columns:1fr 1fr}.tl-form input[name=q]{grid-column:1/-1}}
 @media (max-width:760px){.phong-ds{grid-template-columns:repeat(2,minmax(0,1fr))}.phong.rong{grid-column:span 2}}
 
 /* Trò chuyện: quả cầu cầu vồng (lõi "Jarvis") sáng lên khi đang nghĩ */
@@ -396,6 +407,7 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:650}
     <a href="#/xuong" data-trang="xuong"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/></svg>Truyện và tập phim</a>
     <a href="#/tham-dinh" data-trang="tham-dinh"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Thẩm định truyện</a>
     <a href="#/phim-3d" data-trang="phim-3d"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Hãng phim 3D</a>
+    <a href="#/tu-lieu" data-trang="tu-lieu"><svg viewBox="0 0 24 24"><path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/></svg>Phòng Tư liệu</a>
     <div class="nhom-menu">Xuất bản</div>
     <a href="#/lich" data-trang="lich"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Lịch ra bài</a>
     <a href="#/marketing" data-trang="marketing"><svg viewBox="0 0 24 24"><path d="M4 10v4l11 5V5z"/><path d="M15 9a3 3 0 0 1 0 6"/></svg>Marketing<span class="sap">Sắp có</span></a>
@@ -550,6 +562,7 @@ async function dinhTuyen() {
     else if (trang === "tai-khoan") { danhDau(); await moTaiKhoan(); }
     else if (trang === "dang-bai") { danhDau(); await moDangBai(m); }
     else if (trang === "lich") { danhDau(); await moLich(); }
+    else if (trang === "tu-lieu") { danhDau(); await moTuLieu(); }
     else if (trang === "tro-chuyen") { danhDau(); await moTroChuyen(m); }
     else if (trang === "van-phong" || !trang) { danhDau(); await moVanPhong(); }
     else if (SAP_CO[trang]) { danhDau(); veSapCo(trang); }
@@ -586,6 +599,7 @@ function veHuongDan() {
       <li>Hỏi gì về xưởng thì vào <a href="#/tro-chuyen">Trò chuyện</a> (hoặc nút <b>Hỏi Giám đốc</b> góc phải). Chưa có khóa vẫn trả lời được tình hình, việc chờ duyệt, lỗi, chi phí; gõ <b>ghi nhớ: ...</b> để dặn.</li>
       <li>Muốn chạy thật: dán khóa ở <a href="#/ket-noi">Kết nối API và số dư</a>, rồi mở cổng và đặt ngân sách bằng dòng lệnh như trang đó hướng dẫn.</li>
       <li>Đổi model, giọng, nhạc nền ở <a href="#/cai-dat">Cài đặt sản xuất</a>.</li>
+      <li>Cần ảnh lịch sử, hiện vật, trang phục xưa hay bài Wikipedia để tham khảo: vào <a href="#/tu-lieu">Phòng Tư liệu</a>. Miễn phí, chỉ cần mở cổng một lần; ảnh đã lưu có nguồn, giấy phép và note trong Obsidian.</li>
       <li>Muốn đăng: nối kênh ở <a href="#/tai-khoan">Tài khoản kênh</a>, tạo bài ở <a href="#/dang-bai">Đăng bài</a> khi bước 9 đạt, ghi tên để duyệt. App đăng khi tới giờ, nhớ để app mở.</li>
       <li>Cập nhật app: tắt cửa sổ đen, chép đè <code>NovelStudio.exe</code> mới, bấm đúp lại.</li>
     </ol></section>`;
@@ -743,6 +757,82 @@ async function moLich() {
     <section class="khoi"><h2>Đã đăng gần đây</h2>${xong.length ? bang(xong) : `<p class="nho">Chưa đăng bài nào.</p>`}</section>`;
 }
 
+/* ---------- Phòng Tư liệu ---------- */
+let tlDuLieu = null, tlKetQua = [];
+const MD = {dung_duoc: ["xanh", "Dùng được"], ghi_cong: ["vang", "Ghi công khi dùng"], chi_tham_khao: ["xam", "Chỉ tham khảo"]};
+
+function theTuLieu(m, daLuu, i) {
+  const [mau, nhan] = MD[m.muc_dung] || MD.chi_tham_khao;
+  const anh = daLuu ? (m.tep ? "/tu-lieu/anh/" + encodeURIComponent(m.tep.split("/").pop()) : "") : m.anh_nho;
+  const ten = (tlDuLieu?.nguon.find(n => n.ma === m.nguon) || {}).ten || m.nguon;
+  return `<article class="tl-the">${anh ? `<img loading="lazy" referrerpolicy="no-referrer" alt="${e(m.tieu_de)}" src="${e(anh)}">` : `<div class="tl-chu">${e((m.tom_tat || m.mo_ta || "").slice(0, 260))}</div>`}
+    <div class="tl-than"><div class="hang" style="justify-content:space-between;gap:6px"><span class="nho">${e(ten)}</span><span class="chip ${mau}" title="${e(m.giay_phep)}">${nhan}</span></div>
+      <b>${e(m.tieu_de)}</b>${m.ngay || m.tac_gia ? `<div class="nho">${e([m.ngay, m.tac_gia].filter(Boolean).join(" · "))}</div>` : ""}
+      <div class="nho">Giấy phép: ${e(m.giay_phep)}</div>
+      <div class="hang">${/^https:\/\//.test(m.trang_goc || "") ? `<a class="nut nhe nho" href="${e(m.trang_goc)}" target="_blank" rel="noopener noreferrer">Trang gốc</a>` : ""}
+        ${daLuu ? `<span class="nho">${e((m.du_an || []).join(", "))}</span>` : `<button class="nut nho" type="button" data-tl-luu="${i}">Lưu</button>`}</div></div></article>`;
+}
+
+async function moTuLieu() {
+  tlDuLieu = await api("/api/tu_lieu");
+  const d = tlDuLieu;
+  let chon; try { chon = JSON.parse(localStorage.tl_nguon || "null"); } catch (_) {}
+  if (!Array.isArray(chon) || !chon.length) chon = d.nguon.map(n => n.ma);
+  const congDong = [...new Map(d.nguon.filter(n => !n.mo).map(n => [n.cong, n])).values()];
+  $("#chinh").innerHTML = `<div class="dau"><div><h1>Phòng Tư liệu</h1><p>Thủ thư và người sưu tầm ảnh tìm ảnh lịch sử, hiện vật, trang phục xưa và bài Wikipedia trong các kho mở của thế giới. Tất cả là tư liệu tham khảo kèm nguồn và giấy phép, không tự đưa vào truyện. Bấm Lưu thì ảnh vào thư viện dùng chung và có note trong Obsidian.</p></div></div>
+    ${congDong.length ? `<section class="khoi" style="margin-bottom:20px"><h2>Mở cổng một lần (miễn phí)</h2><p class="ghi">App không tự ra mạng khi anh chưa cho phép. Các nguồn này không tốn tiền. Chạy lệnh trong PowerShell ở thư mục NovelStudio (app hỏi tên và bắt gõ CO). Mỗi lần mở cổng ghi đè ngân sách chung, nên dùng cùng bộ số với các nhà cung cấp khác.</p>
+      ${congDong.map(n => `<div style="margin-top:10px"><b>${n.cong === "wikipedia" ? "Wikipedia và Wikimedia Commons" : "Bảo tàng Met, Art Institute of Chicago, Thư viện Quốc hội Mỹ"}</b>${lenh(n.lenh)}</div>`).join("")}</section>` : ""}
+    <section class="khoi" style="margin-bottom:20px"><form id="tl-form" class="tl-form">
+      <input name="q" required minlength="2" maxlength="200" aria-label="Từ khóa" placeholder="Ví dụ: kinh thành Huế 1900, áo giáp samurai, Han dynasty armor" value="${e(localStorage.tl_q || "")}">
+      <select name="lang" aria-label="Ngôn ngữ Wikipedia">${d.ngon_ngu.map(l => `<option ${l === (localStorage.tl_lang || "vi") ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <select name="du_an" aria-label="Gắn vào truyện"><option value="">Không gắn truyện</option>${d.du_an.map(x => `<option value="${e(x.ma)}" ${x.ma === localStorage.tl_du_an ? "selected" : ""}>${e(x.ma)} ${e(x.tieu_de)}</option>`).join("")}</select>
+      <button class="nut chinh">Tìm</button>
+      <div class="tl-nguon">${d.nguon.map(n => `<label><input type="checkbox" name="nguon" value="${e(n.ma)}" ${chon.includes(n.ma) ? "checked" : ""}> ${e(n.ten)}${n.mo ? "" : ` <span class="chip xam">cổng đóng</span>`}</label>`).join("")}</div>
+    </form><p class="nho" style="margin:10px 0 0">Mẹo: kho nước ngoài tìm bằng tiếng Anh cho nhiều kết quả hơn. Nhãn: <span class="chip xanh">Dùng được</span> phạm vi công cộng hoặc CC0; <span class="chip vang">Ghi công khi dùng</span> phải ghi tên tác giả và giấy phép; <span class="chip xam">Chỉ tham khảo</span> không đưa vào video.</p></section>
+    <section class="khoi" style="margin-bottom:20px"><h2>Kết quả</h2><div id="tl-kq"><p class="nho">Nhập từ khóa rồi bấm Tìm.</p></div></section>
+    <section class="khoi" style="margin-bottom:20px"><div class="hang" style="justify-content:space-between"><h2 style="margin:0">Sổ tay Obsidian (bộ não thứ hai)</h2><button class="nut nho" type="button" id="tl-obsidian">Cập nhật Obsidian</button></div>
+      <p class="ghi" style="margin:8px 0 0">Mở thư mục NovelStudio bằng Obsidian (Open folder as vault), bắt đầu từ note <code>${e(d.trang_chu_obsidian)}</code>. App tự cập nhật note của truyện mỗi khi một việc chạy xong: Bible, nhân vật, bối cảnh, dòng thời gian, kịch bản, biên bản hội đồng, tư liệu đã lưu, có liên kết qua lại. Note anh sửa tay không bị ghi đè. Viết ghi chú riêng ở <code>06_kho_tri_thuc/Ghi chú của anh</code>: Giám đốc trong khung Trò chuyện tìm và đọc được.</p>
+      <p class="nho" id="tl-obs-tt" style="margin:6px 0 0">${d.obsidian ? `Lần cập nhật gần nhất: ${e(gio(d.obsidian.luc))}, ${e(d.obsidian.so_truyen)} truyện.${(d.obsidian.xung_dot || []).length ? ` ${d.obsidian.xung_dot.length} note anh đã sửa tay, bản mới ghi cạnh với đuôi .xung_dot.md.` : ""}` : "Chưa xuất lần nào."}</p></section>
+    <section class="khoi"><h2>Đã lưu (${d.da_luu.length})</h2>${d.da_luu.length ? `<div class="tl-luoi">${d.da_luu.map(m => theTuLieu(m, true)).join("")}</div>` : `<p class="nho">Chưa lưu tư liệu nào.</p>`}</section>`;
+  $("#tl-form").addEventListener("submit", timTuLieu);
+  $("#tl-kq").addEventListener("click", luuTuLieu);
+  $("#tl-obsidian").addEventListener("click", async ev => {
+    const b = ev.target; b.disabled = true; b.textContent = "Đang cập nhật…";
+    try {
+      const r = await api("/api/kho_tri_thuc/xuat", {method: "POST"});
+      thongBao(`Đã cập nhật sổ tay: ${r.tong.so_truyen} truyện, ghi ${r.tong.ghi} note.`, "on");
+      await moTuLieu();
+    } catch (x) { baoLoi(x); b.disabled = false; b.textContent = "Cập nhật Obsidian"; }
+  });
+}
+
+async function timTuLieu(ev) {
+  ev.preventDefault();
+  const f = ev.target, nguon = [...f.querySelectorAll("input[name=nguon]:checked")].map(x => x.value);
+  if (!nguon.length) { thongBao("Chọn ít nhất một nguồn.", "canh"); return; }
+  localStorage.tl_q = f.q.value; localStorage.tl_lang = f.lang.value; localStorage.tl_du_an = f.du_an.value; localStorage.tl_nguon = JSON.stringify(nguon);
+  const o = $("#tl-kq"), nut = f.querySelector("button");
+  o.innerHTML = `<p class="nho">Đang tìm trong ${nguon.length} nguồn…</p>`; nut.disabled = true;
+  try {
+    const r = await api("/api/tu_lieu/tim", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tu_khoa: f.q.value, nguon, ngon_ngu: f.lang.value, so: 6})});
+    tlKetQua = r.ket_qua;
+    const bao = r.bi_chan.map(b => `<div class="bao canh">${e(b.ten)}: cổng ${e(b.cong)} chưa mở, đã bỏ qua.</div>`).join("") +
+      r.loi.map(l => `<div class="bao loi">${e(l.ten)}: ${e(l.loi)}</div>`).join("");
+    o.innerHTML = bao + (tlKetQua.length ? `<div class="tl-luoi">${tlKetQua.map((m, i) => theTuLieu(m, false, i)).join("")}</div>` : `<p class="nho">Không có kết quả.</p>`);
+  } catch (x) { o.innerHTML = ""; baoLoi(x); } finally { nut.disabled = false; }
+}
+
+async function luuTuLieu(ev) {
+  const b = ev.target.closest("[data-tl-luu]"); if (!b) return;
+  const m = tlKetQua[+b.dataset.tlLuu]; if (!m) return;
+  b.disabled = true; b.textContent = "Đang lưu…";
+  try {
+    const r = await api("/api/tu_lieu/luu", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({muc: m, du_an: $("#tl-form").du_an.value || null})});
+    b.textContent = r.da_co ? "Đã có" : "Đã lưu";
+    thongBao(r.da_co ? "Tư liệu này đã có trong thư viện." : `Đã lưu. Note Obsidian: ${r.muc.note}`, "on");
+  } catch (x) { b.disabled = false; b.textContent = "Lưu"; baoLoi(x); }
+}
+
 /* ---------- Trò chuyện (bộ não kiểu Jarvis) ---------- */
 let tcNguoi = localStorage.getItem("tc_nguoi") || "giam_doc", tcDuLieu = null, tcBan = false;
 const TC_GOI_Y = ["Tình hình hôm nay thế nào?", "Việc nào chờ anh duyệt?", "Có lỗi gì không?", "Nên làm gì tiếp?", "Chi phí đã chi bao nhiêu?", "Đã nối API nào?"];
@@ -870,7 +960,7 @@ document.addEventListener("click", async ev => {
 /* Màu áo, tóc theo vai: cố định để anh nhận ra từng người. */
 const AO = ["#7cc4ff","#b6a0ff","#ffc2a1","#9fd8ff","#ff9fb2","#c3f584","#8be3d0","#ffe08a","#d0a8ff","#a5b4ff","#ffb3e6","#7fe0c4","#ff9f7a","#ffd66b","#c9f0ff","#ffcf9f","#ff8a8a","#8ab4ff","#e0b8ff","#9ff0b5","#ffd1a8","#f5f5a0"];
 const TOC = ["#2b2b2b","#555","#6b3e1f","#222","#3b2a1a","#4a2a10","#1f1f1f","#c0392b"];
-const PHONG_RONG = ["bien_kich", "xuong", "marketing", "xuat_ban", "cong_dong", "ke_toan"];
+const PHONG_RONG = ["bien_kich", "tu_lieu", "xuong", "marketing", "xuat_ban"];
 const TT_AG = {lam: ["xanh", "đang làm"], cho: ["vang", "chờ anh"], loi: ["do", "có lỗi"], nghi: ["xam", "rảnh"], sap_co: ["xam", "sắp có"]};
 let vp = null, vpChon = null, vpNguon = null, vpHen = null, vpDangLam = {}, vpTai = false;
 

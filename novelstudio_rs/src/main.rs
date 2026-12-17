@@ -53,6 +53,18 @@ enum Viec {
         #[arg(long)]
         tep_diff: Option<PathBuf>,
     },
+    /// Phòng Tư liệu: tìm ảnh lịch sử, hiện vật và bài Wikipedia trong kho mở (miễn phí, cần mở cổng
+    /// wikipedia hoặc thu_vien_mo), lưu vào thư viện dùng chung kèm nguồn, giấy phép và note Obsidian.
+    TuLieu {
+        #[command(subcommand)]
+        viec: ViecTuLieu,
+    },
+    /// Sổ tay Obsidian (bộ não thứ hai): xuất Bible, nhân vật, kịch bản, tư liệu thành note có liên kết
+    /// trong 06_kho_tri_thuc, hoặc tìm trong mọi note của vault. 0 đồng, không ra mạng.
+    KhoTriThuc {
+        #[command(subcommand)]
+        viec: ViecKho,
+    },
     /// Kiểm tra sẵn sàng chạy thật một tập: đơn giá, khóa, cổng, ngân sách, ước tính USD, việc còn thiếu.
     SanSang { ma: String },
     /// Hội đồng thẩm định, biên tập, chấm điểm truyện (tiền kỳ). Giai đoạn: phan_tich, phan_bien,
@@ -154,6 +166,39 @@ enum Viec {
         #[command(subcommand)]
         viec: ViecCong,
     },
+}
+
+#[derive(Subcommand)]
+enum ViecKho {
+    /// Xuất note cho mọi truyện (hoặc một truyện) và trang chủ vault. Note anh đã sửa tay không bị ghi đè.
+    Xuat { ma: Option<String> },
+    /// Tìm trong mọi note của vault (cả ghi chú anh tự viết).
+    Tim { cau: String },
+}
+
+#[derive(Subcommand)]
+enum ViecTuLieu {
+    /// Tìm trong các nguồn. Ví dụ: tu-lieu tim "kinh thành Huế 1900" --nguon commons,loc --luu 1,3
+    Tim {
+        tu_khoa: String,
+        /// Danh sách nguồn, cách nhau dấu phẩy: wikipedia, commons, met, aic, loc.
+        #[arg(long, default_value = "wikipedia,commons,met,aic,loc")]
+        nguon: String,
+        /// Ngôn ngữ Wikipedia: vi, en, zh, ja, ko, fr, de.
+        #[arg(long, default_value = "vi")]
+        ngon_ngu: String,
+        /// Số kết quả mỗi nguồn (1-12).
+        #[arg(long, default_value_t = 5)]
+        so: usize,
+        /// Lưu các kết quả theo số thứ tự in ra, ví dụ 1,3.
+        #[arg(long)]
+        luu: Option<String>,
+        /// Gắn tư liệu đã lưu vào một dự án (ví dụ NV001).
+        #[arg(long)]
+        du_an: Option<String>,
+    },
+    /// Xem các tư liệu đã lưu.
+    Ds,
 }
 
 #[derive(Subcommand)]
@@ -346,6 +391,59 @@ fn chay(l: Lenh) -> KetQua<()> {
             }
             xac_minh_gia(&goc, &nha_cung_cap, &model, &nguoi)?;
             println!("Đã xác nhận giá {model}.");
+            Ok(())
+        }
+        Viec::TuLieu { viec } => tu_lieu_cli(&CauHinh::nap(&goc)?, viec),
+        Viec::KhoTriThuc { viec } => {
+            let cfg = CauHinh::nap(&goc)?;
+            match viec {
+                ViecKho::Xuat { ma: Some(ma) } => {
+                    let r =
+                        novelstudio::kho_tri_thuc::xuat_du_an(&cfg, &du_an::tim_du_an(&cfg, &ma)?)?;
+                    println!(
+                        "{}: ghi {} note, giữ nguyên {}, note anh đã sửa tay {} (bản mới ghi cạnh, đuôi .xung_dot.md). Mục lục: {}",
+                        ma,
+                        r["ghi"],
+                        r["giu_nguyen"],
+                        r["xung_dot"].as_array().map_or(0, Vec::len),
+                        r["muc_luc"].as_str().unwrap_or("")
+                    );
+                }
+                ViecKho::Xuat { ma: None } => {
+                    let r = novelstudio::kho_tri_thuc::xuat_tat_ca(&cfg)?;
+                    let t = &r["tong"];
+                    println!(
+                        "{} truyện, ghi {} note. Mở trong Obsidian: {}",
+                        t["so_truyen"],
+                        t["ghi"],
+                        novelstudio::kho_tri_thuc::TRANG_CHU
+                    );
+                    for l in t["loi"].as_array().into_iter().flatten() {
+                        println!("Lỗi: {}", l.as_str().unwrap_or(""));
+                    }
+                    for x in t["xung_dot"].as_array().into_iter().flatten() {
+                        println!(
+                            "Anh đã sửa tay (bản mới ghi cạnh): {}",
+                            x.as_str().unwrap_or("")
+                        );
+                    }
+                }
+                ViecKho::Tim { cau } => {
+                    let ds = novelstudio::kho_tri_thuc::tim(&cfg, &cau, 10);
+                    if ds.is_empty() {
+                        println!("Không thấy note nào khớp.");
+                    }
+                    for (i, k) in ds.iter().enumerate() {
+                        println!(
+                            "{:>2}. {} ({})\n    {}",
+                            i + 1,
+                            k["tieu_de"].as_str().unwrap_or(""),
+                            k["tep"].as_str().unwrap_or(""),
+                            k["doan"].as_str().unwrap_or("")
+                        );
+                    }
+                }
+            }
             Ok(())
         }
         Viec::SanSang { ma } => {
@@ -710,5 +808,108 @@ fn main() {
             let _ = hoi("Nhấn Enter để đóng...");
         }
         std::process::exit(1);
+    }
+}
+
+fn tu_lieu_cli(cfg: &CauHinh, viec: ViecTuLieu) -> KetQua<()> {
+    use novelstudio::tu_lieu;
+    match viec {
+        ViecTuLieu::Ds => {
+            let tq = tu_lieu::tong_quan(cfg);
+            for n in tq["nguon"].as_array().into_iter().flatten() {
+                println!(
+                    "{:<10} {:<28} cổng {}",
+                    n["ma"].as_str().unwrap_or(""),
+                    n["ten"].as_str().unwrap_or(""),
+                    if n["mo"] == true { "mở" } else { "đóng" }
+                );
+            }
+            let ds = tq["da_luu"].as_array().cloned().unwrap_or_default();
+            println!("\nĐã lưu {} tư liệu:", ds.len());
+            for m in ds {
+                println!(
+                    "- [{}] {} | {} | {}",
+                    m["nguon"].as_str().unwrap_or(""),
+                    m["tieu_de"].as_str().unwrap_or(""),
+                    m["giay_phep"].as_str().unwrap_or(""),
+                    m["note"].as_str().unwrap_or("")
+                );
+            }
+            Ok(())
+        }
+        ViecTuLieu::Tim {
+            tu_khoa,
+            nguon,
+            ngon_ngu,
+            so,
+            luu,
+            du_an,
+        } => {
+            let mc = tu_lieu::MayChuThat::default();
+            let yc = tu_lieu::YeuCauTim {
+                tu_khoa,
+                nguon: nguon
+                    .split(',')
+                    .map(|x| x.trim().to_string())
+                    .filter(|x| !x.is_empty())
+                    .collect(),
+                ngon_ngu,
+                so,
+            };
+            let kq = tu_lieu::tim(cfg, &yc, &mc)?;
+            for b in kq["bi_chan"].as_array().into_iter().flatten() {
+                println!(
+                    "Bỏ qua {}: cổng {} chưa mở. Mở bằng: {}",
+                    b["ten"].as_str().unwrap_or(""),
+                    b["cong"].as_str().unwrap_or(""),
+                    b["lenh"].as_str().unwrap_or("")
+                );
+            }
+            for l in kq["loi"].as_array().into_iter().flatten() {
+                println!(
+                    "Lỗi {}: {}",
+                    l["ten"].as_str().unwrap_or(""),
+                    l["loi"].as_str().unwrap_or("")
+                );
+            }
+            let ds = kq["ket_qua"].as_array().cloned().unwrap_or_default();
+            for (i, m) in ds.iter().enumerate() {
+                println!(
+                    "{:>2}. [{}] {} ({})\n    Giấy phép: {} | {}\n    {}",
+                    i + 1,
+                    m["nguon"].as_str().unwrap_or(""),
+                    m["tieu_de"].as_str().unwrap_or(""),
+                    m["ngay"].as_str().unwrap_or(""),
+                    m["giay_phep"].as_str().unwrap_or(""),
+                    tu_lieu::ten_muc_dung(m["muc_dung"].as_str().unwrap_or("")),
+                    m["trang_goc"].as_str().unwrap_or("")
+                );
+            }
+            if ds.is_empty() {
+                println!("Không có kết quả.");
+            }
+            if let Some(luu) = luu {
+                for so in luu.split(',').map(str::trim).filter(|x| !x.is_empty()) {
+                    let i: usize = so
+                        .parse()
+                        .map_err(|_| Loi::CauHinh("--luu nhận số thứ tự, ví dụ 1,3".into()))?;
+                    let m = ds
+                        .get(i.wrapping_sub(1))
+                        .ok_or_else(|| Loi::CauHinh(format!("không có kết quả số {i}")))?;
+                    let r = tu_lieu::luu(cfg, m, du_an.as_deref(), None, &mc)?;
+                    println!(
+                        "{} {}: {}",
+                        if r["da_co"] == true {
+                            "Đã có sẵn"
+                        } else {
+                            "Đã lưu"
+                        },
+                        i,
+                        r["muc"]["note"].as_str().unwrap_or("")
+                    );
+                }
+            }
+            Ok(())
+        }
     }
 }

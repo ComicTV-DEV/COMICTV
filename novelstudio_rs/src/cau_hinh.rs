@@ -275,6 +275,10 @@ pub fn doc_nha_cung_cap(goc: &Path) -> KetQua<Value> {
             .or_insert_with(crate::kling::muc_cau_hinh_mac_dinh);
         m.entry(crate::meshy::NCC)
             .or_insert_with(crate::meshy::muc_cau_hinh_mac_dinh);
+        m.entry(crate::tu_lieu::NCC_WIKI)
+            .or_insert_with(crate::tu_lieu::muc_cau_hinh_mac_dinh_wiki);
+        m.entry(crate::tu_lieu::NCC_THU_VIEN)
+            .or_insert_with(crate::tu_lieu::muc_cau_hinh_mac_dinh_thu_vien);
     }
     Ok(v)
 }

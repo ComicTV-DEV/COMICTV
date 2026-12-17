@@ -145,6 +145,11 @@ fn router_tu(st: St) -> Router {
         .route("/api/kenh/{nt}/ngat", post(kenh_ngat))
         .route("/api/kenh/facebook/trang", post(kenh_chon_trang))
         .route("/oauth/{nt}", get(oauth_ve))
+        .route("/api/tu_lieu", get(tu_lieu_tt))
+        .route("/api/tu_lieu/tim", post(tu_lieu_tim))
+        .route("/api/tu_lieu/luu", post(tu_lieu_luu))
+        .route("/tu-lieu/anh/{ten}", get(tu_lieu_anh))
+        .route("/api/kho_tri_thuc/xuat", post(kho_tri_thuc_xuat))
         .route("/api/lich_dang", get(lich_dang))
         .route(
             "/api/du_an/{ma}/dang_bai",
@@ -829,6 +834,18 @@ fn chay_nen(
             }
         };
         let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&st2, &ma2, &mut bao)));
+        // Việc xong thì cập nhật sổ tay Obsidian của truyện (một chiều, lỗi không làm hỏng việc chính).
+        // Bọc catch_unwind để một lỗi bất ngờ ở đây không bỏ việc kẹt ở trạng thái "đang chạy".
+        if matches!(kq, Ok(Ok(_))) {
+            let xuat = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                mo(&st2, &ma2).map(|(c, da)| crate::kho_tri_thuc::xuat_du_an(&c, &da))
+            }));
+            match xuat {
+                Ok(Ok(Err(e))) => eprintln!("Không cập nhật được sổ tay Obsidian của {ma2}: {e}"),
+                Err(_) => eprintln!("Lỗi bất ngờ khi cập nhật sổ tay Obsidian của {ma2}"),
+                _ => {}
+            }
+        }
         let mut tv = st2.tac_vu.lock().expect("khóa");
         if let Some(t) = tv.get_mut(&ma2) {
             t.xong = true;
@@ -932,6 +949,94 @@ async fn tep(
         Ok(p) if p.is_file() => p,
         Ok(_) => return (StatusCode::NOT_FOUND, "không có file").into_response(),
         Err(e) => return e.into_response(),
+    };
+    let mut req = Request::new(axum::body::Body::empty());
+    *req.headers_mut() = headers;
+    match tower_http::services::ServeFile::new(p).oneshot(req).await {
+        Ok(r) => r.into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+// ------------------------------------------------------------------ Phòng Tư liệu
+
+async fn tu_lieu_tt(State(st): State<St>) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || Ok(crate::tu_lieu::tong_quan(&cfg(&st)?))).await?,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+struct TimTuLieu {
+    tu_khoa: String,
+    nguon: Vec<String>,
+    #[serde(default)]
+    ngon_ngu: Option<String>,
+    #[serde(default)]
+    so: Option<usize>,
+}
+
+/// Tìm trong kho mở (miễn phí). Chỉ gọi mạng với nguồn có cổng đã mở.
+async fn tu_lieu_tim(State(st): State<St>, Json(b): Json<TimTuLieu>) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || {
+            let yc = crate::tu_lieu::YeuCauTim {
+                tu_khoa: b.tu_khoa,
+                nguon: b.nguon,
+                ngon_ngu: b.ngon_ngu.unwrap_or_else(|| "vi".into()),
+                so: b.so.unwrap_or(6),
+            };
+            Ok(crate::tu_lieu::tim(
+                &cfg(&st)?,
+                &yc,
+                &crate::tu_lieu::MayChuThat::default(),
+            )?)
+        })
+        .await?,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+struct LuuTuLieu {
+    muc: Value,
+    #[serde(default)]
+    du_an: Option<String>,
+    #[serde(default)]
+    ghi_chu: Option<String>,
+}
+
+async fn tu_lieu_luu(State(st): State<St>, Json(b): Json<LuuTuLieu>) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || {
+            let du_an = b.du_an.filter(|d| !d.is_empty());
+            Ok(crate::tu_lieu::luu(
+                &cfg(&st)?,
+                &b.muc,
+                du_an.as_deref(),
+                b.ghi_chu.as_deref(),
+                &crate::tu_lieu::MayChuThat::default(),
+            )?)
+        })
+        .await?,
+    ))
+}
+
+/// Xuất lại sổ tay Obsidian cho mọi truyện (một chiều, không ghi đè note anh đã sửa).
+async fn kho_tri_thuc_xuat(State(st): State<St>) -> Tl<Json<Value>> {
+    Ok(Json(
+        chan(move || Ok(crate::kho_tri_thuc::xuat_tat_ca(&cfg(&st)?)?)).await?,
+    ))
+}
+
+async fn tu_lieu_anh(
+    State(st): State<St>,
+    UrlPath(ten): UrlPath<String>,
+    headers: HeaderMap,
+) -> Response {
+    let p = match cfg(&st).map(|c| crate::tu_lieu::tep_anh(&c, &ten)) {
+        Ok(Some(p)) => p,
+        Ok(None) => return (StatusCode::NOT_FOUND, "không có ảnh").into_response(),
+        Err(e) => return LoiHttp::from(e).into_response(),
     };
     let mut req = Request::new(axum::body::Body::empty());
     *req.headers_mut() = headers;
