@@ -146,7 +146,7 @@ pub fn so_cong_cu() -> Value {
 }
 
 /// Trang AI được phép đề xuất mở (đường dẫn hash của giao diện).
-const TRANG: [&str; 13] = [
+const TRANG: [&str; 14] = [
     "#/van-phong",
     "#/tong-quan",
     "#/xuong",
@@ -160,6 +160,7 @@ const TRANG: [&str; 13] = [
     "#/huong-dan",
     "#/tro-chuyen",
     "#/marketing",
+    "#/tu-lieu",
 ];
 
 fn ten_nguoi(nguoi: &str) -> KetQua<&'static str> {
