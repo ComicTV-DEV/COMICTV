@@ -377,12 +377,12 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:650}
 </style>
 <style>
 /* Nền phong cảnh truyện tranh (SVG vẽ tay trong trang, nét mực đen, chấm tram trên trời). Ngày: trời xanh nắng; đêm: trăng và sao. */
-:root{--troi-1:#7cc6f2;--troi-2:#bfe6f7;--troi-3:#f4ecd8;--cham:#ffffff;--net:#161616;--mat-troi:#ffd84a;--may:#ffffff;--nui-xa:#a9c4e6;--nui-gan:#7fa8d6;--tuyet:#ffffff;--doi-1:#9fd68a;--doi-2:#6fbf6a;--suoi:#7fd0f0;--cay:#2f8f4e;--nha:#fff3dc;--mai:#e4361b}
-:root[data-giao-dien=toi]{--troi-1:#0d1330;--troi-2:#26305e;--troi-3:#3d3a5c;--cham:#3a4580;--net:#05060c;--mat-troi:#fff3c4;--may:#4a5384;--nui-xa:#2c3666;--nui-gan:#232b52;--tuyet:#c9d2f2;--doi-1:#1e3a3a;--doi-2:#16302b;--suoi:#3a5aa8;--cay:#0f2a1e;--nha:#4a3a2a;--mai:#a8321f}
+:root{--troi-1:#1f8ff0;--troi-2:#6fd0ff;--troi-3:#ffcf6b;--cham:#ffffff;--net:#161616;--mat-troi:#ffb81f;--may:#ffffff;--nui-xa:#9a7cf0;--nui-gan:#5b6fe0;--tuyet:#ffffff;--doi-1:#5fd35a;--doi-2:#21b24a;--suoi:#2fd0ff;--cay:#0f8f3e;--nha:#fff1d0;--mai:#e8251a;--hoa:#ff7fc0;--than-cay:#7a4a2a;--cau-vong:1}
+:root[data-giao-dien=toi]{--troi-1:#0d1330;--troi-2:#26305e;--troi-3:#6a3a7a;--hoa:#c45a9a;--than-cay:#3a2618;--cau-vong:0;--cham:#3a4580;--net:#05060c;--mat-troi:#fff3c4;--may:#4a5384;--nui-xa:#2c3666;--nui-gan:#232b52;--tuyet:#c9d2f2;--doi-1:#1e3a3a;--doi-2:#16302b;--suoi:#3a5aa8;--cay:#0f2a1e;--nha:#4a3a2a;--mai:#a8321f}
 .canh{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:block}
 .canh .c-sao{opacity:0}
 :root[data-giao-dien=toi] .canh .c-sao{opacity:1}
-:root[data-giao-dien=toi] .canh .c-tia,:root[data-giao-dien=toi] .canh .c-chim{display:none}
+:root[data-giao-dien=toi] .canh .c-tia,:root[data-giao-dien=toi] .canh .c-chim,:root[data-giao-dien=toi] .canh .c-cv{display:none}
 .canh .c-may{animation:may-troi 60s ease-in-out infinite alternate}
 @keyframes may-troi{to{transform:translateX(40px)}}
 @media (prefers-reduced-motion:reduce){.canh .c-may{animation:none}}
@@ -411,7 +411,8 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:650}
     <pattern id="c-cham-doi" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.1" style="fill:var(--net);opacity:.18"/></pattern>
   </defs>
   <rect width="1600" height="900" fill="url(#c-troi)"/>
-  <rect width="1600" height="520" fill="url(#c-cham)" opacity=".55"/>
+  <rect width="1600" height="520" fill="url(#c-cham)" opacity=".45"/>
+  <g class="c-cv" style="fill:none;stroke-width:16;opacity:.8"><path d="M300 640A520 520 0 0 1 1340 640" stroke="#ff4a3a"/><path d="M316 640A504 504 0 0 1 1324 640" stroke="#ffa21f"/><path d="M332 640A488 488 0 0 1 1308 640" stroke="#ffe14d"/><path d="M348 640A472 472 0 0 1 1292 640" stroke="#3ddc5a"/><path d="M364 640A456 456 0 0 1 1276 640" stroke="#2f8cff"/><path d="M380 640A440 440 0 0 1 1260 640" stroke="#a259ff"/></g>
   <g class="c-sao" style="fill:#fff8d6">
     <path d="M220 90l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/><path d="M520 60l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M780 130l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
     <path d="M1010 70l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M1460 150l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M360 200l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
@@ -438,6 +439,8 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:650}
       <path d="M1340 712l-22 46h44zM1340 692l-18 38h36z"/><path d="M1400 726l-18 38h36zM1400 710l-14 30h28z"/><path d="M1460 740l-16 34h32z"/>
       <path d="M1060 770l-20 42h40zM1060 752l-16 34h32z"/>
     </g>
+    <g class="c-dao"><path d="M1510 800c4-40 0-70-12-96M1510 760c12-18 26-26 40-30" style="fill:none;stroke:var(--than-cay);stroke-width:9"/><path d="M1440 712c-30-6-34-44-6-52c-4-32 40-44 56-20c14-30 66-24 66 10c30 2 36 44 8 54c6 28-30 44-50 28c-16 20-56 14-58-10c-12 0-18-4-16-10z" style="fill:var(--hoa)"/></g>
+    <g class="c-dao"><path d="M84 820c-2-34 4-56 16-74" style="fill:none;stroke:var(--than-cay);stroke-width:8"/><path d="M40 760c-26-6-28-38-4-44c-2-28 34-38 48-16c12-26 58-20 56 8c26 2 30 38 6 46c4 24-26 38-42 24c-14 18-48 12-50-8c-10 0-16-4-14-10z" style="fill:var(--hoa)"/></g>
     <g class="c-chua">
       <path d="M262 760h70v40h-70z" style="fill:var(--nha)"/>
       <path d="M248 762c20-4 40-18 49-34c9 16 29 30 49 34z" style="fill:var(--mai)"/>
