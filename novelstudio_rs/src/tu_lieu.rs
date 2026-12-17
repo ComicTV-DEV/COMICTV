@@ -902,6 +902,14 @@ pub fn tep_anh(cfg: &CauHinh, ten: &str) -> Option<PathBuf> {
         .filter(|p| p.is_file())
 }
 
+/// Các tư liệu đã lưu (cũ trước).
+pub fn da_luu(cfg: &CauHinh) -> Vec<Value> {
+    doc_muc_luc(cfg)["muc"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
 /// Số tư liệu đã lưu theo loại (cho văn phòng agent).
 pub fn thong_ke(cfg: &CauHinh) -> (usize, usize) {
     let ml = doc_muc_luc(cfg);
@@ -930,6 +938,7 @@ pub fn tong_quan(cfg: &CauHinh) -> Value {
         .map(|d| json!({"ma": d.project_id, "tieu_de": d.tieu_de()}))
         .collect();
     json!({"nguon": nguon, "ngon_ngu": NGON_NGU, "da_luu": da_luu, "du_an": du_an,
+        "obsidian": crate::kho_tri_thuc::lan_xuat_gan_nhat(cfg), "trang_chu_obsidian": crate::kho_tri_thuc::TRANG_CHU,
         "muc_dung": TEN_MUC_DUNG.iter().map(|(m, t)| json!({"ma": m, "ten": t})).collect::<Vec<_>>(),
         "so_toi_da": SO_KET_QUA_TOI_DA})
 }

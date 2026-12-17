@@ -774,9 +774,20 @@ async function moTuLieu() {
       <div class="tl-nguon">${d.nguon.map(n => `<label><input type="checkbox" name="nguon" value="${e(n.ma)}" ${chon.includes(n.ma) ? "checked" : ""}> ${e(n.ten)}${n.mo ? "" : ` <span class="chip xam">cổng đóng</span>`}</label>`).join("")}</div>
     </form><p class="nho" style="margin:10px 0 0">Mẹo: kho nước ngoài tìm bằng tiếng Anh cho nhiều kết quả hơn. Nhãn: <span class="chip xanh">Dùng được</span> phạm vi công cộng hoặc CC0; <span class="chip vang">Ghi công khi dùng</span> phải ghi tên tác giả và giấy phép; <span class="chip xam">Chỉ tham khảo</span> không đưa vào video.</p></section>
     <section class="khoi" style="margin-bottom:20px"><h2>Kết quả</h2><div id="tl-kq"><p class="nho">Nhập từ khóa rồi bấm Tìm.</p></div></section>
+    <section class="khoi" style="margin-bottom:20px"><div class="hang" style="justify-content:space-between"><h2 style="margin:0">Sổ tay Obsidian (bộ não thứ hai)</h2><button class="nut nho" type="button" id="tl-obsidian">Cập nhật Obsidian</button></div>
+      <p class="ghi" style="margin:8px 0 0">Mở thư mục NovelStudio bằng Obsidian (Open folder as vault), bắt đầu từ note <code>${e(d.trang_chu_obsidian)}</code>. App tự cập nhật note của truyện mỗi khi một việc chạy xong: Bible, nhân vật, bối cảnh, dòng thời gian, kịch bản, biên bản hội đồng, tư liệu đã lưu, có liên kết qua lại. Note anh sửa tay không bị ghi đè. Viết ghi chú riêng ở <code>06_kho_tri_thuc/Ghi chú của anh</code>: Giám đốc trong khung Trò chuyện tìm và đọc được.</p>
+      <p class="nho" id="tl-obs-tt" style="margin:6px 0 0">${d.obsidian ? `Lần cập nhật gần nhất: ${e(gio(d.obsidian.luc))}, ${e(d.obsidian.so_truyen)} truyện.${(d.obsidian.xung_dot || []).length ? ` ${d.obsidian.xung_dot.length} note anh đã sửa tay, bản mới ghi cạnh với đuôi .xung_dot.md.` : ""}` : "Chưa xuất lần nào."}</p></section>
     <section class="khoi"><h2>Đã lưu (${d.da_luu.length})</h2>${d.da_luu.length ? `<div class="tl-luoi">${d.da_luu.map(m => theTuLieu(m, true)).join("")}</div>` : `<p class="nho">Chưa lưu tư liệu nào.</p>`}</section>`;
   $("#tl-form").addEventListener("submit", timTuLieu);
   $("#tl-kq").addEventListener("click", luuTuLieu);
+  $("#tl-obsidian").addEventListener("click", async ev => {
+    const b = ev.target; b.disabled = true; b.textContent = "Đang cập nhật…";
+    try {
+      const r = await api("/api/kho_tri_thuc/xuat", {method: "POST"});
+      thongBao(`Đã cập nhật sổ tay: ${r.tong.so_truyen} truyện, ghi ${r.tong.ghi} note.`, "on");
+      await moTuLieu();
+    } catch (x) { baoLoi(x); b.disabled = false; b.textContent = "Cập nhật Obsidian"; }
+  });
 }
 
 async function timTuLieu(ev) {

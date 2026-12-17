@@ -27,6 +27,7 @@ pub mod hang_phim;
 pub mod hinh_anh;
 pub mod hoi_dong;
 pub mod khau_hinh;
+pub mod kho_tri_thuc;
 pub mod kling;
 pub mod lich_chay;
 pub mod loi;

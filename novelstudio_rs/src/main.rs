@@ -59,6 +59,12 @@ enum Viec {
         #[command(subcommand)]
         viec: ViecTuLieu,
     },
+    /// Sổ tay Obsidian (bộ não thứ hai): xuất Bible, nhân vật, kịch bản, tư liệu thành note có liên kết
+    /// trong 06_kho_tri_thuc, hoặc tìm trong mọi note của vault. 0 đồng, không ra mạng.
+    KhoTriThuc {
+        #[command(subcommand)]
+        viec: ViecKho,
+    },
     /// Kiểm tra sẵn sàng chạy thật một tập: đơn giá, khóa, cổng, ngân sách, ước tính USD, việc còn thiếu.
     SanSang { ma: String },
     /// Hội đồng thẩm định, biên tập, chấm điểm truyện (tiền kỳ). Giai đoạn: phan_tich, phan_bien,
@@ -160,6 +166,14 @@ enum Viec {
         #[command(subcommand)]
         viec: ViecCong,
     },
+}
+
+#[derive(Subcommand)]
+enum ViecKho {
+    /// Xuất note cho mọi truyện (hoặc một truyện) và trang chủ vault. Note anh đã sửa tay không bị ghi đè.
+    Xuat { ma: Option<String> },
+    /// Tìm trong mọi note của vault (cả ghi chú anh tự viết).
+    Tim { cau: String },
 }
 
 #[derive(Subcommand)]
@@ -380,6 +394,58 @@ fn chay(l: Lenh) -> KetQua<()> {
             Ok(())
         }
         Viec::TuLieu { viec } => tu_lieu_cli(&CauHinh::nap(&goc)?, viec),
+        Viec::KhoTriThuc { viec } => {
+            let cfg = CauHinh::nap(&goc)?;
+            match viec {
+                ViecKho::Xuat { ma: Some(ma) } => {
+                    let r =
+                        novelstudio::kho_tri_thuc::xuat_du_an(&cfg, &du_an::tim_du_an(&cfg, &ma)?)?;
+                    println!(
+                        "{}: ghi {} note, giữ nguyên {}, note anh đã sửa tay {} (bản mới ghi cạnh, đuôi .xung_dot.md). Mục lục: {}",
+                        ma,
+                        r["ghi"],
+                        r["giu_nguyen"],
+                        r["xung_dot"].as_array().map_or(0, Vec::len),
+                        r["muc_luc"].as_str().unwrap_or("")
+                    );
+                }
+                ViecKho::Xuat { ma: None } => {
+                    let r = novelstudio::kho_tri_thuc::xuat_tat_ca(&cfg)?;
+                    let t = &r["tong"];
+                    println!(
+                        "{} truyện, ghi {} note. Mở trong Obsidian: {}",
+                        t["so_truyen"],
+                        t["ghi"],
+                        novelstudio::kho_tri_thuc::TRANG_CHU
+                    );
+                    for l in t["loi"].as_array().into_iter().flatten() {
+                        println!("Lỗi: {}", l.as_str().unwrap_or(""));
+                    }
+                    for x in t["xung_dot"].as_array().into_iter().flatten() {
+                        println!(
+                            "Anh đã sửa tay (bản mới ghi cạnh): {}",
+                            x.as_str().unwrap_or("")
+                        );
+                    }
+                }
+                ViecKho::Tim { cau } => {
+                    let ds = novelstudio::kho_tri_thuc::tim(&cfg, &cau, 10);
+                    if ds.is_empty() {
+                        println!("Không thấy note nào khớp.");
+                    }
+                    for (i, k) in ds.iter().enumerate() {
+                        println!(
+                            "{:>2}. {} ({})\n    {}",
+                            i + 1,
+                            k["tieu_de"].as_str().unwrap_or(""),
+                            k["tep"].as_str().unwrap_or(""),
+                            k["doan"].as_str().unwrap_or("")
+                        );
+                    }
+                }
+            }
+            Ok(())
+        }
         Viec::SanSang { ma } => {
             let cfg = CauHinh::nap(&goc)?;
             let da = du_an::tim_du_an(&cfg, &ma)?;

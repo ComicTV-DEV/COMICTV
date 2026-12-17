@@ -39,7 +39,7 @@ pub const PHONG: [(&str, &str); 11] = [
     ("ke_toan", "Phòng Kế toán"),
 ];
 
-pub const AGENT: [VaiAgent; 24] = [
+pub const AGENT: [VaiAgent; 25] = [
     ("giam_doc", "Giám đốc sản xuất", "Giám đốc", "giam_doc", 0),
     ("chu_toa", "Chủ tọa hội đồng", "Chủ tọa", "tham_dinh", 0),
     ("bien_tap", "Biên tập văn", "Biên tập", "tham_dinh", 0),
@@ -63,6 +63,13 @@ pub const AGENT: [VaiAgent; 24] = [
         "suu_tam_anh",
         "Sưu tầm ảnh lịch sử (Commons, bảo tàng)",
         "Sưu tầm",
+        "tu_lieu",
+        0,
+    ),
+    (
+        "thu_ky_tri_thuc",
+        "Thư ký tri thức (sổ tay Obsidian)",
+        "Sổ tay",
         "tu_lieu",
         0,
     ),
@@ -320,6 +327,17 @@ pub fn tong_hop(cfg: &CauHinh, viec: &[ViecNen], lich_su: &[Value]) -> Value {
                             format!("Đã lưu {bai} bài tham khảo")
                         } else {
                             format!("Đã lưu {anh} ảnh lịch sử")
+                        };
+                        ("nghi".into(), json!({"viec": viec, "lien_ket": "#/tu-lieu"}))
+                    } else if *ma == "thu_ky_tri_thuc" {
+                        let viec = match crate::kho_tri_thuc::lan_xuat_gan_nhat(cfg) {
+                            Some(x) => format!(
+                                "Sổ tay Obsidian cập nhật lúc {}, {} truyện{}",
+                                x["luc"].as_str().unwrap_or(""),
+                                x["so_truyen"],
+                                x["xung_dot"].as_array().filter(|a| !a.is_empty()).map(|a| format!(", {} note anh đã sửa tay (bản mới ghi cạnh)", a.len())).unwrap_or_default()
+                            ),
+                            None => "Chưa xuất sổ tay Obsidian: bấm Cập nhật Obsidian ở Phòng Tư liệu".into(),
                         };
                         ("nghi".into(), json!({"viec": viec, "lien_ket": "#/tu-lieu"}))
                     } else if *ma == "thu_quy" {
