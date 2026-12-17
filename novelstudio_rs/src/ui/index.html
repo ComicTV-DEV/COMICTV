@@ -88,13 +88,13 @@ code{font:13px/1.4 var(--mono);background:var(--tam-2);border:1px solid var(--vi
 .den.xanh{background:var(--xong)}.den.vang{background:var(--ho-phach)}.den.do{background:var(--chan)}
 
 /* Vùng chính */
-main{padding:30px 40px 70px;max-width:1320px;width:100%;min-width:0}
+main{padding:clamp(18px,2.2vw,34px) clamp(16px,2.6vw,44px) 80px;width:100%;max-width:1760px;min-width:0}
 .dau{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;margin-bottom:24px;padding-bottom:18px;border-bottom:1.5px solid var(--muc)}
 .dau h1{font:800 34px/1.08 var(--serif);letter-spacing:-1px;margin:0;color:var(--chu)}
 .dau h1::after{content:".";color:var(--nhan)}
 .dau p{margin:8px 0 0;color:var(--phu);max-width:70ch}
 .hang{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.luoi{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:18px;align-items:start}
+.luoi{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:18px;align-items:start}
 .cot{display:grid;gap:18px;min-width:0}
 .khoi{background:var(--tam);border:1.5px solid var(--muc);border-radius:var(--r);padding:18px 20px;min-width:0;box-shadow:var(--bong)}
 .khoi>h2,.khoi>header h2{font:750 17px/1.3 var(--serif);letter-spacing:-.2px;margin:0;color:var(--chu)}
@@ -249,9 +249,9 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:650}
 .so-o>div:first-child .nhan-so,.so-o>div:first-child .nho{color:var(--vien)}
 .so-o .nhan-so{font:700 11px/1.3 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--mo)}
 .so-o b{display:block;font:800 34px/1.15 var(--serif);letter-spacing:-1px;margin-top:4px}
-.vp{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.vp{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:16px;align-items:start}
 .san{position:relative;padding:14px;border-radius:var(--r);background:var(--tam-2);border:1.5px solid var(--muc);background-image:radial-gradient(var(--vien) 1px,transparent 1.2px);background-size:18px 18px}
-.phong-ds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.phong-ds{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));grid-auto-flow:dense;gap:12px}
 .phong{padding:12px;border-radius:12px;min-height:122px;background:var(--tam);border:1.5px solid var(--muc)}
 .phong.rong{grid-column:span 2}
 .phong.cho{border-color:var(--ho-phach);box-shadow:0 0 0 3px var(--vang-nen)}.phong.loi{border-color:var(--chan);box-shadow:0 0 0 3px var(--do-nen)}
@@ -342,6 +342,22 @@ dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:650}
 @media (prefers-reduced-motion:reduce){.qua-cau,.qua-cau.nghi,.tin.moi{animation:none}}
 @media (max-width:1100px){.tc{grid-template-columns:1fr}.tc-khung{height:70vh}}
 @media (max-width:760px){.tc-dau{flex-wrap:wrap;padding:12px}.tc-dau p{display:none}.chon-nguoi{margin-left:0;width:100%;display:flex}.chon-nguoi button{flex:1;text-align:center;white-space:nowrap}.qua-cau.lon{width:40px;height:40px}.qua-cau.lon::after{inset:6px}.tin{max-width:92%}.tc-tin,.tc-nhap{padding-left:12px;padding-right:12px}.tc-goi-y{padding:0 12px 8px}.nut-chat{right:12px;bottom:12px}}
+/* Vừa màn hình: màn rộng dùng hết chiều ngang, laptop thấp thì thanh trái gọn lại để thấy cả danh sách truyện */
+@media (min-width:1600px){body{grid-template-columns:272px 1fr}.luoi{grid-template-columns:minmax(0,2fr) minmax(340px,1fr)}}
+@media (min-width:761px) and (max-height:900px){
+  .ray{padding:12px 10px;gap:6px}
+  .dau-ray{margin:2px 2px 2px}
+  .dieu-huong a{padding:6px 10px;font-size:14px}
+  .nhom-menu{margin:10px 10px 4px}
+  .nhom-ten{margin:8px 10px 2px}
+  .ds-truyen{max-height:22vh}
+  .suc-khoe{padding:8px 10px}
+  .dau{margin-bottom:18px;padding-bottom:14px}
+  .dau h1{font-size:30px}
+}
+@media (min-width:761px) and (max-height:720px){.suc-khoe{display:none}}
+@media (min-width:761px){main{padding-bottom:90px}}
+
 @media (max-width:1000px){.luoi,.ncc{grid-template-columns:1fr}}
 @media (max-width:760px){
   body{grid-template-columns:minmax(0,1fr);height:auto}
