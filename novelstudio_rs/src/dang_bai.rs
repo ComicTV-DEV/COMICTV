@@ -377,6 +377,16 @@ pub fn den_han(cfg: &CauHinh) -> Vec<(String, String)> {
     kq
 }
 
+/// Còn bài đã duyệt chưa đăng (kể cả hẹn giờ sau): app không tự tắt khi đóng tab.
+pub fn con_bai_cho_dang(cfg: &CauHinh) -> bool {
+    du_an::ds_du_an(cfg).into_iter().flatten().any(|da| {
+        doc_hang(&da)
+            .unwrap_or_default()
+            .iter()
+            .any(|b| b["trang_thai"] == "da_duyet")
+    })
+}
+
 /// Mọi bài của mọi truyện (trang Lịch đăng), sắp theo giờ đăng.
 pub fn tat_ca(cfg: &CauHinh) -> Vec<Value> {
     let mut v: Vec<Value> = du_an::ds_du_an(cfg)

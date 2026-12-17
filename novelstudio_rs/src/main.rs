@@ -1,4 +1,8 @@
 //! NovelStudio.exe: bấm đúp để mở app (giao diện trên trình duyệt); thêm lệnh để dùng dòng lệnh.
+// Windows: app có giao diện, bấm đúp không bật cửa sổ đen. Dòng lệnh vẫn in được nhờ cua_so.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+mod cua_so;
 
 use clap::{Parser, Subcommand};
 use novelstudio::cau_hinh::{CauHinh, doi_trang_thai_cong, tim_goc, xac_minh_gia};
@@ -225,6 +229,7 @@ enum ViecCong {
 }
 
 fn hoi(cau: &str) -> KetQua<String> {
+    cua_so::truoc_khi_hoi();
     print!("{cau}");
     std::io::stdout().flush()?;
     let mut s = String::new();
@@ -799,14 +804,34 @@ fn in_san_sang(v: &serde_json::Value) {
 }
 
 fn main() {
-    let l = Lenh::parse();
-    let la_app = l.viec.is_none();
-    if let Err(e) = chay(l) {
+    let l = match Lenh::try_parse() {
+        Ok(l) => l,
+        Err(e) => {
+            // --help, --version hoặc gõ sai lệnh: cần cửa sổ để in.
+            cua_so::mo_cho_dong_lenh();
+            let ma = e.exit_code();
+            let _ = e.print();
+            cua_so::truoc_khi_thoat();
+            std::process::exit(ma);
+        }
+    };
+    // Mở app (không lệnh, chỉ --goc, hoặc mo-app): không cửa sổ đen. Lệnh khác: gắn cửa sổ để in.
+    let la_app = matches!(l.viec, None | Some(Viec::MoApp { .. }));
+    if !la_app {
+        cua_so::mo_cho_dong_lenh();
+    }
+    let ket_qua = chay(l);
+    if let Err(e) = &ket_qua {
         eprintln!("LỖI: {e}");
         if la_app {
-            // Bấm đúp mở app: giữ cửa sổ để người dùng đọc được lỗi.
-            let _ = hoi("Nhấn Enter để đóng...");
+            // Bấm đúp mở app không có cửa sổ để in: hiện hộp thông báo.
+            cua_so::bao_loi_app(&format!("NovelStudio không mở được:\n\n{e}"));
         }
+    }
+    if !la_app {
+        cua_so::truoc_khi_thoat();
+    }
+    if ket_qua.is_err() {
         std::process::exit(1);
     }
 }
