@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tower::ServiceExt;
 
 const TRANG: &str = include_str!("ui/index.html");
@@ -44,6 +45,10 @@ struct TrangThaiApp {
     lich_su: Mutex<Vec<Value>>,
     /// Bài lịch chạy nền đang đăng (cho vai Đăng bài trong văn phòng).
     dang_dang: Mutex<Option<crate::van_phong_agent::ViecNen>>,
+    /// Lần cuối trang gửi tín hiệu còn mở (None: chưa trang nào mở).
+    song_cuoi: Mutex<Option<Instant>>,
+    /// Báo máy chủ dừng hẳn (nút Thoát, đóng hết tab, hoặc bản mới mở lên).
+    tat: Arc<tokio::sync::Notify>,
 }
 
 type St = Arc<TrangThaiApp>;
@@ -104,12 +109,20 @@ fn tao_trang_thai(goc: PathBuf, cong: u16) -> St {
         tac_vu: Mutex::default(),
         lich_su: Mutex::default(),
         dang_dang: Mutex::default(),
+        song_cuoi: Mutex::default(),
+        tat: Arc::new(tokio::sync::Notify::new()),
     })
 }
 
 fn router_tu(st: St) -> Router {
     Router::new()
-        .route("/", get(|| async { Html(TRANG) }))
+        .route(
+            "/",
+            get(|| async { ([(header::CACHE_CONTROL, "no-store")], Html(TRANG)) }),
+        )
+        .route("/api/phien_ban", get(phien_ban))
+        .route("/api/song", post(song))
+        .route("/api/thoat", post(thoat))
         .route("/api/tong_quan", get(tong_quan))
         .route("/api/du_an", post(tao_du_an))
         .route("/api/du_an_mau", post(tao_du_an_mau))
@@ -1252,7 +1265,8 @@ fn chay_lich(st: St) {
         let khoa = tokio::task::spawn_blocking(move || {
             crate::nhat_ky::KhoaTep::lay(
                 &st0.goc.join("01_cau_hinh/lich_dang.lock"),
-                std::time::Duration::ZERO,
+                // Bản cũ vừa được bảo nhường chỗ có thể chưa thoát hẳn: chờ nó nhả khóa.
+                Duration::from_secs(5),
             )
         })
         .await;
@@ -1305,13 +1319,143 @@ fn chay_lich(st: St) {
 }
 
 /// Mở app: tìm cổng trống, mở trình duyệt, chạy tới khi đóng cửa sổ dòng lệnh.
+const PHIEN_BAN: &str = env!("CARGO_PKG_VERSION");
+const DUNG_LUC: &str = env!("NOVELSTUDIO_DUNG_LUC");
+/// Trang báo đóng (pagehide) mà không mở lại trong khoảng này thì app thoát.
+const CHO_SAU_KHI_DONG: Duration = Duration::from_secs(20);
+/// Không còn tab nào gửi tín hiệu sống quá lâu (tab ẩn bị trình duyệt hãm tối đa 1 lần/phút).
+const CHO_MAT_TIN_HIEU: Duration = Duration::from_secs(180);
+
+fn mo_ta_phien_ban() -> Value {
+    json!({
+        "ung_dung": "NovelStudio",
+        "phien_ban": PHIEN_BAN,
+        "dung_luc": DUNG_LUC.parse::<u64>().unwrap_or(0),
+    })
+}
+
+async fn phien_ban() -> Json<Value> {
+    Json(mo_ta_phien_ban())
+}
+
+#[derive(serde::Deserialize, Default)]
+struct TinHieuSong {
+    #[serde(default)]
+    dong: bool,
+}
+
+/// Trang còn mở gửi tín hiệu định kỳ; `dong: true` khi tab đang đóng hoặc tải lại.
+async fn song(State(st): State<St>, body: Bytes) -> Json<Value> {
+    let th: TinHieuSong = serde_json::from_slice(&body).unwrap_or_default();
+    let mut s = st.song_cuoi.lock().unwrap_or_else(|e| e.into_inner());
+    *s = Some(if th.dong {
+        // Lùi mốc để chỉ còn CHO_SAU_KHI_DONG nữa là thoát, trừ khi trang mở lại.
+        Instant::now()
+            .checked_sub(CHO_MAT_TIN_HIEU.saturating_sub(CHO_SAU_KHI_DONG))
+            .unwrap_or_else(Instant::now)
+    } else {
+        Instant::now()
+    });
+    Json(json!({"ok": true}))
+}
+
+/// Nút Thoát trong app, hoặc bản mới hơn vừa mở lên yêu cầu bản cũ nhường chỗ.
+async fn thoat(State(st): State<St>) -> Json<Value> {
+    st.tat.notify_one();
+    Json(json!({"ok": true}))
+}
+
+fn dang_ban(st: &TrangThaiApp) -> bool {
+    let co_tac_vu = st
+        .tac_vu
+        .lock()
+        .map(|m| m.values().any(|t| !t.xong))
+        .unwrap_or(false);
+    let dang_dang = st.dang_dang.lock().map(|d| d.is_some()).unwrap_or(false);
+    co_tac_vu || dang_dang
+}
+
+/// Thoát khi mọi tab đã đóng và không còn việc nền đang chạy.
+fn canh_gac_thoat(st: St) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let cuoi = *st.song_cuoi.lock().unwrap_or_else(|e| e.into_inner());
+            let het_tab = cuoi.is_some_and(|t| t.elapsed() > CHO_MAT_TIN_HIEU);
+            if het_tab && !dang_ban(&st) {
+                st.tat.notify_one();
+                return;
+            }
+        }
+    });
+}
+
+/// Hỏi cổng xem có NovelStudio nào đang chạy không; trả về mô tả phiên bản của nó.
+fn hoi_ban_dang_chay(agent: &ureq::Agent, cong: u16) -> Option<Value> {
+    let mut tl = agent
+        .get(format!("http://127.0.0.1:{cong}/api/phien_ban"))
+        .call()
+        .ok()?;
+    if tl.status() != 200 {
+        return None;
+    }
+    let v: Value = serde_json::from_str(&tl.body_mut().read_to_string().ok()?).ok()?;
+    (v["ung_dung"] == "NovelStudio").then_some(v)
+}
+
+/// Bản cùng số và cùng lúc dựng đang chạy: trả về cổng để mở lại tab. Bản khác: bảo nó thoát để bản này thay.
+fn don_ban_cu(cong_thu: &[u16]) -> Option<u16> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .timeout_global(Some(Duration::from_millis(800)))
+        .build()
+        .into();
+    let toi = mo_ta_phien_ban();
+    let mut da_bao = false;
+    for &cong in cong_thu {
+        let Some(v) = hoi_ban_dang_chay(&agent, cong) else {
+            continue;
+        };
+        if v == toi {
+            return Some(cong);
+        }
+        let _ = agent
+            .post(format!("http://127.0.0.1:{cong}/api/thoat"))
+            .header("X-NovelStudio", "1")
+            .send_empty();
+        da_bao = true;
+    }
+    if da_bao {
+        // Chờ bản cũ nhả cổng.
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(150));
+            if cong_thu
+                .iter()
+                .all(|&c| hoi_ban_dang_chay(&agent, c).is_none())
+            {
+                break;
+            }
+        }
+    }
+    None
+}
+
 pub fn chay_app(goc: PathBuf, mo_trinh_duyet: bool) -> KetQua<()> {
+    const CONG: [u16; 4] = [17890, 17891, 17892, 17893];
+    if let Some(cong) = don_ban_cu(&CONG) {
+        // Đúng bản này đã mở sẵn: chỉ mở lại tab, không chạy bản thứ hai.
+        if mo_trinh_duyet {
+            let _ = open::that_detached(format!("http://127.0.0.1:{cong}/"));
+        }
+        return Ok(());
+    }
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
     rt.block_on(async move {
         let mut nghe = None;
-        for cong in [17890u16, 17891, 17892, 17893, 0] {
+        for cong in CONG.into_iter().chain([0]) {
             if let Ok(l) = tokio::net::TcpListener::bind(("127.0.0.1", cong)).await {
                 nghe = Some(l);
                 break;
@@ -1321,7 +1465,7 @@ pub fn chay_app(goc: PathBuf, mo_trinh_duyet: bool) -> KetQua<()> {
         let cong = nghe.local_addr()?.port();
         let url = format!("http://127.0.0.1:{cong}/");
         println!(
-            "NovelStudio đang chạy tại {url}\nThư mục: {}\nĐóng cửa sổ này để tắt app.",
+            "NovelStudio {PHIEN_BAN} đang chạy tại {url}\nThư mục: {}\nTắt app: bấm Thoát trong app hoặc đóng hết tab.",
             goc.display()
         );
         if mo_trinh_duyet {
@@ -1329,7 +1473,16 @@ pub fn chay_app(goc: PathBuf, mo_trinh_duyet: bool) -> KetQua<()> {
         }
         let st = tao_trang_thai(goc, cong);
         chay_lich(st.clone());
-        axum::serve(nghe, router_tu(st)).await?;
+        canh_gac_thoat(st.clone());
+        let tat = st.tat.clone();
+        tokio::select! {
+            r = axum::serve(nghe, router_tu(st)).into_future() => r?,
+            _ = tat.notified() => {
+                // Cho câu trả lời của /api/thoat kịp về trình duyệt, rồi tắt hẳn (kể cả kết nối SSE còn mở).
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                std::process::exit(0);
+            }
+        }
         Ok(())
     })
 }
